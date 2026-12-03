@@ -1,4 +1,4 @@
-/** Render the RedAgent Web favicons and install icons with `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons`. */
+/** Render the RedEDA Web favicons and install icons with `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons`. */
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -1,6 +1,6 @@
-- region "Welcome to RedAgent Harness":
-  - heading "Welcome to RedAgent Harness" [level=1]:
+- region "Welcome to RedEDA":
+  - heading "Welcome to RedEDA" [level=1]:
     - text: Welcome to
-    - emphasis: RedAgent Harness
-  - paragraph: RedAgent Harness works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+    - emphasis: RedEDA
+  - paragraph: RedEDA works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
   - button "Get started"

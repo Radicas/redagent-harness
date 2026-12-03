@@ -1,6 +1,6 @@
 {
-  "name": "RedAgent Harness",
-  "short_name": "RedAgent",
+  "name": "RedEDA",
+  "short_name": "RedEDA",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

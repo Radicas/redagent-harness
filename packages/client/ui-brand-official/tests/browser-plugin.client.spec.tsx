@@ -104,8 +104,8 @@ describe('official browser-brand plugin', () => {
   })
 
   it('renders the official name independently from both requested mark sizes', () => {
-    const name = render(<OfficialBrandName label="RedAgent Harness" />)
-    expect(name.container.textContent).toBe('RedAgent Harness')
+    const name = render(<OfficialBrandName label="RedEDA" />)
+    expect(name.container.textContent).toBe('RedEDA')
     name.unmount()
 
     const mark = render(<OfficialBrandMark size={34} />)

@@ -33,12 +33,12 @@ describe('DocumentTitle', () => {
   it('projects a durable title and restores the product title', () => {
     const { sessionId, sessions, props } = titleSources()
     document.title = 'stale title'
-    const mounted = render(<DocumentTitle {...props} productTitle="RedAgent Harness" />)
-    expect(document.title).toBe('RedAgent Harness')
+    const mounted = render(<DocumentTitle {...props} productTitle="RedEDA" />)
+    expect(document.title).toBe('RedEDA')
     act(() => { sessions.update((state) => { state.byId[sessionId]!.title = 'First title' }) })
-    expect(document.title).toBe('First title — RedAgent Harness')
+    expect(document.title).toBe('First title — RedEDA')
     act(() => { sessions.update((state) => { state.byId[sessionId]!.title = 'Revised title' }) })
-    expect(document.title).toBe('Revised title — RedAgent Harness')
+    expect(document.title).toBe('Revised title — RedEDA')
     act(() => {
       const state = sessions.getSnapshot()
       sessions.set({
@@ -46,18 +46,18 @@ describe('DocumentTitle', () => {
         byId: { ...state.byId, [sessionId]: { ...state.byId[sessionId]!, retainedBy: {} } },
       })
     })
-    expect(document.title).toBe('RedAgent Harness')
+    expect(document.title).toBe('RedEDA')
     mounted.unmount()
-    expect(document.title).toBe('RedAgent Harness')
+    expect(document.title).toBe('RedEDA')
   })
 
   it('uses the localized product title supplied by the frame', () => {
     const { sessionId, sessions, props } = titleSources()
     sessions.update((state) => { state.byId[sessionId]!.title = 'First title' })
-    const mounted = render(<DocumentTitle {...props} productTitle="RedAgent Harness" />)
-    expect(document.title).toBe('First title — RedAgent Harness')
+    const mounted = render(<DocumentTitle {...props} productTitle="RedEDA" />)
+    expect(document.title).toBe('First title — RedEDA')
     mounted.unmount()
-    expect(document.title).toBe('RedAgent Harness')
+    expect(document.title).toBe('RedEDA')
   })
 
   it('keeps the product title across global panels and restores the latest Session title on return', () => {

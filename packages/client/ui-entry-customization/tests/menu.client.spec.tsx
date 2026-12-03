@@ -219,12 +219,12 @@ describe('More menu registrations', () => {
   })
 
   it.each([
-    ['en', 'sidebar.panellist.actions', 'Create a RedAgent Harness plugin with a left sidebar entry.'],
-    ['en', 'conversation.session.header.views.actions', 'Create a RedAgent Harness conversation view plugin.'],
-    ['en', 'sidebar.right.tab.guide.actions', 'Create a RedAgent Harness plugin with a right sidebar entry.'],
-    ['zh', 'sidebar.panellist.actions', '创建一个带左侧栏入口的 RedAgent Harness 插件。'],
-    ['zh', 'conversation.session.header.views.actions', '创建一个 RedAgent Harness 会话视图插件。'],
-    ['zh', 'sidebar.right.tab.guide.actions', '创建一个带右侧栏入口的 RedAgent Harness 插件。'],
+    ['en', 'sidebar.panellist.actions', 'Create a RedEDA plugin with a left sidebar entry.'],
+    ['en', 'conversation.session.header.views.actions', 'Create a RedEDA conversation view plugin.'],
+    ['en', 'sidebar.right.tab.guide.actions', 'Create a RedEDA plugin with a right sidebar entry.'],
+    ['zh', 'sidebar.panellist.actions', '创建一个带左侧栏入口的 RedEDA 插件。'],
+    ['zh', 'conversation.session.header.views.actions', '创建一个 RedEDA 会话视图插件。'],
+    ['zh', 'sidebar.right.tab.guide.actions', '创建一个带右侧栏入口的 RedEDA 插件。'],
   ] as const)('starts an unsent %s Creator draft from %s', async (language, seat, prompt) => {
     const b = await bench(language)
     fireEvent.click(within(b.view.getByRole('menu', { name: seat }))

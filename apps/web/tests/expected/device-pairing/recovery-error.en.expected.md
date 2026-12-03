@@ -1,6 +1,6 @@
 - main:
-  - region "Connect to RedAgent Harness":
-    - heading "Connect to RedAgent Harness" [level=1]
+  - region "Connect to RedEDA":
+    - heading "Connect to RedEDA" [level=1]
     - paragraph: Use one of the methods below to sign in.
     - form "Enter a login token or link":
       - heading "Enter a login token or link" [level=2]

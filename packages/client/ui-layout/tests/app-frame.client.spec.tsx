@@ -105,7 +105,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       useWorkspaces={sel => sel(workspaceState)}
       {...allowAllAccess}
       {...responsiveHooks()} {...themeHooks()}
-      t={key => key === 'brand.localBuild' ? 'RedAgent Harness' : key}
+      t={key => key === 'brand.localBuild' ? 'RedEDA' : key}
     />
   )
   const utils = render(element())
@@ -193,7 +193,7 @@ afterEach(() => {
 describe('AppFrame', () => {
   it('localizes the product title without a configured build title', () => {
     mountFrame()
-    expect(document.title).toBe('RedAgent Harness')
+    expect(document.title).toBe('RedEDA')
   })
 
   it('follows the selected durable Session title', () => {
@@ -294,7 +294,7 @@ describe('AppFrame', () => {
       expect(instance.getSnapshot().layoutInfo).toBe(layoutInfo)
       expect(tracks(frame)).toEqual([280, 0])
       expect(selectedSession).toBe(sessionId)
-      expect(document.title).toBe(panelId === null ? 'Session title — RedAgent Harness' : 'RedAgent Harness')
+      expect(document.title).toBe(panelId === null ? 'Session title — RedEDA' : 'RedEDA')
     }
   })
 })

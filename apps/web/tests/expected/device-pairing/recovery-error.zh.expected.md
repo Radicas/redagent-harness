@@ -1,6 +1,6 @@
 - main:
-  - region "连接到 RedAgent Harness":
-    - heading "连接到 RedAgent Harness" [level=1]
+  - region "连接到 RedEDA":
+    - heading "连接到 RedEDA" [level=1]
     - paragraph: 请用以下任意方式验证登录
     - form "输入登录令牌或链接":
       - heading "输入登录令牌或链接" [level=2]

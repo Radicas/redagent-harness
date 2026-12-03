@@ -315,6 +315,16 @@
   justify-content: center;
 }
 
+/* RedEDA brand mark: the square app icon, sized to the 24px brand slot. */
+.brandLogo {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
 .brandName {
   display: inline-flex;
   align-items: center;

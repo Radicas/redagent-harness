@@ -1,0 +1,32 @@
+/* Layout-neutral: the wrapped scroll body stays a direct flex item of the Conversation body. */
+.layer {
+  display: contents;
+}
+
+/* The host isolates stacking at the Conversation root, so -1 lands above its background and below its content. */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url('/rededa-home-bg.png') center / cover no-repeat;
+}
+
+/* Scrim keeps the welcome copy legible without hiding the artwork; tokens only, no literal colours. */
+.backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 18%, transparent) 45%,
+    var(--dsw-alias-bg-base) 100%
+  );
+}
+
+@media (max-width: 720px) {
+  .backdrop {
+    background-image: url('/rededa-home-bg-mobile.png');
+  }
+}
