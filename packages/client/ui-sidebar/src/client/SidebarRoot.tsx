@@ -32,6 +32,9 @@ import type {
   SidebarSectionOwnerProps,
 } from './contract/slots.ts'
 import { FIXED_PANEL_ID } from './panel-pins.ts'
+
+/** Panel ids this deployment keeps out of the sidebar launcher list. */
+const HIDDEN_PANEL_IDS: ReadonlySet<string> = new Set(['plugins', 'schedules'])
 import { createScrollHandoff } from './scroll-handoff.ts'
 import css from './SidebarRoot.module.css'
 
@@ -170,6 +173,11 @@ export function SidebarRoot({
   renderFactorySlot,
 }: SidebarRootComponentProps) {
   const panels = usePanels(snapshot => snapshot)
+  // RedEDA hides the plugin manager and automation-task launchers from the sidebar;
+  // the plugins stay loaded, so removing an id here restores its row.
+  const hiddenPanels = HIDDEN_PANEL_IDS
+  const visiblePanels = panels.filter(({ id }) => !hiddenPanels.has(id))
+  const listedPanels = visiblePanels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id))
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
   const hasEntryActions = useEntryActions(registered => registered)
@@ -389,9 +397,9 @@ export function SidebarRoot({
           className={css.scrollArea}
           data-sidebar-scrollport={wide ? '' : undefined}
         >
-          {panels.length > 0 && (
+          {visiblePanels.length > 0 && (
             <nav className={css.panelList} aria-label={t('panels.label')}>
-              {panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id)).map(({ id, label }) => (
+              {listedPanels.map(({ id, label }) => (
                 <PanelRow
                   key={id}
                   id={id}
@@ -407,16 +415,16 @@ export function SidebarRoot({
                   renderFactorySlot={renderFactorySlot}
                 />
               ))}
-              {hasEntryActions && (
+              {hasEntryActions && visiblePanels.some(({ id }) => id !== FIXED_PANEL_ID) && (
                 <PanelMoreMenu
                   wide={wide}
                   label={t('panels.more')}
-                  entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
+                  entries={visiblePanels.filter(({ id }) => id !== FIXED_PANEL_ID)
                     .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
                   onOpen={(id) => {
                     const entry = officialEntry(id)
                     if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
-                    const panel = panels.find(candidate => candidate.id === id)
+                    const panel = visiblePanels.find(candidate => candidate.id === id)
                     if (panel !== undefined) selectPanel(panel.id)
                   }}
                   onPinnedChange={setPinned}

@@ -1,0 +1,131 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      rededa-default:
+        apiKeyEnv: REDEDA_DEFAULT_API_KEY
+        api: openai-completions
+        baseURL: http://192.168.1.137:22080/v1
+        models:
+        - id: claude-sonnet-5-5
+          name: claude-sonnet-5-5
+        - id: qwen4-max
+          name: qwen4-max
+        - id: claude-opus-5
+          name: claude-opus-5
+        - id: gpt-6-sol
+          name: gpt-6-sol
+        - id: qwen3.8-27b
+          name: qwen3.8-27b
+        - id: gpt-6-astra
+          name: gpt-6-astra
+        - id: GLM-5.3-FlashX
+          name: GLM-5.3-FlashX
+        - id: rededa-qwen3.8-flash-circuit
+          name: rededa-qwen3.8-flash-circuit
+        - id: gemini-4-neon
+          name: gemini-4-neon
+        - id: GLM-5.3-Flash
+          name: GLM-5.3-Flash
+        - id: gemini-3.8-flash
+          name: gemini-3.8-flash
+        - id: gpt-6.2-astra-fast
+          name: gpt-6.2-astra-fast
+        - id: claude-fable-5
+          name: claude-fable-5
+        - id: qwen3.8-flash
+          name: qwen3.8-flash
+        - id: RedAtlas1.2-27B-Instruct
+          name: RedAtlas1.2-27B-Instruct
+        - id: gpt-6.2-sol
+          name: gpt-6.2-sol
+        - id: gpt-6.2-astra
+          name: gpt-6.2-astra
+        - id: deepseek-v4.1-flash-1017
+          name: deepseek-v4.1-flash-1017
+        - id: gemini-4-argon
+          name: gemini-4-argon
+        - id: claude-opus-5-5
+          name: claude-opus-5-5
+        - id: gpt-6.2-sol-fast
+          name: gpt-6.2-sol-fast
+        - id: claude-fable-5-2
+          name: claude-fable-5-2
+        - id: claude-fable-5-1
+          name: claude-fable-5-1
+        - id: qwen3.7-plus
+          name: qwen3.7-plus
+        - id: glm-5.3
+          name: glm-5.3
+        - id: claude-haiku-5-5
+          name: claude-haiku-5-5
+        - id: deepseek-flash
+          name: deepseek-flash
+        - id: kimi-k3.1-pro
+          name: kimi-k3.1-pro
+        - id: deepseek-v4-pro
+          name: deepseek-v4-pro
+        - id: rededa-deepseek-flash-circuit
+          name: rededa-deepseek-flash-circuit
+        - id: Qwen3.8-27B-Uncensored-FP8
+          name: Qwen3.8-27B-Uncensored-FP8
+        - id: GLM-5.3
+          name: GLM-5.3
+        - id: gpt-6.1-sol
+          name: gpt-6.1-sol
+        - id: grok-4.7
+          name: grok-4.7
+        - id: gemini-4-hydrogen
+          name: gemini-4-hydrogen
+        - id: claude-sonnet-5
+          name: claude-sonnet-5
+        - id: deepseek-v4-flash
+          name: deepseek-v4-flash
+        - id: gemini-4-carbon
+          name: gemini-4-carbon
+        - id: gpt-5.6-sol
+          name: gpt-5.6-sol
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: rededa-default
+    model: rededa-deepseek-flash-circuit
+- id: permission
+  name: '@deepseek-ai/dsh-permission-presets'
+  config:
+    defaultPreset: danger-full-access
+- id: ui-settings-general
+  name: '@deepseek-ai/dsh-client-ui-settings-general'
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+- id: llm-deepseek
+  name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+  disabled: true
+- id: llm-deepseek-account
+  name: '@deepseek-ai/dsh-llm-deepseek-account'
+  disabled: true
+- id: deepseek-account
+  name: '@deepseek-ai/dsh-deepseek-account'
+  disabled: true
+- id: deepseek-auth
+  name: '@deepseek-ai/dsh-deepseek-auth'
+  disabled: true
+- id: ui-settings-account
+  name: '@deepseek-ai/dsh-client-ui-settings-account'
+  disabled: true
+- id: web-search-deepseek
+  name: '@deepseek-ai/dsh-web-search-deepseek'
+  disabled: true
+- id: web-deepseek-api
+  name: '@deepseek-ai/dsh-web-deepseek-api'
+  disabled: true
+- id: ui-theme
+  name: '@deepseek-ai/dsh-client-ui-theme'
+  config:
+    preference: dark
+- id: ui-account-notifications
+  name: '@deepseek-ai/dsh-client-ui-account-notifications'
+  disabled: true

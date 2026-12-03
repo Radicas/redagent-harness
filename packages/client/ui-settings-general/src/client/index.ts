@@ -71,6 +71,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
+/** Settings sections this deployment exposes; every other registration stays mounted but unlisted. */
+const VISIBLE_SECTION_IDS: ReadonlySet<string> = new Set(['general', 'models'])
+
 const NS = 'settings'
 
 /**
@@ -213,6 +216,7 @@ export function apply(ctx: ClientContext): void {
             rowsVersion = version
             rowsRevision = revision
             rows = ctx.slots.entries('settings.section')
+              .filter(entry => VISIBLE_SECTION_IDS.has(entry.options.id ?? ''))
               .map(e => ({
                 /* v8 ignore next -- list-slot registration requires id (SlotCore rejects an entry without one) */
                 id: e.options.id ?? '',
