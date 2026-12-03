@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { chromium, type Page } from 'playwright'
 import {
   APP_ICON_VARIANTS, ICON_OUTPUT_DIRECTORY, MASKABLE_ARTWORK_SCALE, MASKABLE_SAFE_RADIUS_RATIO,
-  TILE_SOURCE, renderAppIcons, tileDocument,
+  renderAppIcons, tileDocument,
 } from '../scripts/render-app-icons.ts'
 
 const DIST_ROOT = fileURLToPath(new URL('../dist', import.meta.url))
@@ -25,10 +25,8 @@ async function pixels(page: Page, url: string, size: number) {
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
         const at = (y * size + x) * 4
-        // Measure contrast over white so transparent corners cannot count as whale ink.
-        const opacity = data[at + 3]! / 255
-        const brightness = (data[at]! + data[at + 1]! + data[at + 2]!) * opacity + 765 * (1 - opacity)
-        if (brightness >= 384) continue
+        // The white monogram has a bright green channel; the red tile does not.
+        if (data[at + 3]! < 250 || data[at + 1]! < 200) continue
         ink += 1
         radius = Math.max(radius, Math.hypot(x - (size - 1) / 2, y - (size - 1) / 2))
       }
@@ -43,7 +41,7 @@ async function pixels(page: Page, url: string, size: number) {
     return {
       width: image.naturalWidth, height: image.naturalHeight, radius, ink,
       corners: [0, size - 1, (size - 1) * size, size * size - 1].map(index => data[index * 4 + 3]),
-      // These points straddle the 230/1024-radius curve at diagonal and shallow angles.
+      // These points straddle the rounded tile at diagonal and shallow angles.
       outsideCurve: cornerSamples([[0.05, 0.05], [0.1, 0.01]]),
       insideCurve: cornerSamples([[0.08, 0.08], [0.2, 0.03]]),
       edgeCenters: [alpha(size / 2, 0), alpha(size - 1, size / 2),
@@ -66,7 +64,7 @@ it('ships install metadata with the built web application', async () => {
   expect(index).toContain('<link rel="manifest" href="./manifest.webmanifest" />')
   expect(index).toContain('<link rel="apple-touch-icon" href="./apple-touch-icon.png" />')
   expect(index).toContain('<meta name="mobile-web-app-capable" content="yes" />')
-  expect(index).toContain('<meta name="apple-mobile-web-app-title" content="DSH" />')
+  expect(index).toContain('<meta name="apple-mobile-web-app-title" content="RedAgent Harness" />')
   // No `theme-color` here: `ThemePresenter` owns the single metadata node and
   // follows the resolved in-application theme, which a static media query
   // cannot. The manifest's `theme_color` covers the surrounding chrome before
@@ -77,8 +75,8 @@ it('ships install metadata with the built web application', async () => {
   // so only an absent `id`, which defaults to the resolved `start_url`, gives
   // each mount its own identity. `public-mount.e2e.ts` reads the resolved form.
   expect(manifest).toEqual({
-    name: 'DeepSeek Harness',
-    short_name: 'DSH',
+    name: 'RedAgent Harness',
+    short_name: 'RedAgent',
     start_url: './',
     scope: './',
     // `standalone` keeps the phone's status bar; `fullscreen` hides it and the
@@ -98,8 +96,7 @@ it('decodes every generated and shipped icon with full artwork and its intended 
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
-    const source = await readFile(TILE_SOURCE, 'utf8')
-    const generated = await renderAppIcons(source)
+    const generated = await renderAppIcons()
     const manifest = JSON.parse(await readFile(join(DIST_ROOT, 'manifest.webmanifest'), 'utf8')) as {
       icons: readonly { src: string; sizes: string }[]
     }
@@ -107,7 +104,7 @@ it('decodes every generated and shipped icon with full artwork and its intended 
     expect(generated.map(({ variant }) => [variant.file, `${variant.size}x${variant.size}`]))
       .toEqual(declared.map(icon => [icon.src, icon.sizes]))
     for (const { variant, png } of generated) {
-      const reference = await pixels(page, svgUrl(tileDocument(source)), variant.size)
+      const reference = await pixels(page, svgUrl(tileDocument('tile')), variant.size)
       expect(reference.ink).toBeGreaterThan(0)
       const scale = variant.kind === 'maskable' ? MASKABLE_ARTWORK_SCALE : 1
       const cornerAlpha = variant.kind === 'rounded' ? 0 : 255
@@ -134,9 +131,9 @@ it('ships fixed-color favicons selected by document media queries', async () => 
   const light = await readFile(join(DIST_ROOT, 'favicon.svg'), 'utf8')
   const dark = await readFile(join(DIST_ROOT, 'favicon-dark.svg'), 'utf8')
   expect(light).not.toContain('<style>')
-  expect(light).toContain('fill="#000"')
-  expect(dark).toContain('fill="#fff"')
-  expect(dark.replace('fill="#fff"', 'fill="#000"')).toBe(light)
+  expect(light).toContain('fill="#be2035"')
+  expect(light).toContain('fill="#fff"')
+  expect(dark).toBe(light)
 })
 
 it('preserves fractional coverage along the Apple icon curves', async () => {
@@ -144,8 +141,7 @@ it('preserves fractional coverage along the Apple icon curves', async () => {
   try {
     const page = await browser.newPage()
     const png = await readFile(join(ICON_OUTPUT_DIRECTORY, 'apple-touch-icon.png'))
-    const tile = tileDocument(await readFile(TILE_SOURCE, 'utf8'))
-    const [generated, direct] = await page.evaluate(async sources => Promise.all(sources.map(async (source) => {
+    const partial = await page.evaluate(async (source) => {
       const image = new Image()
       image.src = source
       await image.decode()
@@ -156,15 +152,14 @@ it('preserves fractional coverage along the Apple icon curves', async () => {
       const { data } = context.getImageData(0, 0, 180, 180)
       const brightness = (x: number, y: number): number => {
         const at = (y * 180 + x) * 4
-        return (data[at]! + data[at + 1]! + data[at + 2]!) / 3
+        return data[at + 1]!
       }
       let partial = 0
       for (let y = 1; y < 179; y += 1) {
         for (let x = 1; x < 179; x += 1) {
           const value = brightness(x, y)
           if (value <= 85 || value >= 200) continue
-          // Neighboring ink and background distinguish edge coverage from the
-          // source's gradients and shadows, which remain in both renderings.
+          // Count intermediate pixels between the white letter and the solid red tile.
           const neighbors: number[] = []
           for (let dy = -1; dy <= 1; dy += 1) {
             for (let dx = -1; dx <= 1; dx += 1) neighbors.push(brightness(x + dx, y + dy))
@@ -173,8 +168,8 @@ it('preserves fractional coverage along the Apple icon curves', async () => {
         }
       }
       return partial
-    })), [`data:image/png;base64,${png.toString('base64')}`, `data:image/svg+xml;base64,${Buffer.from(tile).toString('base64')}`])
-    expect(generated!).toBeGreaterThan(direct!)
+    }, pngUrl(png))
+    expect(partial).toBeGreaterThan(0)
   } finally { await browser.close() }
 })
 
@@ -183,7 +178,7 @@ it('keeps the shipped maskable artwork inside its opaque platform safe zone', as
   try {
     const page = await browser.newPage()
     const maskable = await readFile(join(DIST_ROOT, 'icon-maskable-512.png'))
-    const tile = tileDocument(await readFile(TILE_SOURCE, 'utf8'))
+    const tile = tileDocument('tile')
     const size = APP_ICON_VARIANTS.find(variant => variant.kind === 'maskable')!.size
     const scaled = await pixels(page, pngUrl(maskable), size)
     const unscaled = await pixels(page, svgUrl(tile), size)

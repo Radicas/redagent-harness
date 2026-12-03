@@ -29,6 +29,12 @@ it('generates Japanese NSIS strings from the same files that select packaged lan
   expect(renderInstallerStrings(japanese)).not.toContain('${LANG_ENGLISH}')
 })
 
+it.each(readInstallerLocales())('names RedAgent Harness in the $id installer messages', ({ strings }) => {
+  for (const key of ['INSTALLER_LAUNCH_FAILED', 'INSTALLER_RUNNING', 'INSTALLER_PATH_OWNERSHIP', 'INSTALLER_UNINSTALL_OWNER']) {
+    expect(strings[key]).toContain('RedAgent Harness')
+  }
+})
+
 it.each(['en_US', 'zh_CN', 'ja_JP', 'es_ES', 'fr_FR', 'de_DE', 'ru_RU', 'pt_BR'])('rejects a missing %s configuration', (id) => {
   const directory = fixture()
   rmSync(join(directory, `${id}.json`))

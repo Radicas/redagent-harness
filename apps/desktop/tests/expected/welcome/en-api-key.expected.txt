@@ -1,7 +1,7 @@
-DeepSeek Harness
-DeepSeek Harness
+RedAgent Harness
+RedAgent Harness
 Add an API key to get started
-Configure official DeepSeek models to start using Harness
+Configure official DeepSeek models to start using RedAgent Harness
 Enter API key [password]
 Save and continue [disabled]
 Set up later

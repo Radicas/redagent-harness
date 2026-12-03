@@ -33,7 +33,12 @@ describe('desktop locale dictionaries', () => {
   })
 
   it.each(SHIPPED_LOCALE_IDS)('resolves every shipped language %s without fallback', (id) => {
-    expect(resolveDesktopLocale(id).id).toBe(id === 'zh' ? 'zh-CN' : id)
+    const { id: resolved, messages } = resolveDesktopLocale(id)
+    expect(resolved).toBe(id === 'zh' ? 'zh-CN' : id)
+    for (const name of [messages.aboutProduct, messages.welcomeBrand, messages.welcomeTitle, messages.welcomeTaglineBrand]) {
+      expect(name).toBe('RedAgent Harness')
+    }
+    expect(messages.welcomeKeyDescription).toContain('DeepSeek')
     expect(resolveDesktopStartupLocale(null, [id]).id).toBe(id === 'zh' ? 'zh-CN' : id)
   })
 

@@ -106,10 +106,10 @@ export interface SidebarBrandMarkOwnerProps {
   size: number
 }
 
-/** Empty owner share for the sidebar brand-name occupant. */
+/** Product name supplied by the sidebar to its brand-name occupant. */
 export interface SidebarBrandNameOwnerProps {
-  /** Marker field: the occupant owns its own content and width. */
-  children?: never
+  /** Localized product label. */
+  label: string
 }
 
 /** Icon presentation supplied by the global panel row. */
