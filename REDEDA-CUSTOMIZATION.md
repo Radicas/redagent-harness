@@ -124,12 +124,20 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 | 项 | 文件 | 说明 |
 |---|---|---|
-| 站点标题/图标引用 | `apps/web/index.html` | `<title>RedEDA</title>`、`apple-mobile-web-app-title`、`favicon.png`、`icon-192.png` |
+| 站点标题/图标引用 | `apps/web/index.html` | `<title>RedEDA</title>`、`apple-mobile-web-app-title`；浏览器标签页使用 `redai.ico`（16×16、24×24），不替换 PWA 安装图标 |
 | PWA 清单 | `apps/web/public/manifest.webmanifest` | `name` / `short_name` = RedEDA |
 | 图标全套 | `apps/web/public/{favicon.png,icon-192.png,icon-512.png,icon-maskable-512.png,apple-touch-icon.png}` | 由 `rededa-icon.png` 用 `sips` 批量生成 |
-| 品牌图 | `apps/web/public/rededa-mark.png`（64）、`rededa-home-bg.png`（1849×1046）、`rededa-home-bg-mobile.png` | 源图来自 Red Copilot |
+| 品牌图 | `apps/web/public/rededa-mark.png`（24×24）、`rededa-home-bg.png`（1849×1046）、`rededa-home-bg-mobile.png` | 首页与侧栏共用取自 `redai.ico` 的 24×24 图像；背景来自 Red Copilot |
 
 ---
+
+### 当前 Web 版：升级后逐项核对
+
+| 位置 | 应看到的行为 | 恢复位置 |
+|---|---|---|
+| 首次打开 / 左下角 | 不弹出 DeepSeek 登录引导；左下角保留设置，不显示登录和意见反馈 | Windows 独立配置 `%USERPROFILE%\.dsh-redagent\profiles\web\cordis.patch.yml`：`ui-settings-models.config.credentialOnboarding: false`，`ui-settings-account.disabled: true`。两项不影响本地 Web 服务的访问认证。 |
+| 设置 | 导航只显示「通用设置」和「自定义 API」。后者只列出已配置的自定义接口，没有接口时直接显示创建表单；不删除内置模型配置 | `ui-settings-general` 仍允许内部 ID `models`；`ui-settings-models/src/client/index.ts` 将它注册为 `CustomApiSection`，`ModelsSection.tsx` 按 `entry.declared` 筛选。 |
+| 新会话 | 工作区和模型选择仍可见，不显示「标准模式」下拉框；默认模式不变 | `ui-conversation/src/client/skeleton/ConversationContent.tsx` 的 `heroWorkspaceRow` 不渲染 `conversation.hero.agentPreset`。 |
 
 ## 5. 上游升级操作规程
 

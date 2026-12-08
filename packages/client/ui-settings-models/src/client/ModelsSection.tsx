@@ -249,16 +249,26 @@ export function providerCopy(template: string, target: ProviderIdentity): string
  * @param props - slot-delivered injected dependencies.
  * @returns the section, or null while the shell has not injected yet.
  */
-export function ModelsSection(props: ModelsSectionProps): ReactNode {
+export function ModelsSection(props: ModelsSectionProps & { customOnly?: boolean }): ReactNode {
   const { controller, useSnapshot, operations, schema, t, renderSlot } = props
   if (
     controller === undefined || useSnapshot === undefined || operations === undefined
     || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} />
+  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }}
+    renderSlot={renderSlot} customOnly={props.customOnly === true} />
 }
 
-function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
+/** Render the custom API settings page without directory or built-in providers. */
+export function CustomApiSection(props: ModelsSectionProps): ReactNode {
+  return <ModelsSection {...props} customOnly />
+}
+
+function Loaded({ injected, renderSlot, customOnly }: {
+  injected: ModelsSectionFace
+  renderSlot: ModelsRenderSlot
+  customOnly: boolean
+}): ReactNode {
   const { controller, operations, schema, t } = injected
   const snapshot = injected.useSnapshot(value => value)
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'deepseek-account'
@@ -268,7 +278,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   if (state.status === 'ready' && !hasReadySnapshot) setHasReadySnapshot(true)
   if (state.status === 'error' && hasReadySnapshot) setHasReadySnapshot(false)
   const [editing, setEditing] = useState<EditorTarget | undefined>(undefined)
-  const [addOpen, setAddOpen] = useState(false)
+  const [addRequested, setAddOpen] = useState<boolean | undefined>(undefined)
+  const configured = state.rows.filter(row => row.configured && (!customOnly || row.entry.declared === true))
+  const addOpen = addRequested ?? (customOnly && configured.length === 0 && state.writable)
   const [addMode, setAddMode] = useState<AddMode>('catalog')
   /** The modes shown since the add card opened; each keeps its panel mounted. */
   const [visited, setVisited] = useState<ReadonlySet<AddMode>>(() => new Set())
@@ -359,8 +371,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   if (!hasReadySnapshot && state.status !== 'ready') {
     return (
       <div className={styles['section']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
-        <p className={styles['intro']}>{t('intro')}</p>
+        <h2 className={styles['title']}>{t(customOnly ? 'addCustom' : 'title')}</h2>
+        <p className={styles['intro']}>{t(customOnly ? 'addCustomHint' : 'intro')}</p>
       </div>
     )
   }
@@ -379,7 +391,6 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // One fact decides both first-run postures on this page and the onboarding
   // step: whether the user already has a provider to talk to.
   const anyUsable = state.rows.some(providerUsable)
-  const configured = state.rows.filter(row => row.configured)
   const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
   const addable: AddableRow[] = state.rows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
@@ -397,8 +408,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // the shown mode or has been shown since the card opened — derived, so a
   // refresh that changes which modes are offered can never leave the card
   // without a panel.
-  const catalogOffered = configurable.length > 0
-  const catalogEnabled = addable.length > 0
+  const catalogOffered = !customOnly && configurable.length > 0
+  const catalogEnabled = !customOnly && addable.length > 0
   const customOffered = piAi !== undefined
   const customEnabled = protocols.length > 0
   const bothOffered = catalogOffered && customOffered
@@ -427,8 +438,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   return (
     <div className={styles['section']}>
       <div className={styles['sectionHeader']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
-        <p className={styles['intro']}>{t('intro')}</p>
+        <h2 className={styles['title']}>{t(customOnly ? 'addCustom' : 'title')}</h2>
+        <p className={styles['intro']}>{t(customOnly ? 'addCustomHint' : 'intro')}</p>
       </div>
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
@@ -592,10 +603,10 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         })}
       </ul>
       <div className={styles['addBlock']}>
-        {addOpen
+        {addOpen && (!customOnly || customEnabled)
           ? (
             <div className={styles['addCard']}>
-              <div className={styles['addModes']}>
+              {!customOnly && <div className={styles['addModes']}>
                 {bothOffered
                   ? (
                     <SegmentedControl
@@ -633,7 +644,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 <p className={styles['advancedHint']}>
                   {t(mode === 'catalog' ? 'addCatalogHint' : 'addCustomHint')}
                 </p>
-              </div>
+              </div>}
               {mounted('catalog') && draft !== undefined
                 ? (
                   <div
@@ -743,7 +754,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             )
             : null}
       </div>
-      {renderSlot('settings.models.footer', {})}
+      {!customOnly && renderSlot('settings.models.footer', {})}
       <Modal
         open={deleteTarget !== undefined}
         onClose={closeDelete}

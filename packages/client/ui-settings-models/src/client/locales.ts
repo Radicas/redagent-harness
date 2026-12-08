@@ -197,7 +197,7 @@ export const zh: { [Key in keyof typeof en]: string } = {
   add: '添加模型提供商',
   addMode: '添加方式',
   addCatalog: '第三方模型提供商',
-  addCustom: '自定义模型 API',
+  addCustom: '自定义 API',
   addCatalogHint: '从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。',
   addCustomHint: '连接中转站、自部署服务或其他兼容 OpenAI / Anthropic / Gemini 协议的接口，需填写 API 地址、协议和模型。',
   addCatalogExhausted: '目录中的提供商都已添加。',
