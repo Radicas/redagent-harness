@@ -1,0 +1,4 @@
+- insert:
+    - id: redagent-redpcb-host
+      name: redagent-redpcb-host
+      config: {}

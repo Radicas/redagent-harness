@@ -1,0 +1,14 @@
+{
+  "name": "redagent-redpcb-host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only inspection of the RedPCB design bound to a RedAgent companion session.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./icon": "./icon.png",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["index.js", "tool.js", "adapter.js", "identity.mjs", "*.ps1", "cordis.patch.yml", "locale", "icon.png", "README.md"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

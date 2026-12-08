@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "RedPCB 工程核验",
+    "description": "在 PCB 侧窗会话中只读核验当前绑定的设计。普通会话不能调用，不修改 PCB。"
+  }
+}
