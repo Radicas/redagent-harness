@@ -16,14 +16,17 @@ export type DocumentTitleProps = Pick<PropsRuntime<'root'>, 'useSessions' | 'use
  */
 export function DocumentTitle({ useSessions, usePanelInfo, productTitle }: DocumentTitleProps): null {
   const showSessionTitle = usePanelInfo(info => info.activePanelId === null)
-  const title = useSessions((state) => {
-    const current = Object.values(state.byId)
-      .find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
-    return !showSessionTitle || current === undefined ? undefined : state.byId[current]?.title
-  })
+  const current = useSessions(state => Object.values(state.byId).find(session => (session.retainedBy.mainView ?? 0) > 0))
+  const companion = current?.id.startsWith('rededa-') && location.hash.startsWith('#rededaDesign=') ? current.id : undefined
+  const title = companion === undefined ? (showSessionTitle ? current?.title : undefined)
+    : new URLSearchParams(location.hash.slice(1)).get('rededaDesign')?.split(/[\\/]/u).at(-1)
   useEffect(() => {
     document.title = title === undefined ? productTitle : `${title} — ${productTitle}`
-    return () => { document.title = productTitle }
-  }, [productTitle, title])
+    if (companion !== undefined) document.documentElement.dataset.rededaSession = companion
+    return () => {
+      document.title = productTitle
+      if (companion !== undefined) delete document.documentElement.dataset.rededaSession
+    }
+  }, [productTitle, title, companion])
   return null
 }

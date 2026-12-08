@@ -25,6 +25,7 @@ import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conv
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { RecentSessionViews } from './recent-views.ts'
+import { designTarget } from './rededa-design.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
 
 interface MainSelection {
@@ -172,8 +173,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     readonly attempt: Promise<SessionId>
   }>()
   private readonly lifetime = new AbortController()
+  private readonly designFragment = globalThis.location?.hash.startsWith('#rededaDesign=') ? globalThis.location.hash : undefined
+  private designSessionId: SessionId | undefined
   private readonly selection = createSnapshotStore<MainSelection>(
-    {}, { persist: { name: 'dsh.sessions.current' } },
+    {}, this.designFragment === undefined ? { persist: { name: 'dsh.sessions.current' } } : {},
   )
   private mainReference: SessionReference | undefined
   private readonly recentViews: RecentSessionViews
@@ -215,6 +218,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
+    if (this.designFragment !== undefined) throw new Error('Workspace switching is unavailable in a design companion')
     return this.connectBlank(workspaceId, options)
   }
 
@@ -247,7 +251,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const blank = sessions.ids.find((id) => {
       const summary = sessions.byId[id]
       const listed = summary?.projectionValues?.agentPreset
-      return summary !== undefined && summary.blank && summary.cwd === workspace.path
+      return !id.startsWith('rededa-') && summary !== undefined && summary.blank && summary.cwd === workspace.path
         && workspace.sessionIds.includes(id) && !archived.includes(id)
         && (options.agentPreset === undefined || typeof listed !== 'string' || listed === options.agentPreset)
     })
@@ -316,6 +320,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
     reuse: Pick<StartSessionOptions, 'agentPreset'>,
   ): Promise<void> {
+    if (this.designFragment !== undefined) return
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     let sessionId: SessionId
     try {
@@ -364,6 +369,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    if (this.designFragment !== undefined) return
     const { agentPreset, ...draft } = options ?? {}
     const draftOptions = options === undefined ? undefined : draft
     const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
@@ -475,6 +481,11 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         () => { initial = 'done' },
         (reason: unknown) => {
           if (this.lifetime.signal.aborted) return
+          if (this.designFragment !== undefined) {
+            initial = 'done'
+            this.notify({ kind: 'createFailed', message: creationFailureMessage(reason) })
+            return
+          }
           initial = 'waiting'
           console.warn('initial Session restoration failed:', reason)
         },
@@ -492,6 +503,25 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private async restoreSelection(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
+    if (this.designFragment !== undefined) {
+      const { id, cwd } = await designTarget(this.designFragment)
+      this.lifetime.signal.throwIfAborted()
+      const pathKey = (path: string): string => path.replaceAll('\\', '/').toLowerCase()
+      if (workspaces.archivedSessionIds.includes(id)) throw new Error('The design Session is archived')
+      const existing = sessions.byId[id]
+      if (existing === undefined) {
+        const workspace = workspaces.items.find(item => pathKey(item.path) === pathKey(cwd)) ?? await this.workspaces.create({ path: cwd })
+        this.lifetime.signal.throwIfAborted()
+        const created = await this.sessions.create({ workspaceId: workspace.workspaceId, sessionId: id })
+        if (created !== id) throw new Error('The Host did not open the requested design Session')
+      } else if (existing.cwd === undefined || pathKey(existing.cwd) !== pathKey(cwd)) {
+        throw new Error('The design Session belongs to another directory')
+      }
+      this.lifetime.signal.throwIfAborted()
+      this.designSessionId = id
+      this.replaceMain(id, this.lifetime.signal, 'reveal')
+      return
+    }
     const saved = this.selection.getSnapshot()
     if (saved.subagentAddress !== undefined) {
       this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')
@@ -557,6 +587,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     beforeOpen?: (sessionId: SessionId) => void,
   ): void {
     signal.throwIfAborted()
+    if (this.designFragment !== undefined && target !== this.designSessionId) return
     const reference = this.sessions.retain(target, { source: 'mainView', facets: { conversation: true } })
     try {
       signal.throwIfAborted()

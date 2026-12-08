@@ -30,6 +30,23 @@ function titleSources() {
 }
 
 describe('DocumentTitle', () => {
+  it('identifies the retained design Session even after its conversation acquires a title', () => {
+    const { sessionId, sessions, props } = titleSources()
+    const id = 'rededa-123' as SessionId
+    history.replaceState(null, '', '#rededaDesign=C%3A%2Feda%2F123.rpcb')
+    try {
+      sessions.update((state) => {
+        state.byId = { [id]: { ...state.byId[sessionId]!, id, title: 'Test' } }
+        state.ids = [id]
+      })
+      const mounted = render(<DocumentTitle {...props} productTitle="RedEDA" />)
+      expect(document.title).toBe('123.rpcb — RedEDA')
+      expect(document.documentElement.dataset.rededaSession).toBe(id)
+      mounted.unmount()
+      expect(document.documentElement.dataset.rededaSession).toBeUndefined()
+    } finally { history.replaceState(null, '', location.pathname) }
+  })
+
   it('projects a durable title and restores the product title', () => {
     const { sessionId, sessions, props } = titleSources()
     document.title = 'stale title'

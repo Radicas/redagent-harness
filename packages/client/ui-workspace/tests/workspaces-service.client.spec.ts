@@ -324,6 +324,37 @@ function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): P
   return result.value
 }
 
+describe('RedEDA companion selection', () => {
+  it('creates a separate named Session, without consuming or changing the ordinary window selection', async () => {
+    vi.stubGlobal('location', { hash: '#rededaDesign=C%3A%2Feda%2F123.rpcb' })
+    vi.stubGlobal('document', { title: '' })
+    const backing = persistSelection({ sessionId: sid('main') })
+    const item = { ...workspace('eda', [sid('main')]), path: 'C:\\eda' }
+    const b = bench({ workspaces: workspaceState([item]), sessions: sessionState([summary('main', { blank: true, cwd: item.path })]) })
+    b.uiWorkspace.openSession(sid('main'))
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledOnce() })
+    const request = b.sessions.create.mock.calls[0]![0]!
+    expect(request.workspaceId).toBe(item.workspaceId)
+    expect(request.sessionId).toMatch(/^rededa-[0-9a-f]{64}$/u)
+    b.uiWorkspace.startSession(item.workspaceId)
+    b.uiWorkspace.openSession(sid('main'))
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(request.sessionId, { source: 'mainView', facets: { conversation: true } })
+    expect(JSON.parse(backing.get('dsh.sessions.current')!)).toEqual({ sessionId: 'main' })
+    const restored = bench({ workspaces: workspaceState([item]),
+      sessions: sessionState([summary(request.sessionId!, { cwd: item.path })]) })
+    await vi.waitFor(() => { expect(restored.sessions.retain).toHaveBeenCalledOnce() })
+    expect(restored.sessions.create).not.toHaveBeenCalled()
+  })
+
+  it('leaves the view unbound when the design link is invalid', async () => {
+    vi.stubGlobal('location', { hash: '#rededaDesign=..%2F321.rpcb' })
+    const b = bench({ workspaces: workspaceState(), sessions: sessionState([summary('main')]) })
+    await vi.waitFor(() => { expect(b.notify).toHaveBeenCalledOnce() })
+    expect(b.sessions.retain).not.toHaveBeenCalled()
+    expect(b.sessions.create).not.toHaveBeenCalled()
+  })
+})
+
 describe('UiWorkspaceService', () => {
   it('prepares and selects the default Workspace after both startup baselines', async () => {
     const b = bench({ configureWorkspaces: (workspaces) => {

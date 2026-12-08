@@ -65,6 +65,18 @@ function authenticationPage(options: AuthenticationPageOptions = { tokenLoginEna
   }
 }
 
+it('preserves the design fragment across sign-in without exchanging it as a QR invitation', async () => {
+  const hash = '#rededaDesign=C%3A%2Feda%2F123.rpcb'
+  const fixture = page(`/mount/${hash}`)
+  enterAuthenticationPage(loginLocales)
+  expect(fixture.actualLocation.hash).toBe(hash)
+  expect(fixture.exchange).not.toHaveBeenCalled()
+  fixture.input.value = TOKEN
+  fixture.exchange.mockResolvedValue(new Response(null, { status: 200 }))
+  fixture.form.dispatchEvent(new Event('submit', { cancelable: true }))
+  await expect.poll(() => fixture.replace.mock.calls).toEqual([[`./${hash}`]])
+})
+
 it.each(['en-US', 'zh-CN'])('shows the anonymous Token form without Client boot data in %s', (language) => {
   const fixture = authenticationPage(undefined, language)
   enterAuthenticationPage(loginLocales)

@@ -139,6 +139,12 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 | 设置 | 导航只显示「通用设置」和「自定义 API」。后者只列出已配置的自定义接口，没有接口时直接显示创建表单；不删除内置模型配置 | `ui-settings-general` 仍允许内部 ID `models`；`ui-settings-models/src/client/index.ts` 将它注册为 `CustomApiSection`，`ModelsSection.tsx` 按 `entry.declared` 筛选。 |
 | 新会话 | 工作区和模型选择仍可见，不显示「标准模式」下拉框；默认模式不变 | `ui-conversation/src/client/skeleton/ConversationContent.tsx` 的 `heroWorkspaceRow` 不渲染 `conversation.hero.agentPreset`。 |
 
+### Windows 外置 PCB 聊天框
+
+[侧窗原型](scripts/rededa-companion/README.md)按 `red_pcb` 窗口标题中的完整 `.rpcb` 路径绑定设计会话。从其他应用或设计切入工程时，跟随器显示对应侧窗并将其激活一次；之后点击同一设计的画布不会再次抢焦点。设计窗口最小化或切到其他应用时收起。侧窗不更改编辑器布局，空间不足时会盖住画布边缘。普通 Web 主对话不使用此绑定。
+
+升级后，用同一目录下两个不同的 PCB 文件验证：分别打开侧窗、切回原设计、移动窗口，再将两个编辑器都最小化，分别先还原其中一个。确认对应侧窗可见且成为前台、另一侧窗仍隐藏；活动侧窗在编辑器之上显示，不依赖键盘焦点；Windows 还原期间暂拒焦点时，跟随器仅在该编辑器仍是前台时有限重试。最后从同一路径重开，核对会话复用。若不能恢复，分别核对 Windows 标题识别、浏览器登录和 `ui-workspace` 的设计会话导航；不要将登录链接、Cookie 或侧窗浏览器配置目录提交到仓库。
+
 ## 5. 上游升级操作规程
 
 ```bash

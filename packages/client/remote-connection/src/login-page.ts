@@ -121,7 +121,7 @@ export function enterAuthenticationPage(
         method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'follow', signal: lifetime.signal,
       }).then((response) => {
         if (lifetime.signal.aborted) return
-        if (response.status === 200) location.replace('./')
+        if (response.status === 200) location.replace(clean.hash.startsWith('#rededaDesign=') ? `./${clean.hash}` : './')
         else {
           error.textContent = response.status === 401 ? t.tokenInvalid : t.tokenFailed
           if (response.status === 401) input.setAttribute('aria-invalid', 'true')
@@ -163,7 +163,7 @@ export function renderAuthenticationPage(options: AuthenticationPageOptions): st
 export function enterBrowser(locales: typeof loginLocales): void {
   const current = new URL(location.href)
   const token = current.hash.slice(1)
-  if (current.searchParams.get('login') !== 'qr' && token.length === 0) return
+  if (current.searchParams.get('login') !== 'qr' && (token.length === 0 || current.hash.startsWith('#rededaDesign='))) return
   const clean = new URL(current.pathname, current)
   history.replaceState(null, '', clean)
   const target = new URL(clean)

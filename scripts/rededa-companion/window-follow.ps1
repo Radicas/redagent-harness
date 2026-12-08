@@ -1,0 +1,138 @@
+# Windows PowerShell 7+: follow a local RedEDA design, without touching editor windows or global desktop settings.
+[CmdletBinding()]
+param(
+    [uri]$BaseUrl = 'http://127.0.0.1:3081/',
+    [ValidateRange(240,1600)][int]$Width = 400,
+    [ValidateRange(100,3000)][int]$PollMs = 300,
+    [string]$StopFile,
+    [switch]$ListDesigns
+)
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows) { throw 'The RedEDA companion requires Windows and PowerShell 7.' }
+if (!$BaseUrl.IsAbsoluteUri -or $BaseUrl.Scheme -ne 'http' -or $BaseUrl.Host -ne '127.0.0.1' -or
+    $BaseUrl.UserInfo -or $BaseUrl.Query -or $BaseUrl.Fragment -or $BaseUrl.AbsolutePath -ne '/') { throw 'Supply a loopback server origin without credentials or URL parameters.' }
+. "$PSScriptRoot/window-core.ps1"
+if (-not ('RededaWindows' -as [type])) { Add-Type -Path "$PSScriptRoot/window-native.cs" }
+function Get-DesignWindows {
+    $processIds = @(Get-Process -Name red_pcb -ErrorAction SilentlyContinue | ForEach-Object Id)
+    if (!$processIds.Count) { return }
+    foreach ($handle in [RededaWindows]::ForProcesses([uint32[]]$processIds,$false)) {
+        $path = Get-DesignPath ([RededaWindows]::Title($handle))
+        if ($path) { [pscustomobject]@{ Handle=$handle; ProcessId=[RededaWindows]::Pid($handle); Path=$path } }
+    }
+}
+if ($ListDesigns) { Get-DesignWindows; return }
+$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (!$edge) { throw 'Microsoft Edge was not found.' }
+$node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+$profileRoot = Join-Path $env:LOCALAPPDATA "RedEDA\Companion\$($BaseUrl.Port)"
+$windows = @{}
+$retryAfter = @{}
+function Open-Companion($design) {
+    $link = [uri](& "$PSScriptRoot/session-url.ps1" -DesignPath $design.Path -BaseUrl $BaseUrl.AbsoluteUri)
+    if (!$link.IsAbsoluteUri -or $link.Authority -ne $BaseUrl.Authority -or $link.Scheme -ne $BaseUrl.Scheme -or $link.UserInfo -or
+        $link.Query -or $link.AbsolutePath -ne '/' -or $link.Fragment -ine ('#rededaDesign=' + [uri]::EscapeDataString($design.Path.Replace('\','/')))) { throw 'Rejected invalid or non-local design link.' }
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($design.Path.ToUpperInvariant())))
+    $profileDir = Join-Path $profileRoot $hash
+    & $node "$PSScriptRoot/auth-browser.cjs" $profileDir $BaseUrl.AbsoluteUri | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Companion browser authorization failed.' }
+    $info = [Diagnostics.ProcessStartInfo]::new($edge)
+    $info.UseShellExecute = $false
+    $null = $info.Environment.Remove('REDEDA_COMPANION_TOKEN')
+    foreach ($arg in @("--user-data-dir=$profileDir",'--no-first-run','--disable-background-mode',"--app=$($link.AbsoluteUri)")) { $info.ArgumentList.Add($arg) }
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $deadline = [datetime]::UtcNow.AddSeconds(12)
+        do {
+            if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { throw 'Follower stop requested.' }
+            if ($process.HasExited) { throw 'Edge transferred or closed its process; close leftover companion windows and retry.' }
+            $handles = [RededaWindows]::ForProcesses([uint32[]]@($process.Id),$true)
+            if ($handles.Count) { return @{Handle=$handles[0]; Process=$process; Shown=$false; Rect=''} }
+            Start-Sleep -Milliseconds 100
+        } while ([datetime]::UtcNow -lt $deadline)
+        throw 'Timed out waiting for the companion Edge app window.'
+    } catch { if (!$process.HasExited) { $process.Kill($true) }; $process.Dispose(); throw }
+}
+function Has-Companion($w) {
+    if ($w.Process.HasExited) { return $false }
+    $handles = [RededaWindows]::ForProcesses([uint32[]]@($w.Process.Id),$true)
+    if ($handles.Count -and $handles[0] -ne $w.Handle) { $w.Handle=$handles[0]; $w.Rect='' }
+    [RededaWindows]::Pid($w.Handle) -eq $w.Process.Id
+}
+function Close-Companion($w) {
+    if (Has-Companion $w) { $null = [RededaWindows]::PostMessage($w.Handle,0x10,0,0) }
+    $w.Process.Dispose()
+}
+$guard = [Threading.Mutex]::new($false,"Local\RededaCompanionFollower-$($BaseUrl.Port)")
+$locked = $false
+$priorDpi = [IntPtr]::Zero
+try {
+    try { $locked = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
+    if (!$locked) { throw 'A follower is already active for this local port.' }
+    $priorDpi = [RededaWindows]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    $focusOwner = [IntPtr]::Zero
+    $pendingOwner = [IntPtr]::Zero
+    $focusAttempts = 0
+    $lastForeground = [IntPtr]::Zero
+    $activeDesignHandle = [IntPtr]::Zero
+    while (!$StopFile -or !(Test-Path -LiteralPath $StopFile)) {
+        $designs = @(Get-DesignWindows)
+        $fg = [RededaWindows]::GetForegroundWindow(); $root = [RededaWindows]::GetAncestor($fg,3)
+        $target = $designs | Where-Object { $_.Handle -in @($fg,$root) -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1
+        foreach ($path in @($windows.Keys)) {
+            $w = $windows[$path]
+            $owners = @($designs | Where-Object Path -EQ $path)
+            if (!(Has-Companion $w) -or !$owners.Count) { Close-Companion $w; $windows.Remove($path); continue }
+            if (!$target -and $w.Handle -in @($fg,$root)) { $target = $owners | Where-Object { $_.Handle -eq $activeDesignHandle -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1 }
+        }
+        foreach ($path in $windows.Keys) {
+            $w = $windows[$path]
+            if ($path -ne $target.Path -and [RededaWindows]::IsWindowVisible($w.Handle)) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,0); $w.Shown = $false }
+        }
+        if (!$target) { $focusOwner = [IntPtr]::Zero; $pendingOwner = [IntPtr]::Zero }
+        if ($target) {
+            if ($pendingOwner -ne $target.Handle) { $pendingOwner = $target.Handle; $focusAttempts = 0 }
+            $activeDesignHandle = $target.Handle
+            $path = $target.Path
+            if (!$windows.ContainsKey($path) -and (!$retryAfter.ContainsKey($path) -or $retryAfter[$path] -le [datetime]::UtcNow)) {
+                try {
+                    $windows[$path] = Open-Companion $target
+                    $retryAfter.Remove($path)
+                    $windows[$path].Shown = $true
+                    # Re-evaluate the foreground: the user may have switched designs during first-use authentication.
+                    continue
+                } catch { Write-Warning $_.Exception.Message; $retryAfter[$path] = [datetime]::UtcNow.AddSeconds(30) }
+            }
+            $w = $windows[$path]
+            if ($w) {
+                $g = [RededaWindows]::Geometry($target.Handle)
+                if ($g) {
+                    $a,$m = $g
+                    $rect = Get-CompanionRect $a.Left $a.Top $a.Right $a.Bottom $m.Left $m.Top $m.Right $m.Bottom $Width
+                    $key = $rect -join ','
+                    $hidden = ![RededaWindows]::IsWindowVisible($w.Handle)
+                    $iconic = [RededaWindows]::IsIconic($w.Handle)
+                    if ($hidden -or $iconic -or !$w.Shown -or $w.Rect -ne $key -or $fg -ne $lastForeground) {
+                        if ($hidden -or $iconic) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,4) }
+                        # Keep only the active pair's side window above the restored editor, even if Windows denies keyboard focus.
+                        if ([RededaWindows]::SetWindowPos($w.Handle,([IntPtr](-1)),$rect[0],$rect[1],$rect[2],$rect[3],0x50)) { $w.Rect=$key; $w.Shown=$true }
+                    }
+                }
+                if ($focusOwner -ne $target.Handle) {
+                    if ($fg -eq $w.Handle) { $focusOwner = $target.Handle }
+                    elseif ($focusAttempts -lt 5 -and $fg -eq $target.Handle -and [RededaWindows]::IsWindowVisible($w.Handle)) {
+                        $focusAttempts++
+                        $null = [RededaWindows]::FocusCompanion($target.Handle,$w.Handle)
+                        if ([RededaWindows]::GetForegroundWindow() -eq $w.Handle) { $focusOwner = $target.Handle }
+                    }
+                }
+            }
+        }
+        $lastForeground = $fg
+        Start-Sleep -Milliseconds $PollMs
+    }
+} finally {
+    foreach ($w in $windows.Values) { Close-Companion $w }
+    if ($priorDpi -ne [IntPtr]::Zero) { $null=[RededaWindows]::SetThreadDpiAwarenessContext($priorDpi) }
+    if ($locked) { $guard.ReleaseMutex() }; $guard.Dispose()
+}
