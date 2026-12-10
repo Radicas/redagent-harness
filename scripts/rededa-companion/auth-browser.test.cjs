@@ -1,38 +1,41 @@
-/** Exercise the browser cookie exchange against an isolated loopback fixture. */
+/** Uses isolated fixture servers and new temporary profiles; never reads or launches the user's Edge profile. */
 'use strict'
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createServer } = require('node:http')
-const { execFile } = require('node:child_process')
-const { promisify } = require('node:util')
 const { mkdtemp, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
-const exec = promisify(execFile)
-
-test('isolated Edge profile requires authorization once and reuses the cookie', { skip: process.platform !== 'win32' }, async () => {
-  const profile = await mkdtemp(join(tmpdir(), 'rededa-auth-test-'))
-  let exchanges = 0
-  const server = createServer((req, res) => {
-    if (req.url === '/?token=fixture-only') {
-      exchanges++
-      res.writeHead(303, { Location: '/', 'Set-Cookie': 'side=test; Path=/; HttpOnly; Max-Age=120' })
-    } else res.writeHead(req.headers.cookie === 'side=test' ? 200 : 401)
-    res.end()
-  })
-  try {
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-    const base = `http://127.0.0.1:${server.address().port}/`
-    const run = (token, address = base) => exec(process.execPath, [join(__dirname, 'auth-browser.cjs'), profile, address], {
-      env: { ...process.env, REDEDA_COMPANION_TOKEN: token }, timeout: 30000,
-    })
-    await assert.rejects(run('fixture-only', 'http://example.invalid/'))
-    await assert.rejects(run(''))
-    await run('fixture-only')
-    await run('')
-    assert.equal(exchanges, 1)
-  } finally {
-    await new Promise(resolve => server.close(resolve))
-    await rm(profile, { recursive: true, force: true, maxRetries: 3 })
-  }
+const { execFile }=require('node:child_process')
+const { promisify }=require('node:util')
+const {binding,authorizedCookie,startGuest}=require('./auth-browser.cjs')
+const exec=promisify(execFile)
+test('reject credentials, nonlocal URLs and non-design paths',()=>{
+  for(const value of ['http://example.org/#rededaDesign=C%3A%2Fdemo.rpcb','http://127.0.0.1/?token=test#rededaDesign=C%3A%2Fdemo.rpcb','http://127.0.0.1/#rededaDesign=relative.rpcb']) assert.throws(()=>binding(value))
+})
+test('dedicated cookie authenticates guest; only a unique verified design window is accepted', {skip:process.platform!=='win32'},async()=>{
+  const profile=await mkdtemp(join(tmpdir(),'rededa-auth-test-'))
+  let exchanges=0,foreignHits=0,leaked=false
+  const foreign=createServer((req,res)=>{foreignHits++;leaked ||= !!req.headers.cookie;res.end('fixture')});await new Promise(r=>foreign.listen(0,'127.0.0.1',r));const other=`http://127.0.0.1:${foreign.address().port}/`
+  let target
+  const srv=createServer((req,res)=>{
+    if(req.url==='/?token=fixture-only'){exchanges++;res.writeHead(303,{Location:'/','Set-Cookie':`${target.cookie}=test; Path=/; HttpOnly; Max-Age=120`});res.end();return}
+    if(req.url==='/redirect'){res.writeHead(302,{Location:other});res.end();return}
+    if(!req.headers.cookie?.includes(`${target.cookie}=test`)){res.writeHead(401);res.end();return}
+    res.writeHead(200,{'Content-Type':'text/html'});res.end(`<title>fixture</title><script>document.documentElement.dataset.rededaSession=${JSON.stringify(target.id)}</script>`)
+  });await new Promise(r=>srv.listen(0,'127.0.0.1',r));target=binding(`http://127.0.0.1:${srv.address().port}/#rededaDesign=C%3A%2Fdemo.rpcb`)
+  try{
+    await assert.rejects(authorizedCookie(target,'',profile));await authorizedCookie(target,'fixture-only',profile)
+    const cookie=await authorizedCookie(target,'',profile);assert.equal(exchanges,1)
+    let stop;const stopped=new Promise(r=>{stop=r})
+    await startGuest(target,cookie,async(meta,page)=>{
+      assert.equal(page.url(),target.url.href);assert.equal(await page.title(),meta.title)
+      await page.evaluate(async u=>{try{await fetch(u,{credentials:'include',mode:'no-cors'})}catch{}},other)
+      await page.evaluate(async()=>{try{await fetch('/redirect',{credentials:'include',mode:'no-cors'})}catch{}})
+      assert.equal(foreignHits,0);assert.equal(leaked,false)
+      const ctx=page.context();await page.evaluate(()=>window.open('about:blank'));await page.waitForTimeout(200);assert.equal(ctx.pages().length,1)
+      const {stdout}=await exec('pwsh',['-NoProfile','-Command',`Add-Type -Path $env:REDEDA_TEST_CS; [RededaWindows]::BoundWindow([uint32]${meta.pid}, $env:REDEDA_EXPECTED_TITLE) -ne 0; [RededaWindows]::BoundWindow([uint32]${meta.pid}, 'fixture unrelated page') -eq 0`],{env:{...process.env,REDEDA_TEST_CS:join(__dirname,'window-native.cs'),REDEDA_EXPECTED_TITLE:meta.title}});assert.deepEqual(stdout.trim().split(/\s+/),['True','True'])
+      stop()
+    },stopped)
+  }finally{await new Promise(r=>srv.close(r));await new Promise(r=>foreign.close(r));await rm(profile,{recursive:true,force:true,maxRetries:4})}
 })

@@ -22,45 +22,52 @@ function Get-DesignWindows {
     }
 }
 if ($ListDesigns) { Get-DesignWindows; return }
-$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-if (!$edge) { throw 'Microsoft Edge was not found.' }
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
-$profileRoot = Join-Path $env:LOCALAPPDATA "RedEDA\Companion\$($BaseUrl.Port)"
 $windows = @{}
 $retryAfter = @{}
 function Open-Companion($design) {
     $link = [uri](& "$PSScriptRoot/session-url.ps1" -DesignPath $design.Path -BaseUrl $BaseUrl.AbsoluteUri)
     if (!$link.IsAbsoluteUri -or $link.Authority -ne $BaseUrl.Authority -or $link.Scheme -ne $BaseUrl.Scheme -or $link.UserInfo -or
         $link.Query -or $link.AbsolutePath -ne '/' -or $link.Fragment -ine ('#rededaDesign=' + [uri]::EscapeDataString($design.Path.Replace('\','/')))) { throw 'Rejected invalid or non-local design link.' }
-    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($design.Path.ToUpperInvariant())))
-    $profileDir = Join-Path $profileRoot $hash
-    & $node "$PSScriptRoot/auth-browser.cjs" $profileDir $BaseUrl.AbsoluteUri | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'Companion browser authorization failed.' }
-    $info = [Diagnostics.ProcessStartInfo]::new($edge)
+    $info = [Diagnostics.ProcessStartInfo]::new($node)
     $info.UseShellExecute = $false
-    $null = $info.Environment.Remove('REDEDA_COMPANION_TOKEN')
-    foreach ($arg in @("--user-data-dir=$profileDir",'--no-first-run','--disable-background-mode',"--app=$($link.AbsoluteUri)")) { $info.ArgumentList.Add($arg) }
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+    foreach ($arg in @("$PSScriptRoot/auth-browser.cjs",$link.AbsoluteUri)) { $info.ArgumentList.Add($arg) }
     $process = [Diagnostics.Process]::Start($info)
     try {
-        $deadline = [datetime]::UtcNow.AddSeconds(12)
+        $deadline = [datetime]::UtcNow.AddSeconds(50)
+        $read = $process.StandardOutput.ReadLineAsync()
+        $meta = $null
         do {
             if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { throw 'Follower stop requested.' }
-            if ($process.HasExited) { throw 'Edge transferred or closed its process; close leftover companion windows and retry.' }
-            $handles = [RededaWindows]::ForProcesses([uint32[]]@($process.Id),$true)
-            if ($handles.Count) { return @{Handle=$handles[0]; Process=$process; Shown=$false; Rect=''} }
+            if ($process.HasExited) { throw 'Isolated browser exited before its design session was ready. Check companion authorization.' }
+            if (!$meta -and $read.IsCompleted) {
+                $meta = $read.GetAwaiter().GetResult() | ConvertFrom-Json -ErrorAction Stop
+                $baseTitle = [regex]::Escape(([IO.Path]::GetFileName($design.Path)) + ' — RedEDA')
+                if (!$meta -or $meta.pid -le 0 -or $meta.title -cnotmatch ("^"+$baseTitle+'\u2063[\u200B\u200C]{128}$')) { throw 'Invalid browser readiness report.' }
+            }
+            if ($meta) {
+                $handle = [RededaWindows]::BoundWindow([uint32]$meta.pid,$meta.title)
+                if ($handle -ne [IntPtr]::Zero) { return @{Handle=$handle; BrowserId=[uint32]$meta.pid; VerifiedTitle=$meta.title; Process=$process; Shown=$false; Rect=''} }
+            }
             Start-Sleep -Milliseconds 100
         } while ([datetime]::UtcNow -lt $deadline)
-        throw 'Timed out waiting for the companion Edge app window.'
-    } catch { if (!$process.HasExited) { $process.Kill($true) }; $process.Dispose(); throw }
+        throw 'No unique verified design window appeared.'
+    } catch { $process.StandardInput.Close(); $process.Dispose(); throw }
 }
 function Has-Companion($w) {
     if ($w.Process.HasExited) { return $false }
-    $handles = [RededaWindows]::ForProcesses([uint32[]]@($w.Process.Id),$true)
-    if ($handles.Count -and $handles[0] -ne $w.Handle) { $w.Handle=$handles[0]; $w.Rect='' }
-    [RededaWindows]::Pid($w.Handle) -eq $w.Process.Id
+    $handle = [RededaWindows]::BoundWindow($w.BrowserId,$w.VerifiedTitle)
+    if ($handle -eq [IntPtr]::Zero) { return $false }
+    if ($handle -ne $w.Handle) { $w.Handle=$handle; $w.Rect='' }
+    return $true
 }
 function Close-Companion($w) {
-    if (Has-Companion $w) { $null = [RededaWindows]::PostMessage($w.Handle,0x10,0,0) }
+    # EOF releases only the transient guest context owned by our helper, never a pre-existing Edge window.
+    $w.Process.StandardInput.Close()
     $w.Process.Dispose()
 }
 $guard = [Threading.Mutex]::new($false,"Local\RededaCompanionFollower-$($BaseUrl.Port)")
@@ -94,7 +101,8 @@ try {
             if ($pendingOwner -ne $target.Handle) { $pendingOwner = $target.Handle; $focusAttempts = 0 }
             $activeDesignHandle = $target.Handle
             $path = $target.Path
-            if (!$windows.ContainsKey($path) -and (!$retryAfter.ContainsKey($path) -or $retryAfter[$path] -le [datetime]::UtcNow)) {
+            if (!$windows.ContainsKey($path) -and (!$retryAfter.ContainsKey($path) -or $retryAfter[$path] -le [datetime]::UtcNow) -and
+                !(Test-ProjectWindowPending $path (Join-Path $env:LOCALAPPDATA 'RedEDA\Companion\pending'))) {
                 try {
                     $windows[$path] = Open-Companion $target
                     $retryAfter.Remove($path)

@@ -54,6 +54,18 @@ public static class RededaWindows {
         },IntPtr.Zero);
         return found.ToArray();
     }
+    // Never use enumeration order as an identity: an Edge PID can own a sign-in dialog or a different site.
+    public static IntPtr BoundWindow(uint process, string expectedTitle) {
+        IntPtr match=IntPtr.Zero;
+        foreach(var hwnd in ForProcesses(new uint[]{process},true)) {
+            var title=Title(hwnd);
+            // Guest mode appends a localized profile suffix to the attested title.
+            if(title!=expectedTitle && !(title.StartsWith(expectedTitle+" - [",StringComparison.Ordinal) && title.EndsWith("]",StringComparison.Ordinal))) continue;
+            if(match!=IntPtr.Zero) return IntPtr.Zero;
+            match=hwnd;
+        }
+        return match;
+    }
     public static Rect[] Geometry(IntPtr hwnd) {
         Rect bounds; var monitor=new Monitor { Size=Marshal.SizeOf(typeof(Monitor)) };
         if(!GetWindowRect(hwnd,out bounds) || !GetMonitorInfo(MonitorFromWindow(hwnd,2),ref monitor)) return null;

@@ -1,33 +1,107 @@
-/** Authenticate an isolated companion Edge profile without putting credentials in browser URLs or argv. */
+/** Own the isolated Edge guest app and authenticate it without passing credentials in a URL or process arguments. */
 'use strict'
 const { createRequire } = require('node:module')
-const { isAbsolute, resolve } = require('node:path')
+const { resolve, join, win32 } = require('node:path')
+const fs = require('node:fs/promises')
+const { tmpdir } = require('node:os')
+const { createHash, randomUUID } = require('node:crypto')
+const { once } = require('node:events')
 const { chromium } = createRequire(resolve(__dirname, '../../apps/web/package.json'))('playwright')
 
-async function main() {
-  const [profile, address] = process.argv.slice(2)
+function binding(address) {
   const url = new URL(address)
-  if (!profile || !isAbsolute(profile) || url.protocol !== 'http:' || url.hostname !== '127.0.0.1'
-    || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('Expected an absolute profile directory and a numeric loopback HTTP root.')
-  }
-  const token = process.env.REDEDA_COMPANION_TOKEN
-  delete process.env.REDEDA_COMPANION_TOKEN
-  const context = await chromium.launchPersistentContext(profile, { channel: 'msedge', headless: true })
+  const prefix = '#rededaDesign='
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.pathname !== '/' || url.search || !url.hash.startsWith(prefix)) throw Error('invalid design URL')
+  const path = decodeURIComponent(url.hash.slice(prefix.length)).replaceAll('\\', '/')
+  if (!/^[a-z]:\/(?:[^/]+\/)*[^/]+\.rpcb$/iu.test(path) || path.split('/').slice(1).some(p=> /[\u0000-\u001f<>:"|?*]|[. ]$/u.test(p))) throw Error('invalid design path')
+  const id = 'rededa-' + createHash('sha256').update('rededa-design:v1:' + path.toLowerCase()).digest('hex')
+  return {url, id, name: win32.basename(path), cookie: 'dsh-auth-' + createHash('sha256').update(url.host).digest('base64url')}
+}
+
+// Only this new, auth-only data directory persists. Never import a personal or previous app profile.
+async function authorizedCookie(target, token, profile) {
+  const root = target.url.origin + '/'
+  const ctx = await chromium.launchPersistentContext(profile, {channel:'msedge', headless:true, args:['--disable-sync','--disable-extensions']})
   try {
-    const request = () => context.request.get(url.href, { maxRedirects: 0, timeout: 10000 })
-    const probe = await request()
-    if (probe.status() === 200) return
-    if (probe.status() !== 401 || !token) throw new Error('Profile needs authorization.')
-    // APIRequestContext shares the browser cookie jar but creates no browser history entry.
-    const exchange = await context.request.get(url.href, { params: { token }, maxRedirects: 0, timeout: 10000 })
-    if (exchange.status() !== 303 || (await request()).status() !== 200) throw new Error('Authorization refused.')
+    const get = opts => ctx.request.get(root, {maxRedirects:0,timeout:10000,...opts})
+    const probe = await get()
+    if (probe.status() === 401 && token) {
+      if ((await get({params:{token}})).status() !== 303 || (await get()).status() !== 200) throw Error('authorization failed')
+    } else if (probe.status() !== 200) throw Error('authorization required')
+    const cookies = (await ctx.cookies(root)).filter(c => c.name === target.cookie && c.domain === '127.0.0.1' && c.path === '/' && c.httpOnly)
+    if (cookies.length !== 1) throw Error('missing isolated credential')
+    return cookies[0]
+  } finally { await ctx.close() }
+}
+
+async function startGuest(target, cookie, onReady, stop) {
+  const run = randomUUID()
+  // A per-run zero-width suffix gives Win32 a unique title without adding a UUID to the user's caption.
+  const mark = [...run.replaceAll('-','')].map(c=>parseInt(c,16).toString(2).padStart(4,'0')).join('').replaceAll('0','\u200b').replaceAll('1','\u200c')
+  const title = `${target.name} — RedEDA\u2063${mark}`
+  const blank = `data:text/html,<title>RedEDA-${run}</title>`
+  const dir = await fs.mkdtemp(join(tmpdir(),'rededa-guest-'))
+  let ctx
+  try {
+    ctx = await chromium.launchPersistentContext(dir, {channel:'msedge',headless:false,viewport:null,serviceWorkers:'block',ignoreDefaultArgs:['about:blank'],args:['--guest','--disable-sync','--disable-extensions','--disable-background-mode','--app='+blank]})
+    const pages = ctx.pages().filter(p => p.url() === blank)
+    if (pages.length !== 1 || ctx.pages().length !== 1) throw Error('ambiguous startup page')
+    const page = pages[0]
+    let terminate
+    const done = new Promise(r=>{terminate=r})
+    ctx.on('page', p=>{if(p!==page) void p.close().catch(()=>{})})
+    ctx.on('close',terminate);page.on('close',terminate);page.on('crash',terminate)
+    // Requests to other origins, including other loopback ports, must never receive the local account cookie.
+    await ctx.route('**/*',route=>{
+      const req=route.request(), u=new URL(req.url())
+      if (u.origin!==target.url.origin) return route.abort()
+      if (req.isNavigationRequest()) {
+        let frame; try { frame=req.frame() } catch { return route.abort() }
+        if(frame===page.mainFrame() && (u.pathname!=='/' || u.search)) return route.abort()
+      }
+      return route.continue()
+    })
+    await ctx.routeWebSocket('**/*',route=>{
+      const u=new URL(route.url()); if(u.protocol==='ws:' && u.host===target.url.host)route.connectToServer();else route.close()
+    })
+    // Edge guest windows run off the record, distinct from Chromium's default context cookie jar.
+    const guestSession = await ctx.newCDPSession(page)
+    // Network-layer filtering covers redirect hops too (Playwright's route handler sees only the first request).
+    await guestSession.send('Network.enable')
+    await guestSession.send('Network.setBlockedURLs',{urlPatterns:[
+      {urlPattern:target.url.origin+'/*',block:false}, {urlPattern:'ws://'+target.url.host+'/*',block:false},
+      ...['http','https','ws','wss'].map(protocol=>({urlPattern:`${protocol}://*:*/*`,block:true})),
+    ]})
+    const installed = await guestSession.send('Network.setCookie',{url:target.url.origin+'/',name:cookie.name,value:cookie.value,path:'/',httpOnly:true,sameSite:cookie.sameSite})
+    if (!installed.success) throw Error('guest authorization failed')
+    await page.goto(target.url.href,{waitUntil:'domcontentloaded'})
+    await page.waitForFunction(({href,id})=>location.href===href && document.documentElement.dataset.rededaSession===id,{href:target.url.href,id:target.id},{timeout:30000})
+    // Native selection accepts only this exact per-process title, minted after verification of both binding and URL.
+    await page.evaluate(({title,href,id})=>{
+      const set=()=>{if(location.href===href && document.documentElement.dataset.rededaSession===id){if(document.title!==title)document.title=title}else if(document.title===title){document.title='RedEDA'}}
+      new MutationObserver(set).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-rededa-session']});window.addEventListener('hashchange',set);set()
+    },{title,href:target.url.href,id:target.id})
+    const cdp=await ctx.browser().newBrowserCDPSession()
+    const processInfo=(await cdp.send('SystemInfo.getProcessInfo')).processInfo.filter(p=>p.type==='browser')
+    if(processInfo.length!==1 || !Number.isSafeInteger(processInfo[0].id))throw Error('ambiguous guest owner')
+    page.on('framenavigated',frame=>{if(frame===page.mainFrame() && frame.url()!==target.url.href)terminate()})
+    await onReady({pid:processInfo[0].id,title},page)
+    await Promise.race([done,stop])
   } finally {
-    await context.close()
+    if(ctx)await ctx.close().catch(()=>{})
+    await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200})
   }
 }
-main().catch(() => {
-  // Playwright diagnostics can include the tokenized exchange URL. Never print the exception.
-  console.error('Cannot authorize the RedAgent side window. Check Edge, the local service, and the launch token.')
-  process.exitCode = 1
-})
+
+async function main() {
+  const target=binding(process.argv[2]),token=process.env.REDEDA_COMPANION_TOKEN
+  delete process.env.REDEDA_COMPANION_TOKEN
+  // Never launch Chromium with a token-bearing environment, even in its short headless authentication phase.
+  const profile=join(process.env.LOCALAPPDATA,'RedEDA','Companion','auth-v2',target.url.port||'80',target.id)
+  const stop=Promise.race([once(process.stdin,'end'),once(process,'SIGINT'),once(process,'SIGTERM')]);process.stdin.resume()
+  const cookie=await authorizedCookie(target,token,profile)
+  try { await startGuest(target,cookie,meta=>{process.stdout.write(JSON.stringify(meta)+'\n')},stop) }
+  finally {process.stdin.destroy()}
+}
+if(require.main===module)main().catch(()=>{console.error('RedEDA guest could not authorize or verify the bound local page. Check Edge, the service, and companion authorization.');process.stdin.destroy();process.exitCode=1})
+module.exports={binding,authorizedCookie,startGuest}

@@ -346,6 +346,25 @@ describe('RedEDA companion selection', () => {
     expect(restored.sessions.create).not.toHaveBeenCalled()
   })
 
+  it('opens the same child address used for continuation and never creates a second history', async () => {
+    const childSessionId = sid('rededa-3e3c22de56e1a2c88a393ee2646566b643f37945a5b5c85e2a8618a37bb3aaed')
+    const parentSessionId = sid('control')
+    const address = { mode: 'continuable' as const, parentSessionId, childSessionId }
+    const cwd = 'C:/Repos/EDA_Designs/RedEDADesign'
+    vi.stubGlobal('location', { hash: `#rededaDesign=${encodeURIComponent(`${cwd}/123.rpcb`)}` })
+    const opts = { sessions: sessionState([summary(childSessionId, { origin: 'subagent', parentId: parentSessionId, cwd })]),
+      workspaces: workspaceState() }
+    const success = bench({ ...opts, configureSessions: (sessions) => { sessions.subagentAddress.mockReturnValue(address) } })
+    await vi.waitFor(() => { expect(success.sessions.retain).toHaveBeenCalledExactlyOnceWith(address,
+      { source: 'mainView', facets: { conversation: true } }) })
+    expect(success.sessions.refreshProjections).toHaveBeenCalledWith(parentSessionId)
+    expect(success.sessions.create).not.toHaveBeenCalled()
+    const unavailable = bench(opts)
+    await vi.waitFor(() => { expect(unavailable.notify).toHaveBeenCalledOnce() })
+    expect(unavailable.sessions.create).not.toHaveBeenCalled()
+    expect(unavailable.sessions.retain).not.toHaveBeenCalled()
+  })
+
   it('leaves the view unbound when the design link is invalid', async () => {
     vi.stubGlobal('location', { hash: '#rededaDesign=..%2F321.rpcb' })
     const b = bench({ workspaces: workspaceState(), sessions: sessionState([summary('main')]) })

@@ -517,6 +517,18 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       } else if (existing.cwd === undefined || pathKey(existing.cwd) !== pathKey(cwd)) {
         throw new Error('The design Session belongs to another directory')
       }
+      if (existing?.origin === 'subagent') {
+        if (existing.parentId === undefined) throw new Error('The project Agent has no controller')
+        await this.sessions.refreshProjections(existing.parentId)
+        const address = this.sessions.subagentAddress(id)
+        if (address?.mode !== 'continuable' || address.parentSessionId !== existing.parentId || address.childSessionId !== id) {
+          throw new Error('The project Agent could not be verified in its controller catalog')
+        }
+        this.lifetime.signal.throwIfAborted()
+        this.designSessionId = id
+        this.replaceMain(address, this.lifetime.signal, 'reveal')
+        return
+      }
       this.lifetime.signal.throwIfAborted()
       this.designSessionId = id
       this.replaceMain(id, this.lifetime.signal, 'reveal')
@@ -587,7 +599,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     beforeOpen?: (sessionId: SessionId) => void,
   ): void {
     signal.throwIfAborted()
-    if (this.designFragment !== undefined && target !== this.designSessionId) return
+    if (this.designFragment !== undefined && (typeof target === 'string' ? target : target.childSessionId) !== this.designSessionId) return
     const reference = this.sessions.retain(target, { source: 'mainView', facets: { conversation: true } })
     try {
       signal.throwIfAborted()
