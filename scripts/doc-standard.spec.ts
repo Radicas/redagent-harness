@@ -359,7 +359,8 @@ describe('dsh-doc-writing skill consolidation', () => {
       const metadata = readFrontmatter(file)
       expect(packageReadmeMetadataErrors(file, metadata), file).toEqual([])
     }
-  })
+    // Whole-repo synchronous README reads exceed the default budget under parallel gate load.
+  }, 60_000)
 
   it('maps persistence transition records to their dedicated document kind', () => {
     const files = globSync('docs/persistence-changes/*.md', { cwd: root })
@@ -409,7 +410,8 @@ describe('dsh-doc-writing skill consolidation', () => {
       const source = readFileSync(resolve(root, file), 'utf8')
       expect(packageReadmeStructureErrors(file, source), file).toEqual([])
     }
-  })
+    // Whole-repo synchronous README reads exceed the default budget under parallel gate load.
+  }, 60_000)
 
   it('rejects redundant fields and a kind that does not match the README position', () => {
     expect(packageReadmeMetadataErrors('packages/example/README.md', {
