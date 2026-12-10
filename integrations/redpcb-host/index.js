@@ -14,7 +14,7 @@ import { attachProject, isProjectChild } from './project-agent.js'
 import { reserveProjectWindow } from './reservation.js'
 import { createAdapterRegistry } from './adapters/registry.js'
 import { pcbAdapter } from './adapters/pcb.js'
-import { createBindings } from './binding.js'
+import { createBindings, waitForBinding } from './binding.js'
 import { registerMcpTools } from './mcp-tools.js'
 import { registerBindingPrompt } from './prompt.js'
 
@@ -31,7 +31,9 @@ export function apply(ctx, config = {}) {
   const proposals = createWriteProposals({ isCurrent: ({ child, parent, generation }) => controllerOf(child) === parent && bindings.currentSession(child.id) === generation })
   ctx.effect(() => () => proposals.clear(), 'rededa: withdraw pending write proposals')
   const capabilities = loadBusinessCapabilities()
-  const handoffs = createActionHandoffs(ctx, capabilities)
+  const handoffs = createActionHandoffs(ctx, capabilities, {
+    awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),
+  })
   const bindings = createBindings({
     adapters: createAdapterRegistry([pcbAdapter]),
     allowWrites: config.exposeWrites === true,

@@ -172,3 +172,28 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
 
   return { ensure, dispose, describe, currentSession: id => entries.get(id)?.status === 'ready' ? entries.get(id).session : undefined }
 }
+
+/**
+ * Wait until the host has verified this conversation's editor, so a dispatched action reaches the
+ * engineer only after its design tools exist. The editor can need tens of seconds after launch to
+ * answer MCP; delivering earlier makes the engineer's first step report an unbound design.
+ * @param bindings - registry created by {@link createBindings}.
+ * @param sessionId - bound design conversation id.
+ * @param signal - caller cancellation; aborting rejects without waiting out the timeout.
+ * @param timeoutMs - upper bound on the wait.
+ * @param pollMs - interval between readiness checks.
+ * @returns true once verified, false when the timeout elapses first.
+ */
+export async function waitForBinding(bindings, sessionId, signal, timeoutMs = 90_000, pollMs = 1_000) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    signal?.throwIfAborted()
+    bindings.ensure(sessionId, signal)
+    if (bindings.describe(sessionId)?.status === 'ready') return true
+    if (Date.now() >= deadline) return false
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, pollMs)
+      signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason) }, { once: true })
+    })
+  }
+}

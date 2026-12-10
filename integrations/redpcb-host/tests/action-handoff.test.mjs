@@ -29,3 +29,24 @@ test('only exact controller delivery to a catalogued, unarchived PCB child activ
   fail=true;assert.equal((await definition.execute({...args,action:'draw-rectangle-outline'},exec)).reason,'handoff_unavailable')
   assert.equal(scope.signal.aborted,true);commit(parent.id,message);assert.equal(router.get(child),undefined)
 })
+
+test('assignment waits for the verified design binding and never delivers an unbound task', async () => {
+  const id=`rededa-${'b'.repeat(64)}`, name=`pcb-${'b'.repeat(24)}`
+  const parent={id:'main',session:{id:'main',header:{}}}, child={id,session:{id,header:{origin:'subagent',parentSession:'main'}}}
+  const catalog=[{id,name,label:`RedPCB project ${id}`,mode:'continuable'}]
+  const agents=new Map([[parent.id,parent],[id,child]])
+  let provider, message, ready=false, waits=0
+  const ctx={agents:{get:key=>agents.get(key)},tools:{include:p=>{provider=p}},sessionProjections:{snapshot:()=>({values:{subagentCatalog:catalog}})}, workspaceRegistry:{archivedSessionIds:[]},
+    subagents:{sendMessage:async(p,target,blocks)=>{message=blocks;return 'msg'}},
+    effect:mount=>mount(), on:()=>{},
+  }
+  const router=createActionHandoffs(ctx, loadBusinessCapabilities(), { awaitBinding: async (sessionId, signal) => { waits++; assert.equal(sessionId,id); assert.ok(signal); return ready } })
+  router.register(ctx,a=>a===child)
+  const definition=provider.get('rededa_assign_action',parent), exec={agent:parent,signal:new AbortController().signal}
+  const args={agent:name,action:'save-pcb',task:'Save only; keep open.'}
+  assert.equal((await definition.execute(args,exec)).reason,'binding_not_ready')
+  assert.equal(message,undefined);assert.equal(router.get(child),undefined)
+  ready=true
+  assert.equal((await definition.execute(args,exec)).status,'assigned')
+  assert.ok(message[2].text.includes('保存 PCB'));assert.equal(waits,2)
+})

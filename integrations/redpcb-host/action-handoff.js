@@ -8,7 +8,7 @@ const name = 'rededa_assign_action'
 const unavailable = reason => ({ status: 'unavailable', reason })
 
 /** Assignments are installed only when their relayed user message is committed on the intended child. */
-export function createActionHandoffs(ctx, capabilities) {
+export function createActionHandoffs(ctx, capabilities, { awaitBinding } = {}) {
   const records = new Map()
   const skills = new Map()
   for (const capability of capabilities.values()) {
@@ -59,6 +59,12 @@ export function createActionHandoffs(ctx, capabilities) {
           const r = { id:entry.id, parent:exec.agent, child:undefined, controller, scope:{ action:args.action, signal:controller.signal }, notice:`RedEDA action: ${args.action}\nAssignment: ${randomUUID()}` }
           records.set(entry.id, r)
           try {
+            // Deliver only after the host verifies the editor, so the engineer's first step sees its design tools.
+            if (awaitBinding && !await awaitBinding(entry.id, AbortSignal.any([exec.signal, controller.signal]))) {
+              if (records.get(entry.id) === r) drop(r)
+              return unavailable('binding_not_ready')
+            }
+            if (records.get(entry.id) !== r) return unavailable('assignment_replaced')
             const messageId = await inner.subagents.sendMessage(exec.agent, entry.id, [
               {type:'text', text:r.notice}, {type:'text', text:args.task}, {type:'text', text:skills.get(args.action)},
             ], {signal:AbortSignal.any([exec.signal,controller.signal])})
