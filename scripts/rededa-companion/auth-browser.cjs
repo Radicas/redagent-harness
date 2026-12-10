@@ -77,9 +77,11 @@ async function startGuest(target, cookie, onReady, stop) {
     await page.goto(target.url.href,{waitUntil:'domcontentloaded'})
     await page.waitForFunction(({href,id})=>location.href===href && document.documentElement.dataset.rededaSession===id,{href:target.url.href,id:target.id},{timeout:30000})
     // Native selection accepts only this exact per-process title, minted after verification of both binding and URL.
+    // translate="no" + notranslate suppress Edge's own translate offer (Chromium's Translate feature is already disabled).
     await page.evaluate(({title,href,id})=>{
-      const set=()=>{if(location.href===href && document.documentElement.dataset.rededaSession===id){if(document.title!==title)document.title=title}else if(document.title===title){document.title='RedEDA'}}
-      new MutationObserver(set).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-rededa-session']});window.addEventListener('hashchange',set);set()
+      const noTranslate=()=>{const e=document.documentElement;if(e.getAttribute('translate')!=='no')e.setAttribute('translate','no');if(!e.classList.contains('notranslate'))e.classList.add('notranslate')}
+      const set=()=>{noTranslate();if(location.href===href && document.documentElement.dataset.rededaSession===id){if(document.title!==title)document.title=title}else if(document.title===title){document.title='RedEDA'}}
+      new MutationObserver(set).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-rededa-session','translate','class']});window.addEventListener('hashchange',set);set()
     },{title,href:target.url.href,id:target.id})
     const cdp=await ctx.browser().newBrowserCDPSession()
     const processInfo=(await cdp.send('SystemInfo.getProcessInfo')).processInfo.filter(p=>p.type==='browser')

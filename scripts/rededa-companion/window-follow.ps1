@@ -51,7 +51,7 @@ function Open-Companion($design) {
             }
             if ($meta) {
                 $handle = [RededaWindows]::BoundWindow([uint32]$meta.pid,$meta.title)
-                if ($handle -ne [IntPtr]::Zero) { return @{Handle=$handle; BrowserId=[uint32]$meta.pid; VerifiedTitle=$meta.title; Process=$process; Shown=$false; Rect=''} }
+                if ($handle -ne [IntPtr]::Zero) { return @{Handle=$handle; BrowserId=[uint32]$meta.pid; VerifiedTitle=$meta.title; Process=$process; Shown=$false; Sized=$false; UserMin=$false; Rect=''} }
             }
             Start-Sleep -Milliseconds 100
         } while ([datetime]::UtcNow -lt $deadline)
@@ -62,7 +62,7 @@ function Has-Companion($w) {
     if ($w.Process.HasExited) { return $false }
     $handle = [RededaWindows]::BoundWindow($w.BrowserId,$w.VerifiedTitle)
     if ($handle -eq [IntPtr]::Zero) { return $false }
-    if ($handle -ne $w.Handle) { $w.Handle=$handle; $w.Rect='' }
+    if ($handle -ne $w.Handle) { $w.Handle=$handle; $w.Rect=''; $w.Sized=$false }
     return $true
 }
 function Close-Companion($w) {
@@ -77,66 +77,81 @@ try {
     try { $locked = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'A follower is already active for this local port.' }
     $priorDpi = [RededaWindows]::SetThreadDpiAwarenessContext([IntPtr](-4))
-    $focusOwner = [IntPtr]::Zero
-    $pendingOwner = [IntPtr]::Zero
-    $focusAttempts = 0
-    $lastForeground = [IntPtr]::Zero
     $activeDesignHandle = [IntPtr]::Zero
+    $openOrder = [System.Collections.Generic.List[string]]::new()
     while (!$StopFile -or !(Test-Path -LiteralPath $StopFile)) {
         $designs = @(Get-DesignWindows)
         $fg = [RededaWindows]::GetForegroundWindow(); $root = [RededaWindows]::GetAncestor($fg,3)
-        $target = $designs | Where-Object { $_.Handle -in @($fg,$root) -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1
+        $fgDesign = $designs | Where-Object { $_.Handle -in @($fg,$root) -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1
+
+        # Drop companions whose editor closed or whose isolated browser exited.
         foreach ($path in @($windows.Keys)) {
             $w = $windows[$path]
             $owners = @($designs | Where-Object Path -EQ $path)
-            if (!(Has-Companion $w) -or !$owners.Count) { Close-Companion $w; $windows.Remove($path); continue }
-            if (!$target -and $w.Handle -in @($fg,$root)) { $target = $owners | Where-Object { $_.Handle -eq $activeDesignHandle -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1 }
+            if (!(Has-Companion $w) -or !$owners.Count) { Close-Companion $w; $windows.Remove($path); $null = $openOrder.Remove($path) }
         }
-        foreach ($path in $windows.Keys) {
-            $w = $windows[$path]
-            if ($path -ne $target.Path -and [RededaWindows]::IsWindowVisible($w.Handle)) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,0); $w.Shown = $false }
-        }
-        if (!$target) { $focusOwner = [IntPtr]::Zero; $pendingOwner = [IntPtr]::Zero }
-        if ($target) {
-            if ($pendingOwner -ne $target.Handle) { $pendingOwner = $target.Handle; $focusAttempts = 0 }
-            $activeDesignHandle = $target.Handle
-            $path = $target.Path
+
+        # Create the side window as soon as the design exists and its handoff released the pending lock,
+        # without waiting for the user to focus the editor. The controller may already be dispatching work.
+        foreach ($d in $designs) {
+            if ([RededaWindows]::IsIconic($d.Handle)) { continue }
+            $path = $d.Path
             if (!$windows.ContainsKey($path) -and (!$retryAfter.ContainsKey($path) -or $retryAfter[$path] -le [datetime]::UtcNow) -and
                 !(Test-ProjectWindowPending $path (Join-Path $env:LOCALAPPDATA 'RedEDA\Companion\pending'))) {
                 try {
-                    $windows[$path] = Open-Companion $target
+                    $windows[$path] = Open-Companion $d
                     $retryAfter.Remove($path)
-                    $windows[$path].Shown = $true
-                    # Re-evaluate the foreground: the user may have switched designs during first-use authentication.
-                    continue
+                    if (!$openOrder.Contains($path)) { $openOrder.Add($path) }
                 } catch { Write-Warning $_.Exception.Message; $retryAfter[$path] = [datetime]::UtcNow.AddSeconds(30) }
             }
-            $w = $windows[$path]
-            if ($w) {
-                $g = [RededaWindows]::Geometry($target.Handle)
-                if ($g) {
-                    $a,$m = $g
-                    $rect = Get-CompanionRect $a.Left $a.Top $a.Right $a.Bottom $m.Left $m.Top $m.Right $m.Bottom $Width
-                    $key = $rect -join ','
-                    $hidden = ![RededaWindows]::IsWindowVisible($w.Handle)
-                    $iconic = [RededaWindows]::IsIconic($w.Handle)
-                    if ($hidden -or $iconic -or !$w.Shown -or $w.Rect -ne $key -or $fg -ne $lastForeground) {
-                        if ($hidden -or $iconic) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,4) }
-                        # Keep only the active pair's side window above the restored editor, even if Windows denies keyboard focus.
-                        if ([RededaWindows]::SetWindowPos($w.Handle,([IntPtr](-1)),$rect[0],$rect[1],$rect[2],$rect[3],0x50)) { $w.Rect=$key; $w.Shown=$true }
-                    }
-                }
-                if ($focusOwner -ne $target.Handle) {
-                    if ($fg -eq $w.Handle) { $focusOwner = $target.Handle }
-                    elseif ($focusAttempts -lt 5 -and $fg -eq $target.Handle -and [RededaWindows]::IsWindowVisible($w.Handle)) {
-                        $focusAttempts++
-                        $null = [RededaWindows]::FocusCompanion($target.Handle,$w.Handle)
-                        if ([RededaWindows]::GetForegroundWindow() -eq $w.Handle) { $focusOwner = $target.Handle }
-                    }
+        }
+
+        # The visible side window follows the foreground editor, else the last active one, else the newest open design.
+        $active = $null
+        if ($fgDesign) { $activeDesignHandle = $fgDesign.Handle; $active = $fgDesign }
+        else {
+            $active = $designs | Where-Object { $_.Handle -eq $activeDesignHandle -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1
+            if (!$active) {
+                foreach ($p in $openOrder) {
+                    $cand = $designs | Where-Object Path -EQ $p | Select-Object -First 1
+                    if ($cand -and ![RededaWindows]::IsIconic($cand.Handle)) { $active = $cand }
                 }
             }
         }
-        $lastForeground = $fg
+
+        foreach ($path in @($windows.Keys)) {
+            $w = $windows[$path]
+            if (!$active -or $path -ne $active.Path) {
+                if ([RededaWindows]::IsWindowVisible($w.Handle)) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,0) }
+                $w.Shown = $false; $w.UserMin = $false
+                continue
+            }
+            # Respect a side window the user minimized; do not fight it back open every poll.
+            if ([RededaWindows]::IsIconic($w.Handle)) { $w.UserMin = $true; continue }
+            $editor = $designs | Where-Object Path -EQ $path | Select-Object -First 1
+            $g = [RededaWindows]::Geometry($editor.Handle)
+            if (!$g) { continue }
+            $a,$m = $g
+            $cr = [RededaWindows]::Geometry($w.Handle)
+            if (!$w.Sized) {
+                $cw = $Width; $ch = [Math]::Clamp($a.Bottom-$a.Top, 1, $m.Bottom-$m.Top)
+            } elseif ($cr) {
+                $cw = $cr[0].Right-$cr[0].Left; $ch = $cr[0].Bottom-$cr[0].Top
+            } else { $cw = $Width; $ch = [Math]::Clamp($a.Bottom-$a.Top, 1, $m.Bottom-$m.Top) }
+            $pos = Get-DockedPosition $a.Left $a.Top $a.Right $a.Bottom $m.Left $m.Top $m.Right $m.Bottom $cw $ch
+            $key = "$($pos.X),$($pos.Y),$cw,$ch,$($pos.OnScreen)"
+            $hidden = ![RededaWindows]::IsWindowVisible($w.Handle)
+            if ($hidden -or !$w.Shown -or $w.Rect -ne $key) {
+                if ($hidden) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,4) }
+                # Show and dock without stealing keyboard focus: a forced SetForegroundWindow from this background
+                # follower flashes the taskbar and leaves the guest window's IME unable to switch to Chinese.
+                if (!$w.Sized) {
+                    if ([RededaWindows]::SetWindowPos($w.Handle,([IntPtr](-1)),$pos.X,$pos.Y,$cw,$ch,0x50)) { $w.Sized=$true; $w.Rect=$key; $w.Shown=$true }
+                } else {
+                    if ([RededaWindows]::SetWindowPos($w.Handle,([IntPtr](-1)),$pos.X,$pos.Y,0,0,0x51)) { $w.Rect=$key; $w.Shown=$true }
+                }
+            }
+        }
         Start-Sleep -Milliseconds $PollMs
     }
 } finally {

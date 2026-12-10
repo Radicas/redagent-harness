@@ -23,18 +23,6 @@ public static class RededaWindows {
     [DllImport("user32")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
     [DllImport("user32")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wparam, IntPtr lparam);
     [DllImport("user32")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-    [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr hwnd);
-    [DllImport("user32")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
-    [DllImport("kernel32")] static extern uint GetCurrentThreadId();
-    // Transfer only from the selected editor, never from another application or an editor modal.
-    public static bool FocusCompanion(IntPtr editor, IntPtr side) {
-        if (GetForegroundWindow()!=editor || !IsWindowVisible(side) || IsIconic(editor)) return false;
-        if (SetForegroundWindow(side)) return true;
-        uint pid; uint active=GetWindowThreadProcessId(editor,out pid), current=GetCurrentThreadId();
-        if (GetForegroundWindow()!=editor || !AttachThreadInput(current,active,true)) return false;
-        try { return GetForegroundWindow()==editor && SetForegroundWindow(side); }
-        finally { AttachThreadInput(current,active,false); }
-    }
     public static uint Pid(IntPtr hwnd) { uint id; GetWindowThreadProcessId(hwnd,out id); return id; }
     public static string Title(IntPtr hwnd) { var s=new StringBuilder(32768); GetWindowText(hwnd,s,s.Capacity); return s.ToString(); }
     public static IntPtr[] ForProcesses(uint[] ids, bool edge) {

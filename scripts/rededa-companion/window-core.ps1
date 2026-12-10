@@ -13,11 +13,15 @@ function Test-ProjectWindowPending([string]$DesignPath, [string]$Directory) {
     Test-Path -LiteralPath (Join-Path $Directory "rededa-$hex.lock") -PathType Leaf
 }
 
-# Physical pixel coordinates, clamped to this monitor's work area; never resize the editor.
-function Get-CompanionRect([int]$Left,[int]$Top,[int]$Right,[int]$Bottom,[int]$WorkLeft,[int]$WorkTop,[int]$WorkRight,[int]$WorkBottom,[int]$Width) {
-    $w = [Math]::Min($Width, $WorkRight-$WorkLeft)
-    $h = [Math]::Clamp($Bottom-$Top, 1, $WorkBottom-$WorkTop)
-    $y = [Math]::Clamp($Top, $WorkTop, $WorkBottom-$h)
-    $x = if ($Right+$w -le $WorkRight) { $Right } elseif ($Left-$w -ge $WorkLeft) { $Left-$w } else { $Right-$w }
-    [Math]::Clamp($x, $WorkLeft, $WorkRight-$w), $y, $w, $h
+# Dock the side window fully outside the editor, never overlapping it and never resizing the editor.
+# When neither side has room at the side window's current width, park it just off the roomier screen
+# edge; it returns on-screen once the editor moves or shrinks enough. The caller keeps the user's size.
+function Get-DockedPosition([int]$Left,[int]$Top,[int]$Right,[int]$Bottom,[int]$WorkLeft,[int]$WorkTop,[int]$WorkRight,[int]$WorkBottom,[int]$Width,[int]$Height) {
+    $y = [Math]::Clamp($Top, $WorkTop, [Math]::Max($WorkTop, $WorkBottom-$Height))
+    $rightSpace = $WorkRight-$Right
+    $leftSpace = $Left-$WorkLeft
+    if ($rightSpace -ge $Width) { return @{ X=$Right; Y=$y; OnScreen=$true } }
+    if ($leftSpace -ge $Width) { return @{ X=$Left-$Width; Y=$y; OnScreen=$true } }
+    if ($rightSpace -ge $leftSpace) { return @{ X=$WorkRight; Y=$y; OnScreen=$false } }
+    return @{ X=$WorkLeft-$Width; Y=$y; OnScreen=$false }
 }
