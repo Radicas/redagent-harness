@@ -16,8 +16,8 @@ description: 按指定角度旋转当前 PCB 中的指定器件。当用户要�
 
 ## 怎么做
 
-1. **获取可编辑对象标识**：通过对象查询工具（参考：`ecad_objects_list_v1`）按位号获取对应的可编辑 `symbol` token（避免直接传 `component` token 导致被拒）。
-2. 调用旋转工具（参考：`ecad_rotate_by_token_v1`），传入 `symbol` token、角度与必要中心参数。
+1. **获取可编辑对象标识**：用 `ecad_objects_list_v1` 以 `component` 类型按位号查出器件，再取 `symbol` 子对象 token（直接传 `component` token 会被拒；查询类型填 `symbol` 会 `total:0`）。
+2. 调用旋转工具（参考：`ecad_rotate_by_token_v1`），传入 `symbol` token 与角度；**枢轴点显式传器件当前位置**，不要指望省略时有个稳妥默认值（省缺时的默认枢轴未核验）。
 
 ## 怎么知道做成了
 

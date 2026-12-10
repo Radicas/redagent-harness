@@ -1,29 +1,37 @@
 ---
 name: create-copper-rectangle
-description: 在当前 PCB 指定信号层铺设矩形铜皮（Shape）。当用户要求铺矩形铜皮、在板内添加铜箔区域时使用。不用于画板框或铜皮挖空洞。
+description: 在当前 PCB 上按指定 class/subclass 创建矩形对象（Rect CC）：两个对角点或固定宽高、角部样式、填充、网络。导体层上即铜箔区域，非导体层上即轮廓/禁布/制造层矩形。不判断用途归属，不做合并与挖洞。
 ---
 
-# 铺矩形铜皮
+# 创建矩形对象（Rect CC）
 
 ## 用户要办什么事
 
-在当前 PCB 指定的导电层（如 `ETCH/TOP`）创建一个矩形铜皮区域。本动作会修改设计，不自动合并铜皮，不自动保存。
+在指定层上落一个矩形对象。这是**原子能力**：只认 class/subclass 与几何，不认用途。同一个工具在 `CONDUCTOR` 上是铜箔区域，在 `BOARD GEOMETRY` 上是板框轮廓，在 `KEEPOUT` 上是禁布区，在 `MANUFACTURING` 上是制造层标记，在 `PACKAGE GEOMETRY` 上是封装外框——用途由参数决定，不由本技能决定。本动作会修改设计，不自动合并，不自动保存。
 
 ## 动手前要弄清什么
 
-- **所在层与网络**：明确铺在哪一层，以及是否绑定网络（如 GND 或无网络）；缺关键项时一次问清。
-- **位置、尺寸与单位**：明确矩形范围与单位；若后续准备与另一块铜皮合并，两块铜皮须在**同层且区域重叠**（仅贴边不重叠会导致合并工具拒绝）。
+- **class/subclass 要显式给**：`CONDUCTOR`（铜）/ `BOARD GEOMETRY` / `PACKAGE GEOMETRY` / `MANUFACTURING` / `KEEPOUT`。class 真名带空格，写法以本机层表为准（拿不准先用 `design_draw_line_layers_inspect_v1` 列层表，不要按字面拼）。
+- **fill 与层要匹配**：`unfilled` 只允许非导体层；导体层用 `dynamic_solid` / `dynamic_crosshatch` / `static_solid` / `static_crosshatch`。
+- **几何与单位**：`draw` 模式给两个对角点，`place` 模式给宽高；坐标为当前板单位（常见 mil，1 mm = 39.3700787 mil）。
+- **可选参数**：角部样式（直角/斜切/圆角，圆角退让不超过短边一半）、栅格（`none` 或 custom）、网络（只有导体层有意义）。
+- **用途不归本技能**：板框落在哪一层由 `draw-rectangle-outline` 判断；合并的前置条件见 `merge-copper`。
 
 ## 怎么做
 
-1. 调用铜皮创建工具（参考：`design_copper_rect_cc_create_v1`），传入层、坐标/尺寸、单位与必要网络属性。
-2. 若后续步骤需要新铜皮的标识（token）而创建工具本身未返回，可调用对象列表工具（参考：`ecad_objects_list_v1`）查询铜皮列表获取。
+1. `design_copper_rect_cc_initialize_v1` 开一次命令会话。
+2. `design_copper_rect_cc_configure_v1` 一次设全 `{"options":{"class":...,"subclass":...,"fill":...,"grid_mode":"none"}}`，读回显核对生效值。
+3. `design_copper_rect_cc_create_v1` 传两个对角点，回读 `last_result`。
+4. 需要对象标识时用 `ecad_objects_list_v1` 按层查，不沿用上一笔的临时标识。
 
 ## 怎么知道做成了
 
-创建工具返回成功，且能确认新铜皮数量增加或读回新铜皮所在层与范围。向用户汇报铜皮所在层与尺寸，说明未自动保存。
+`create` 返回 `state:completed`，且 `created_count` 比上一笔递增；读回对象列表核对层、对象类型、闭合状态、位置与宽高。向用户报告层、尺寸与"未自动保存"。`ETCH/TOP` 与 `CONDUCTOR/TOP` 等价，回显写法不同不算失败。
 
 ## 没做成或说不准时
 
-- **层不存在或范围非法**：停止并报告工具原因，不改画到其他层。
-- **调用超时或结果未知**：可能已铺上铜皮，**禁止自动重试**（避免在同一位置叠出重复铜皮），提示用户到界面核对。
+- **`UNSUPPORTED_CLASS` / `LAYER_NOT_FOUND`**：class 拼错，或该 class 下没有这个 subclass。回层表核对，不要连试第三个拼法。
+- **`DYNAMIC_REQUIRES_CONDUCTOR`**：非导体层填了动态填充，换 `unfilled`。
+- **尺寸差几十倍**：单位搞错，别靠改数值圆回来。
+- **超时或结果未知**：可能已创建，**禁止自动重试**（同一位置会叠出重复矩形）。
+- **落错层**：按回执核对，不擅自换层补画——换层等于改了用途。

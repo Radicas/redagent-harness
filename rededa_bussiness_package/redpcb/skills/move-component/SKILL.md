@@ -16,7 +16,7 @@ description: 按指定偏移量或目标坐标移动当前 PCB 中的指定器�
 
 ## 怎么做
 
-1. **获取可移动对象标识**：注意 `find_by_name` 返回的 `component` token 可能不被移动工具接受（会报不可编辑），应先通过对象查询工具（参考：`ecad_objects_list_v1`）按位号取得对应的可编辑 `symbol` token。
+1. **获取可移动对象标识**：`find_by_name` 返回的 `component` token 可能不被移动工具接受（报不可编辑）。正确做法是用 `ecad_objects_list_v1` **以 `component` 类型**（可编辑视图）按位号查出器件，再取它下面 `symbol` 子对象的 token；查询类型如果填 `symbol` 会得到 `total:0`——那是查法错，不是板上没有这个器件。
 2. 调用移动工具（参考：`ecad_move_by_token_v1`），传入 `symbol` token 与偏移/目标参数。
 
 ## 怎么知道做成了

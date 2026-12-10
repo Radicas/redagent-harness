@@ -19,9 +19,9 @@ description: 当用户要求在当前 PCB 上新增矩形板框或矩形 outline
 
 ## 已验证的调用路径
 
-板框用矩形铜皮工具三连，实测可落在 `BOARD GEOMETRY` 的非导体层上：
+板框是矩形对象工具（Rect CC）的一个**用例**，不是它的定义：同一套三连，把 class 换成 `BOARD GEOMETRY`、subclass 换成对应轮廓层、fill 换成 `unfilled`，就落在非导体层上。工具本身不绑定用途（能力与参数契约见 `create-copper-rectangle`），本节只记板框这条路径：
 
-1. `design_copper_rect_cc_initialize_v1` —— 初始化矩形铜皮命令。
+1. `design_copper_rect_cc_initialize_v1` —— 初始化矩形命令（会话级，与用途无关）。
 2. `design_copper_rect_cc_configure_v1` —— 一次设全，示例（`OUTLINE` 层同理）：
    ```json
    {"options":{"class":"BOARD GEOMETRY","subclass":"DESIGN_OUTLINE","fill":"unfilled","grid_mode":"none"}}
@@ -38,13 +38,13 @@ description: 当用户要求在当前 PCB 上新增矩形板框或矩形 outline
 - class 真名是 `BOARD GEOMETRY`，**带空格**。写成 `BOARD` 报 `UNSUPPORTED_CLASS`；写成 `CONDUCTOR` 报 `LAYER_NOT_FOUND`（该 class 下没有 `DESIGN_OUTLINE`/`OUTLINE` subclass）。这两个错误不必再试第三次。
 - 非导体层的 `fill` 必须是 `unfilled`。填 `dynamic_solid`/`dynamic_crosshatch` 会被拒绝（`DYNAMIC_REQUIRES_CONDUCTOR`）。
 - `design_draw_rectangle_create_v1` **画不了板框**：layer 填 `BOARD/DESIGN_OUTLINE` 或 `BOARD/OUTLINE` 都报 `Requested layer could not be confirmed`。不要用它绕，也不要用普通线对象代替铜皮板框。
-- 不确定当前板真实的 class/subclass 名时，先用 `design_draw_line_layers_inspect_v1` 列出层表再取值，不要靠猜。
+- 不确定当前板真实的 class/subclass 名时，先用 `design_draw_line_layers_inspect_v1` 列出层表再取值，不要靠猜。（本节三条死路观测于 2026-12 / RedEDA 3.0；哪天某条通了，删掉该条，而不是放宽判据。）
 
 ## 给自动放置准备板框
 
 这是最容易踩空的依赖：`confirm_plc_ntl_comps` 做自动放置（quickplace）时**只读 `BOARD GEOMETRY/OUTLINE`**。只画了 `DESIGN_OUTLINE` 时，放置会"成功"返回 `num_placed:0`、`unplaced_footprint_count:0`，同时 `%TEMP%\rededa_log\quickplace.log` 是 0 字节——表面无错，实际一个器件没放。
 
-所以只要后续可能放置器件，就在画完 `DESIGN_OUTLINE` 后再画一个**同尺寸**的 `OUTLINE` 矩形（reconfigure 的 subclass 后重新 create，两笔共约 0.4 秒）。放置返回后若 `num_placed` 为 0，直接补 `OUTLINE` 层再重跑放置，不要先去查器件库或网表。
+所以只要后续可能放置器件，就在画完 `DESIGN_OUTLINE` 后再画一个**同尺寸**的 `OUTLINE` 矩形（reconfigure 的 subclass 后重新 create，两笔共约 0.4 秒）。放置返回后若 `num_placed` 为 0，直接补 `OUTLINE` 层再重跑放置，不要先去查器件库或网表。（观测：2026-12 / RedEDA 3.0，`num_placed:0` 伴随 `quickplace.log` 为 0 字节。）
 
 ## 按所选类型验收
 
