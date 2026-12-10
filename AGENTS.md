@@ -2,7 +2,7 @@
 
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
-For every RedAgent feature change, update [the RedEDA customization guide](REDEDA-CUSTOMIZATION.md) in the same change. Record the user-visible behavior and where to restore or verify it after an upstream upgrade, including changes made only in the local profile. Never record credentials or access tokens.
+For every RedAgent change, update [the RedEDA customization guide](REDEDA-CUSTOMIZATION.md) with the user-visible behavior and its post-upgrade restore or verification steps, including local-profile-only changes. Never record credentials.
 
 ## Pre-stable APIs and released Session data
 

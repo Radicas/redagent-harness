@@ -1,7 +1,7 @@
 # RedEDA 定制记录与升级路径
 
 > 仓库：`Radicas/redagent-harness`（`deepseek-ai/deepseek-harness` 的 fork）
-> 基线：上游 `841f76d3c5`（dsh `0.2.3-alpha.3`）+ fork 自有提交 `e35b2b78`（RedAgent 改名）
+> 基线：上游 dsh `0.2.3-alpha.3` + fork 的 RedAgent 改名提交
 > 本文用途：**上游大版本更新后，按这份地图逐项重贴，而不是靠记忆**
 
 ---
@@ -39,7 +39,7 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 | R6 | 「Plugins、Automation tasks、More 隐藏掉」 | ✅ | L3 组件源码（侧栏） |
 | R7 | 「设置里面除了 General 和 Models，其他全隐藏」 | ✅ | L3 组件源码（设置） |
 | R8 | 几何层（圆角/间距/1px 硬线） | ⬜ 未做 | 见 §8 |
-| R9 | 桌面端命名是否统一为 RedEDA | ⬜ 待定 | fork 提交 `e35b2b78` 仍是 RedAgent Harness |
+| R9 | 桌面端命名是否统一为 RedEDA | ⬜ 待定 | fork 的首个改名提交仍是 RedAgent Harness |
 
 ---
 
@@ -271,12 +271,26 @@ bash scripts/rededa-audit.sh
 
 ## 9. 变更时间线
 
-| 提交 | 内容 |
+| 阶段 | 内容 |
 |---|---|
-| `e35b2b78` | fork 自带：DeepSeek Harness → RedAgent Harness（208 文件，含桌面端） |
-| `68481d97` | RedEDA 品牌层：调色板、首页背景、标题图标、产品名统一为 RedEDA |
-| 本次未提交前的工作树改动 | 侧栏隐藏 `plugins`/`schedules` + More；设置白名单 `general`/`models` |
-| 2026-12-09 工作树改动 | 主控可派发 17 步最小闭环：能力声明改 `skills` 数组并覆盖闭环工具、新增 `skills/pcb-min-loop/SKILL.md`、主控规则增加闭环派发段、配置型调用免审批、bundle 默认预设改 `rededa-confirm`；新增单测 `tests/min-loop.test.mjs` |
-| 2026-12-10 工作树改动 | 内置「完全权限」改为常驻授权：[approval.js](integrations/redpcb-host/approval.js) 的 `standingGrant` 对根会话直接放行开板与写入，委派子会话的 `never` 仍拒绝；`not_approved` 增加 `nextStep`；主控规则、README、`cordis.patch.yml` 注释同步；单测覆盖根会话放行与子会话拒绝 |
+| fork 初版 | DeepSeek Harness → RedAgent Harness（208 文件，含桌面端） |
+| 品牌层 | 调色板、首页背景、标题图标、产品名统一为 RedEDA |
+| 导航收敛 | 侧栏隐藏 `plugins`/`schedules` 与 More；设置白名单 `general`/`models`；新会话收敛与自定义 API 设置 |
+| 设计绑定 | 外置侧窗按 `.rpcb` 路径绑定会话；Host 插件核验设计并只向该会话暴露工具 |
+| 最小闭环（2026-12-09） | 能力声明改用 `skills` 数组并覆盖闭环工具、新增 `skills/pcb-min-loop/SKILL.md`、主控规则增加闭环派发段、配置型调用免审批、bundle 默认预设改 `rededa-confirm`；新增 `tests/min-loop.test.mjs` |
+| 完全权限授权（2026-12-10） | 内置「完全权限」改为常驻授权：[approval.js](integrations/redpcb-host/approval.js) 的 `standingGrant` 对根会话直接放行开板与写入，委派子会话的 `never` 仍拒绝；`not_approved` 增加 `nextStep`；主控规则、README、`cordis.patch.yml` 注释同步；单测覆盖根会话放行与子会话拒绝 |
+
+---
+
+## 10. 对上游文档门禁的本地调整
+
+`pnpm run test:docs` 在上游基线里全绿；下面两处是 fork 为了容纳 RedAgent 文档而改的门禁配置。上游若重写这两个清单，先重贴这两条再判断门禁结果。
+
+| 文件 | 调整 | 理由 |
+|---|---|---|
+| `scripts/doc-budgets.manifest.json` | `AGENTS.md` 上限 2120 → 2150 | 上游基线正好 2120 词顶格，fork 必须多一条「改 RedAgent 功能同步定制地图」的常驻规则（29 词）。升级后若上游预算变化，按新的上游值加上这条规则的字数重设。 |
+| `scripts/translation-pairing.manifest.json` | 排除 `integrations/redpcb-host/README.md`、`project-notes/README.md`、`scripts/rededa-companion/README.md` | 这三份是 fork 自己的中文运维文档，不维护英文对照。上游重写 `excluded` 后补回这三条。 |
+
+`REDEDA-CUSTOMIZATION.md` 自身不在双语范围内（根目录非 README 文档），但**不能写提交号**：`verify-repository-references` 拒绝能解析到本地提交的十六进制串，用阶段名或日期代替。
 
 > 分支：`rededa-branding`；备份分支：`backup-rededa-v1`（品牌提交 rebase 前的版本）。
