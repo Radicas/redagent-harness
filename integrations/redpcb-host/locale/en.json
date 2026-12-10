@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "RedPCB design inspection",
-    "description": "Verify which open PCB design belongs to this companion session. Read-only; unavailable in ordinary chats."
+    "title": "RedPCB projects",
+    "description": "Create or open designs from the main conversation. Inspect the bound design from its companion window."
   }
 }

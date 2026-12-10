@@ -1,11 +1,96 @@
-/** Profile-local Host plugin for read-only RedPCB companion sessions. */
+/** Profile-local Host plugin for RedPCB project launch, read-only design inspection, and the design-bound MCP connection. */
+import { createActionHandoffs } from './action-handoff.js'
+import { loadBusinessCapabilities } from './business-capabilities.js'
+import { registerBusinessPolicy } from './business-policy.js'
+import { createWriteProposals } from './write-proposals.js'
+import { registerControllerApproval, requestDelegatedWrite } from './controller-approval.js'
+import { approveOnce } from './approval.js'
+import { readFileSync } from 'node:fs'
 import { inspectBoundDesign } from './adapter.js'
 import { registerDesignTool } from './tool.js'
+import { registerProjectTool } from './project-tool.js'
+import { launchRedPcb } from './launcher.js'
+import { attachProject, isProjectChild } from './project-agent.js'
+import { reserveProjectWindow } from './reservation.js'
+import { createAdapterRegistry } from './adapters/registry.js'
+import { pcbAdapter } from './adapters/pcb.js'
+import { createBindings } from './binding.js'
+import { registerMcpTools } from './mcp-tools.js'
+import { registerBindingPrompt } from './prompt.js'
 
 export const name = 'redagent-redpcb-host'
 export const inject = ['tools', 'agents']
 
-/** Mount the design tool without changing presets, global MCP servers, or other profiles. */
-export function apply(ctx) {
-  registerDesignTool(ctx, inspectBoundDesign)
+const projectSessionPattern = /^rededa-[a-f0-9]{64}$/u
+
+/** Mount the design tool and binding without changing presets, global MCP servers, or other profiles. */
+export function apply(ctx, config = {}) {
+  // A minimal profile retains its legacy read-only companion sessions even if project handoff services are absent.
+  let checkChild = () => false
+  const controllerOf = child => checkChild(child) ? ctx.agents.get(child.session.header.parentSession) : undefined
+  const proposals = createWriteProposals({ isCurrent: ({ child, parent, generation }) => controllerOf(child) === parent && bindings.currentSession(child.id) === generation })
+  ctx.effect(() => () => proposals.clear(), 'rededa: withdraw pending write proposals')
+  const capabilities = loadBusinessCapabilities()
+  const handoffs = createActionHandoffs(ctx, capabilities)
+  const bindings = createBindings({
+    adapters: createAdapterRegistry([pcbAdapter]),
+    allowWrites: config.exposeWrites === true,
+    capabilities,
+    actionScope: id => {
+      const agent = ctx.agents.get(id)
+      const header = agent?.session?.header
+      return header && header.origin === undefined && header.parentSession === undefined ? undefined : handoffs.get(agent) ?? null
+    },
+    onSessionClosed: session => proposals.disposeGeneration(session),
+    ownsSession: (agent, id) => bindingId(agent) === id,
+    authorize: (exec, name, reason, details) => {
+      if (exec.agent.session.header.origin !== 'subagent') return approveOnce(ctx, exec, name, reason)
+      const parent = controllerOf(exec.agent)
+      return parent !== undefined && requestDelegatedWrite(ctx, proposals, parent, exec, name, details)
+    },
+    tools: Array.isArray(config.exposeTools) ? config.exposeTools : undefined,
+  })
+  const bindingId = agent => {
+    if (!agent || typeof agent.id !== 'string' || !projectSessionPattern.test(agent.id)) return undefined
+    if (ctx.agents.get(agent.id) !== agent || agent.session?.id !== agent.id) return undefined
+    // Legacy standalone design conversations stay bindable; an unrelated subagent never is.
+    const header = agent.session.header
+    if (!header || (header.origin !== undefined || header.parentSession !== undefined) && !checkChild(agent)) return undefined
+    return agent.session.id
+  }
+  const projectSessionId = session => session === undefined ? undefined : bindingId(ctx.agents.get(session.id))
+
+  registerBusinessPolicy(ctx, {
+    isManagedChild: agent => checkChild(agent),
+    isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
+  })
+  registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkChild(agent))
+  registerMcpTools(ctx, { bindings, projectSessionId })
+  ctx.inject(['systemPrompt'], inner => {
+    const source = new URL('../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url)
+    const body = readFileSync(source, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim()
+    if (!body) throw new Error(`RedAgent controller instructions are empty: ${source}`)
+    inner.systemPrompt.section({
+      name: 'rededa:controller', order: 3090, interpolate: false,
+      text: ({ session }) => session?.header && session.header.origin === undefined && !projectSessionPattern.test(session.id) ? body : '',
+    })
+    registerBindingPrompt(inner, { bindings, projectSessionId })
+  })
+  ctx.on('agent/created', ({ agent }) => {
+    const id = agent?.session?.id
+    agent.ctx?.effect?.(() => () => {
+      handoffs.disposeAgent(agent)
+      proposals.disposeAgent(agent)
+      if (typeof id === 'string' && projectSessionPattern.test(id)) bindings.dispose(id)
+    }, 'redpcb: release approvals and design bindings with their Agent')
+  })
+  ctx.inject(['workspaceRegistry', 'sessionPersistence', 'sessions', 'sessionProjections', 'subagents', 'workingDirectory', 'sandboxPolicy'], inner => {
+    inner.effect(() => {
+      checkChild = agent => isProjectChild(inner, agent)
+      return () => { checkChild = () => false }
+    })
+    handoffs.register(inner, checkChild)
+    registerControllerApproval(inner, proposals)
+    registerProjectTool(inner, { launch: launchRedPcb, attach: attachProject, reserve: reserveProjectWindow })
+  })
 }

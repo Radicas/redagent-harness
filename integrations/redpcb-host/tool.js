@@ -1,8 +1,9 @@
 /** Register only for live PCB companion Agents; never accept routing data from tool arguments. */
-export function registerDesignTool(ctx, inspectBoundDesign) {
+export function registerDesignTool(ctx, inspectBoundDesign, isProjectChild = () => false) {
   const sessionId = agent => {
     if (!agent || typeof agent.id !== 'string' || !/^rededa-[a-f0-9]{64}$/.test(agent.id)) return undefined
-    if (ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id || agent.session.header.origin === 'subagent') return undefined
+    if (ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id) return undefined
+    if (agent.session.header.origin === 'subagent' && !isProjectChild(ctx, agent)) return undefined
     return agent.session.id
   }
   const definition = {

@@ -1,3 +1,20 @@
+# Native editor launch needs full access. The built-in Full access preset never asks, and the plugin
+# treats that preset as the session's standing authorization for design writes.
+- id: permission
+  name: '@deepseek-ai/dsh-permission-presets'
+  config:
+    presets:
+      read-only: { sandbox: read-only, approval: ask }
+      workspace-write: { sandbox: workspace-write, approval: ask }
+      danger-full-access: { sandbox: danger-full-access, approval: never }
+      rededa-confirm:
+        sandbox: danger-full-access
+        approval: ask
+        name: RedEDA 逐次确认
+        description: 打开或新建工程及修改设计时使用一次性审批。
+    # New sessions start able to ask per action. Choosing Full access instead authorizes this session's
+    # launches and writes without a prompt.
+    defaultPreset: rededa-confirm
 - insert:
     - id: redagent-redpcb-host
       name: redagent-redpcb-host
