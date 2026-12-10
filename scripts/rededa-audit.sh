@@ -90,6 +90,12 @@ check_grep  'L6 loop-approvals'   'rededa_bussiness_package/主控Agent/skill.md
 check_grep  'L6 default-preset'   'integrations/redpcb-host/cordis.patch.yml' 'defaultPreset: rededa-confirm'
 check_grep  'L6 full-access-grant' 'integrations/redpcb-host/approval.js' 'standingGrant' 'Full access must stay a standing authorization for root sessions'
 check_file  'L6 loop-tests'       'integrations/redpcb-host/tests/min-loop.test.mjs'
+check_grep  'L6 assign-wait'      'integrations/redpcb-host/binding.js' 'export async function waitForBinding' 'assign_action must wait for the verified MCP binding'
+
+echo '== L6 companion window =='
+check_grep  'L6 dock-outside'     'scripts/rededa-companion/window-core.ps1' 'function Get-DockedPosition' 'side window docks outside the editor, off-screen when no room'
+check_grep  'L6 no-focus-steal'   'scripts/rededa-companion/window-follow.ps1' 'without stealing keyboard focus' 'forced foreground flashing/IME regression must not return'
+check_grep  'L6 no-translate'     'scripts/rededa-companion/auth-browser.cjs' "setAttribute('translate','no')" 'suppress the Edge translate offer'
 
 echo
 printf 'total: %d passed, %d missing\n' "$pass" "$fail"

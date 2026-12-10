@@ -46,3 +46,14 @@
 - **理由：** 完全权限的含义就是「不要问我」。此前宿主插件对 `never` 一律按拒绝处理，用户选了完全权限反而完全无法开工（2026-12-10 一次完整会话验证记录：`approval/decided: rejected`，工程未创建）。
 - **边界：** 安全默认不变——新会话仍是「RedEDA 逐次确认」，逐次弹窗；只有显式改用完全权限才无人值守。取消选中即恢复逐次确认。审批工具 `rededa_approve_write` 仍要逐次调用，只是不再等待人工点击。
 - **验证：** `integrations/redpcb-host/tests/approval.test.mjs`（根会话放行、子会话拒绝）、`project-tool.test.mjs`（完全权限开板不询问，拒绝仍阻止）。
+
+<a id="d6"></a>
+## D6 · 侧窗吸附框外、不抢焦点、就绪即创建
+
+- **日期：** 2026-12-10
+- **状态：** 已实现并单测覆盖；中文输入法与闪烁需用户实机确认。
+- **决定：** 侧窗始终吸附在编辑器框外（优先右、其次左）；两侧都放不下时移到屏幕外，不覆盖画布、也不缩放编辑器，编辑器缩小腾出空间后自动回来。用户可拖拽改变侧窗大小，跟随器保留该尺寸。显示侧窗不抢占键盘焦点，点击侧窗再输入。设计就绪（交接释放 pending 标记）后即创建侧窗，不等用户聚焦编辑器。
+- **理由：** 旧逻辑用 `AttachThreadInput`+`SetForegroundWindow` 从后台抢焦点，被 Windows 拒绝时触发任务栏图标持续闪烁，并让来宾窗口的输入法无法切换中文；空间不足时覆盖右缘遮挡画布；侧窗只在编辑器被聚焦后才创建，主控早已派发任务，工程师首步因 MCP 未核验而报「未绑定」。
+- **配套：** 页面设 `translate="no"`/`notranslate` 抑制 Edge 翻译提示；`rededa_assign_action` 交接前 `waitForBinding` 等宿主核验 MCP（超时返回 `binding_not_ready`，不投递），从根上消除「未绑定」首步。
+- **不采用：** 自动收窄/还原编辑器腾空间（用户明确不要改编辑器）；idle 子会话登记草稿（代价压在上游 `dsh-subagent` 公开面，已删除）。
+- **验证：** `scripts/rededa-companion/window-test.ps1`（吸附/屏幕外/缩回/竖直钳制）、`integrations/redpcb-host/tests/binding-wait.test.mjs` 与 `action-handoff.test.mjs`（等待绑定、未就绪不投递）。
