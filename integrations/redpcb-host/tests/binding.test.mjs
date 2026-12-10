@@ -114,6 +114,7 @@ test('managed writes are fenced to an assignment epoch even under full tool expo
   let scope = null, asked = 0, pendingSignal
   const bindings = createBindings({adapters:createAdapterRegistry([adapter]), allowWrites:true,
     capabilities:new Map([['ecad_delete',{skill:'draw'}],['ecad_extra',{skill:'save'}]]), actionScope:()=>scope,
+    actions:new Map([['draw',{skills:['draw']}],['save',{skills:['save']}]]),
     authorize: async exec => { asked++; pendingSignal=exec.signal; asking.resolve(); return grant.promise },
   })
   const entry=bindings.ensure(first), names=()=>bindings.ensure(first).definitions.map(d=>d.name)

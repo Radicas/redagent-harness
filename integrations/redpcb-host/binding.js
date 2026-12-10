@@ -1,5 +1,6 @@
 /** One design-bound MCP session per engineering conversation: opened on demand, re-verified per call, closed with its Agent. */
-import { capabilitySkills, compatibleCapability } from './business-capabilities.js'
+import { actionAllowsCapability } from './business-actions.js'
+import { compatibleCapability } from './business-capabilities.js'
 
 const ATTEMPT_TIMEOUT_MS = 60_000
 const RETRY_DELAY_MS = 5_000
@@ -12,12 +13,14 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  * @param adapters - registry resolving the product adapter for a Session id.
  * @param allowWrites - expose every discovered tool, including mutating ones.
  * @param tools - exact raw tool names to expose; omission uses the adapter's curated read-only defaults.
+ * @param capabilities - editor tools assigned to atomic business skills.
+ * @param actions - enabled business actions with resolved atomic skill dependencies.
  * @param timeoutMs - budget for one discover, connect, verify, and list attempt.
  * @param retryDelayMs - quiet period before a failed binding retries.
  * @param now - clock used for the retry delay.
  * @returns idempotent `ensure`, `dispose`, and detached `describe` operations.
  */
-export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), authorize, onSessionClosed, actionScope = () => undefined, ownsSession = (agent, id) => agent?.session?.id === id, timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
+export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), actions = new Map(), authorize, onSessionClosed, actionScope = () => undefined, ownsSession = (agent, id) => agent?.session?.id === id, timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
   const entries = new Map()
   const exposureFor = adapter => {
     if (allowWrites) return () => true
@@ -76,10 +79,11 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
 
   function refresh(entry, adapter) {
     const scope = actionScope(entry.sessionId)
+    const action = actions.get(scope?.action)
     entry.scope = scope
     entry.definitions = entry.tools.filter(exposureFor(adapter)).filter(tool => {
       const cap = capabilities.get(tool.rawName)
-      if (scope !== undefined && (cap ? !capabilitySkills(cap).includes(scope?.action) : !adapter.approvalFreeTools?.includes(tool.rawName))) return false
+      if (scope !== undefined && (cap ? !actionAllowsCapability(action, cap) : !adapter.approvalFreeTools?.includes(tool.rawName))) return false
       return compatibleCapability(cap, tool)
     }).map(tool => definition(entry, adapter, tool, scope))
   }
@@ -154,14 +158,16 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
   function describe(sessionId) {
     const entry = entries.get(sessionId)
     if (entry === undefined) return undefined
+    const scope = actionScope(sessionId)
+    const action = actions.get(scope?.action)
     return {
       status: entry.status,
       reason: entry.reason,
       designPath: entry.designPath,
       tools: entry.definitions.map(tool => tool.name),
       totalTools: entry.tools.length,
-      ...(actionScope(sessionId) !== undefined ? { activeAction: actionScope(sessionId)?.action ?? null } : {}),
-      capabilities: [...capabilities.values()].filter(spec => spec.label && (actionScope(sessionId) === undefined || capabilitySkills(spec).includes(actionScope(sessionId)?.action))).map(spec => {
+      ...(scope !== undefined ? { activeAction: scope?.action ?? null } : {}),
+      capabilities: [...capabilities.values()].filter(spec => spec.label && (scope === undefined || actionAllowsCapability(action, spec))).map(spec => {
         const offered = entry.tools.find(tool => tool.rawName === spec.tool)
         const enabled = entry.definitions.some(tool => tool.name === `mcp__${adapters.match(sessionId)?.kind}__${spec.tool}`)
         const availability = entry.status !== 'ready' ? 'binding_not_ready' : !offered ? 'not_offered' : !compatibleCapability(spec, offered) ? 'incompatible_schema' : enabled ? 'available' : 'excluded_by_policy'

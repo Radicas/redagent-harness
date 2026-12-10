@@ -17,7 +17,7 @@ export function handoffEntry(entries, name) {
  * @param ctx - dedicated RedAgent host plugin context with live agents and tools.
  * @param options - checker for host-owned bound definitions, managed-child identity, and durable child catalog reads.
  */
-export function registerBusinessPolicy(ctx, { isBoundDefinition, isManagedChild, projectCatalog = agent =>
+export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefinition = () => false, isManagedChild, projectCatalog = agent =>
   ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog }) {
   ctx.tools.guard(({ agent, name, arguments: args, definition }) => {
     if (!agent?.session?.header || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id) return denied
@@ -29,6 +29,7 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isManagedChild,
     if (name === 'ask_user_question') return
     if ((name === 'rededa_project' || name === 'rededa_approve_write' || name === 'rededa_assign_action') && root) return
     if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__') && definition && isBoundDefinition(agent, definition))) return
+    if (engineer && name === 'rededa_read_skill' && definition && isBusinessDefinition(agent, definition)) return
     if (name === 'send_message') {
       if (root && handoffEntry(projectCatalog(agent), args?.agent)) return
       if (engineer && h.origin === 'subagent' && args?.agent === 'lead') return

@@ -18,4 +18,6 @@
 - insert:
     - id: redagent-redpcb-host
       name: redagent-redpcb-host
-      config: {}
+      config:
+        # This repository-local RedAgent bundle is the development host. Product hosts omit this flag.
+        includeDevelopmentActions: true

@@ -1,6 +1,6 @@
 [
   {
-    "skills": ["start-environment", "pcb-min-loop"],
+    "skills": ["start-environment"],
     "tool": "bridge_ping_v1",
     "approval": "free"
   },
@@ -9,130 +9,130 @@
     "tool": "ecad_file_new_pcb_v1"
   },
   {
-    "skills": ["draw-rectangle-outline", "create-copper-rectangle", "pcb-min-loop"],
+    "skills": ["draw-rectangle-outline", "create-copper-rectangle"],
     "tool": "design_copper_rect_cc_initialize_v1",
     "approval": "free"
   },
   {
-    "skills": ["draw-rectangle-outline", "create-copper-rectangle", "pcb-min-loop"],
+    "skills": ["draw-rectangle-outline", "create-copper-rectangle"],
     "tool": "design_copper_rect_cc_configure_v1",
     "approval": "free"
   },
   {
-    "skills": ["draw-rectangle-outline", "create-copper-rectangle", "pcb-min-loop"],
+    "skills": ["draw-rectangle-outline", "create-copper-rectangle"],
     "tool": "design_copper_rect_cc_create_v1"
   },
   {
-    "skills": ["draw-rectangle-outline", "pcb-min-loop"],
+    "skills": ["draw-rectangle-outline"],
     "tool": "design_draw_rectangle_create_v1"
   },
   {
-    "skills": ["import-netlist", "pcb-min-loop"],
+    "skills": ["import-netlist"],
     "tool": "import_netlist"
   },
   {
-    "skills": ["place-components", "pcb-min-loop"],
+    "skills": ["place-components"],
     "tool": "configure_plc_ntl_comps",
     "approval": "free"
   },
   {
-    "skills": ["place-components", "pcb-min-loop"],
+    "skills": ["place-components"],
     "tool": "confirm_plc_ntl_comps"
   },
   {
-    "skills": ["move-component", "pcb-min-loop"],
+    "skills": ["move-component"],
     "tool": "ecad_move_by_token_v1"
   },
   {
-    "skills": ["rotate-component", "pcb-min-loop"],
+    "skills": ["rotate-component"],
     "tool": "ecad_rotate_by_token_v1"
   },
   {
-    "skills": ["merge-copper", "pcb-min-loop"],
+    "skills": ["merge-copper"],
     "tool": "design_copper_merge_apply_v1"
   },
   {
-    "skills": ["create-copper-void", "pcb-min-loop"],
+    "skills": ["create-copper-void"],
     "tool": "design_void_rectangle_create_sized_v2"
   },
   {
-    "skills": ["silkscreen-check", "pcb-min-loop"],
+    "skills": ["silkscreen-check"],
     "tool": "run_silkscreen_check_drc"
   },
   {
-    "skills": ["export-gerber", "pcb-min-loop"],
+    "skills": ["export-gerber"],
     "tool": "export_gerber"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_open",
     "approval": "free"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_set",
     "approval": "free"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_get",
     "approval": "free"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_get_command",
     "approval": "free"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_usage",
     "approval": "free"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_close",
     "approval": "free"
   },
   {
-    "skills": ["export-pdf", "pcb-min-loop"],
+    "skills": ["export-pdf"],
     "tool": "pdf_export"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_open",
     "approval": "free"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_set",
     "approval": "free"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_get",
     "approval": "free"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_get_command",
     "approval": "free"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_usage",
     "approval": "free"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_close",
     "approval": "free"
   },
   {
-    "skills": ["export-fpt-coordinates", "pcb-min-loop"],
+    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_export"
   },
   {
-    "skills": ["save-pcb", "pcb-min-loop"],
+    "skills": ["save-pcb"],
     "tool": "ecad_file_save_v1",
     "label": "原地保存当前 PCB（不关闭）",
     "arguments": "empty-object",
@@ -140,7 +140,7 @@
     "report": "用户明确要求保存时调用一次，以编辑器回执判断成功、失败或结果不明。即使编辑器报告成功，也只报告收到保存回执；未独立核验本次修改已落盘。不另存、不关闭、不自动重试。"
   },
   {
-    "skills": ["exit-pcb", "pcb-min-loop"],
+    "skills": ["exit-pcb"],
     "tool": "ecad_file_exit_v1"
   }
 ]

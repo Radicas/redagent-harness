@@ -154,13 +154,13 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 ### PCB 工程会话的设计 MCP 绑定
 
-工程子会话由 [RedPCB 插件](integrations/redpcb-host/README.md)在宿主侧绑定：按会话 ID 找到唯一编辑器实例，核验设计后保持 MCP 连接，把 `mcp__pcb__<工具名>` 只暴露给该会话，并在系统提示中写明设计路径、连接三态（连接中 / 已核验 / 不可用）与「不要询问环境」的要求。模型因此无需询问路径、MCP 服务或端口；编辑器关闭后工具随连接撤下。工具是否可见和是否允许执行独立判断。各业务动作（含 17 步最小闭环）的候选接口与免审批配置调用来自[业务包声明](rededa_bussiness_package/redpcb/capabilities.json)，并与当前已绑定编辑器的目录匹配；升级时保留该声明与[宿主加载器](integrations/redpcb-host/business-capabilities.js)。保存按[业务规则](rededa_bussiness_package/redpcb/skills/save-pcb/SKILL.md)报告回执，不自动关闭或宣称独立落盘验证；审批与显式清单的区别见[工程工具策略](integrations/redpcb-host/README.md#工程会话的设计-mcp-绑定)。主控开板和工程写入按会话预设审批：「RedEDA 逐次确认」下逐次批准，未批准不发送；内置「完全权限」下由该预设直接放行。受管工程师的 `never` 来自委派，不获得该授权，写入仍回到原主控的 `rededa_approve_write`。仅在独立 RedAgent 启用原生工具调度与此宿主策略。升级后恢复 [business-policy.js](integrations/redpcb-host/business-policy.js) 的执行检查和 [approval.js](integrations/redpcb-host/approval.js) 的一次性确认与常驻授权判定。运行 `node --test integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/approval.test.mjs integrations/redpcb-host/tests/connection-lifecycle.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/project-tool.test.mjs` 核对拒绝后零执行、完全权限不询问，及已建立连接不被建连超时取消。
+工程子会话由 [RedPCB 插件](integrations/redpcb-host/README.md)在宿主侧绑定：按会话 ID 找到唯一编辑器实例，核验设计后保持 MCP 连接，把 `mcp__pcb__<工具名>` 只暴露给该会话，并在系统提示中写明设计路径、连接三态（连接中 / 已核验 / 不可用）与「不要询问环境」的要求。模型因此无需询问路径、MCP 服务或端口；编辑器关闭后工具随连接撤下。工具是否可见和是否允许执行独立判断。业务动作的入口、生命周期和依赖来自[动作目录](rededa_bussiness_package/redpcb/catalog.json)，候选接口与免审批配置调用来自只归属原子技能的[能力声明](rededa_bussiness_package/redpcb/capabilities.json)；[动作加载器](integrations/redpcb-host/business-actions.js)解析依赖闭包，[能力加载器](integrations/redpcb-host/business-capabilities.js)校验工具声明。保存按[业务规则](rededa_bussiness_package/redpcb/skills/save-pcb/SKILL.md)报告回执，不自动关闭或宣称独立落盘验证；审批与显式清单的区别见[工程工具策略](integrations/redpcb-host/README.md#工程会话的设计-mcp-绑定)。主控开板和工程写入按会话预设审批：「RedEDA 逐次确认」下逐次批准，未批准不发送；内置「完全权限」下由该预设直接放行。受管工程师的 `never` 来自委派，不获得该授权，写入仍回到原主控的 `rededa_approve_write`。仅在独立 RedAgent 启用原生工具调度与此宿主策略。升级后恢复 [business-policy.js](integrations/redpcb-host/business-policy.js) 的执行检查和 [approval.js](integrations/redpcb-host/approval.js) 的一次性确认与常驻授权判定。运行 `node --test integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/approval.test.mjs integrations/redpcb-host/tests/connection-lifecycle.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/project-tool.test.mjs` 核对目录解析、拒绝后零执行、完全权限不询问，及已建立连接不被建连超时取消。
 
 升级后核对：`integrations/redpcb-host/` 下仍有 `binding.js`、`prompt.js`、`mcp-tools.js`、`adapters/{registry,pcb}.js`，且 `index.js` 仍注册 `registerMcpTools` 与 `registerBindingPrompt`。用两个真实设计验收：两侧窗分别询问可用工具与设计路径，结果各自只对应本设计；在主控会话中不应出现 `mcp__pcb__` 工具；关闭其中一个编辑器后该侧窗报告不可用原因，另一个侧窗不受影响。单测覆盖这些路径：`node --test integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/bound-registration.test.mjs integrations/redpcb-host/tests/handoff.test.mjs`。
 
 受管工程师的写入在原主控回合审批，不修改委派策略。升级时保留 [主控审批工具](integrations/redpcb-host/controller-approval.js)、[一次性提案](integrations/redpcb-host/write-proposals.js) 及业务白名单中的 `rededa_approve_write`。主控只显示待审操作，原工程师核验同一绑定后执行；主控的批准回执不是写入成功。提案只在宿主内存保留，重启不能复用授权。用 `node --test integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/write-proposals.test.mjs` 离线核对拒绝和一次性放行。
 
-受管 PCB 工程师的业务动作由原主控用 `rededa_assign_action` 明确交接，普通消息不能切换写工具。升级后验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)中的交接要求。用户答好确定任务，不能代替写盘审批。
+受管 PCB 工程师的业务动作由原主控用 `rededa_assign_action` 明确交接，普通消息不能切换写工具。组合动作只把流程正文直接交给工程师；工程师用 `rededa_read_skill` 按需读取当前动作依赖的原子技能，不能读取未声明技能，动作替换后旧读取定义失效。升级后运行[动作交接测试](integrations/redpcb-host/tests/action-handoff.test.mjs)核对读取范围，再验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)中的交接要求。用户答好确定任务，不能代替写盘审批。
 
 ### 矩形板框业务规则
 
@@ -178,24 +178,25 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 新建依赖 RedEDA 3.0 R3 已核验的产品启动配置和纯 ASCII 完整路径；非 ASCII 新建路径在本机未可靠落盘，应提前拒绝。旧独立会话保留为 `legacy`，不改写父子关系。升级后分别验证正常新建、同名拒绝、按路径重新打开、编辑器已开但子会话未就绪时的错误报告。独立启动主控和侧窗可用[联合启动脚本](scripts/rededa-companion/start-redagent.ps1)；已运行主控时不要启动第二份。
 
-### 主控派发最小闭环（17 步）
+### 开发期 PCB 编辑链路冒烟
 
-用户对主控说“跑一遍最小闭环”时，主控先 `rededa_project` 新建或打开板，再用 `rededa_assign_action` 把组合动作 `pcb-min-loop` 交给返回的 `agentName`；工程师按[最小闭环 skill](rededa_bussiness_package/redpcb/skills/pcb-min-loop/SKILL.md)执行 17 步，每次改设计的调用都由主控 `rededa_approve_write` 逐次审批。用户可见行为：不再需要到侧窗重述任务，也不需要主控自己调用工程工具；主控回复中应给出逐项证据（计数、铜皮 2→1、导出文件、保存回执、退出）。
+仓库本地 RedAgent bundle 把 `includeDevelopmentActions` 设为 `true`，因此主控可以把开发场景 `pcb-min-loop` 派给工程师。主控必须新建可丢弃测试板并一次给全场景输入；工程师按[场景正文](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)执行第 0 步预检和后续 17 步，每次改设计的调用仍由主控 `rededa_approve_write` 逐次审批。用户可见结果是编辑链路、委派、按需技能读取、审批、导出、保存与退出的证据；即使全部通过，也不表示 PCB 已通过 DRC、完成布线或可制造。
 
-恢复位置与契约：
+升级时恢复以下位置：
 
-- [能力声明](rededa_bussiness_package/redpcb/capabilities.json) 用 `skills` 数组声明一个工具服务的业务动作（单点动作与 `pcb-min-loop`），`approval: "free"` 只给不改变设计的配置会话调用；[加载与校验](integrations/redpcb-host/business-capabilities.js) 拒绝重复工具、空/非法 skill 名，以及把带回执验证的保存声明成 free。只读白名单在 [pcb 适配器](integrations/redpcb-host/adapters/pcb.js) 的 `approvalFreeTools`；已声明的工具不得同时出现在白名单里（审批只在一处判定）。
-- 动作清单由 [action-handoff.js](integrations/redpcb-host/action-handoff.js) 从声明的 `skills` 汇总，技能正文取自 `redpcb/skills/<skill>/SKILL.md`；[binding.js](integrations/redpcb-host/binding.js) 按当前动作过滤可见工具，并对 `approval: "free"` 的声明直接执行。
-- 主控派发规则在[主控业务规则](rededa_bussiness_package/主控Agent/skill.md)的「跑最小闭环」段；升级时保留该段，否则主控会重新变成逐个动作试错。
-- 工具名以本机 RedEDA 3.0 R3 的 MCP 工具表为准（画板框用 `design_copper_rect_cc_*`；导网表 `import_netlist`；放置 `configure/confirm_plc_ntl_comps`；导出 Gerber `export_gerber`、PDF `pdf_*`、器件坐标 `plctxt_*`）。升级编辑器后先重新枚举工具名，再改声明，不要凭旧名硬试。单个动作的 skill 仍提示 `design_draw_rectangle_create_v1` 不能画板框；该工具仍保留在声明里作其他轮廓层的备选。
+- [动作目录](rededa_bussiness_package/redpcb/catalog.json)保留 `kind`、`lifecycle`、`userInvocable`、`entry` 与 `requires`；`pcb-min-loop` 是 `development` 场景，依赖原子技能。[动作加载器](integrations/redpcb-host/business-actions.js)拒绝重复动作、非法入口、未知依赖和依赖环，并在未启用开发动作时隐藏该场景。
+- [能力声明](rededa_bussiness_package/redpcb/capabilities.json)只声明原子技能，不重复写 `pcb-min-loop`。[binding.js](integrations/redpcb-host/binding.js)按动作依赖闭包形成工具并集；`approval: "free"` 仍只用于不改变设计的配置会话调用。
+- [action-handoff.js](integrations/redpcb-host/action-handoff.js)直接交付当前动作正文，并只向当前工程师提供 `rededa_read_skill`。该工具的枚举来自当前动作的依赖，执行守卫还要核对定义身份，不能按任意路径读取业务包。
+- 正式[主控规则](rededa_bussiness_package/主控Agent/skill.md)不含开发场景；只有开启开发动作时才追加[开发主控规则](rededa_bussiness_package/主控Agent/development.md)。产品配置省略 `includeDevelopmentActions`，主控和工程师均看不到 `pcb-min-loop`。
+- 工具名以本机 RedEDA 3.0 R3 的 MCP 工具表为准。升级编辑器后先重新枚举工具名，再改原子能力声明；组合场景不复制工具调用细节。
 
-验收：
+升级后运行：
 
 ```powershell
-node --test integrations/redpcb-host/tests/min-loop.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs integrations/redpcb-host/tests/controller-prompt.test.mjs
+node --test integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/min-loop.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs integrations/redpcb-host/tests/controller-prompt.test.mjs
 ```
 
-再用真实主控验收一次：新建或打开一块 ASCII 路径的板 → 派发 `pcb-min-loop` 并逐个批准 → 工程师回报 17 步证据；确认主控会话里没有 `mcp__pcb__*` 工具，写入未批准时编辑器零改动。
+再用真实主控验收一次：新建一块可丢弃、ASCII 路径的测试板 → 确认 `rededa_assign_action` 列出 `pcb-min-loop` → 一次提供完整输入并逐个批准 → 工程师按需读取原子技能并回报第 0 至 17 步证据。确认主控会话没有 `mcp__pcb__*` 工具，工程师不能读取 `new-pcb` 等非依赖技能，写入未批准时编辑器零改动。产品配置另做一次负向验收：省略 `includeDevelopmentActions` 后，动作枚举和主控提示均不得出现该场景。
 
 ## 5. 上游升级操作规程
 
@@ -278,6 +279,7 @@ bash scripts/rededa-audit.sh
 | 导航收敛 | 侧栏隐藏 `plugins`/`schedules` 与 More；设置白名单 `general`/`models`；新会话收敛与自定义 API 设置 |
 | 设计绑定 | 外置侧窗按 `.rpcb` 路径绑定会话；Host 插件核验设计并只向该会话暴露工具 |
 | 最小闭环（2026-12-09） | 能力声明改用 `skills` 数组并覆盖闭环工具、新增 `skills/pcb-min-loop/SKILL.md`、主控规则增加闭环派发段、配置型调用免审批、bundle 默认预设改 `rededa-confirm`；新增 `tests/min-loop.test.mjs` |
+| 业务目录与开发场景（2026-12-10） | 新增 `redpcb/catalog.json` 与动作依赖解析；最小闭环迁入 `bussiness/最小闭环实验` 并改为一次性测试工程的编辑链路冒烟；能力声明只保留原子技能；组合动作通过 `rededa_read_skill` 按需读取依赖；产品配置默认隐藏 development 场景 |
 | 完全权限授权（2026-12-10） | 内置「完全权限」改为常驻授权：[approval.js](integrations/redpcb-host/approval.js) 的 `standingGrant` 对根会话直接放行开板与写入，委派子会话的 `never` 仍拒绝；`not_approved` 增加 `nextStep`；主控规则、README、`cordis.patch.yml` 注释同步；单测覆盖根会话放行与子会话拒绝 |
 | 侧窗体验修复（2026-12-10） | 侧窗吸附编辑器框外、无空间时移屏幕外不覆盖（[window-core.ps1](scripts/rededa-companion/window-core.ps1) `Get-DockedPosition`）；保留用户调整的侧窗尺寸；取消抢焦点（删 `FocusCompanion`）修任务栏闪烁与中文输入法；设计就绪即创建侧窗不等聚焦；页面 `translate="no"` 抑制 Edge 翻译提示；[action-handoff.js](integrations/redpcb-host/action-handoff.js) 交接前 `waitForBinding` 等 MCP 核验，避免工程师首步报「未绑定」 |
 | 侧窗身份与启动修复（2026-12-10） | 窗口身份改按专属来宾进程 `CompanionWindow`（删零宽标题标记 `BoundWindow`），修直接开编辑器的独立会话对话后闪退；来宾窗口启动经 CDP 停屏幕外，修创建时桌面闪现黑色大窗 |

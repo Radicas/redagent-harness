@@ -1,8 +1,8 @@
 /** Run with `node --test integrations/redpcb-host/tests/min-loop.test.mjs`. */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createActionHandoffs } from '../action-handoff.js'
+import { actionAllowsCapability, actionSkills, loadBusinessActions } from '../business-actions.js'
 import { capabilitySkills, loadBusinessCapabilities, parseBusinessCapabilities } from '../business-capabilities.js'
 import { pcbAdapter } from '../adapters/pcb.js'
 import { createBindings } from '../binding.js'
@@ -12,13 +12,13 @@ const row = (tool, skills, extra = {}) => ({ tool, skills, ...extra })
 
 test('a declaration carries one tool and every business skill that may expose it', () => {
   const catalog = parseBusinessCapabilities([
-    row('export_gerber', ['export-gerber', 'pcb-min-loop']),
-    row('pdf_open', ['export-pdf', 'pcb-min-loop'], { approval: 'free' }),
+    row('export_gerber', ['export-gerber']),
+    row('pdf_open', ['export-pdf'], { approval: 'free' }),
     { tool: 'ecad_file_save_v1', skill: 'save-pcb', arguments: 'empty-object', verification: 'editor-reply-only', label: 'save', report: 'receipt only' },
   ], source)
   assert.deepEqual([...catalog.keys()], ['export_gerber', 'pdf_open', 'ecad_file_save_v1'])
-  assert.deepEqual(capabilitySkills(catalog.get('export_gerber')), ['export-gerber', 'pcb-min-loop'])
-  assert.deepEqual(capabilitySkills(catalog.get('pdf_open')), ['export-pdf', 'pcb-min-loop'])
+  assert.deepEqual(capabilitySkills(catalog.get('export_gerber')), ['export-gerber'])
+  assert.deepEqual(capabilitySkills(catalog.get('pdf_open')), ['export-pdf'])
   // The legacy single-skill field stays readable for callers that build their own declarations.
   assert.deepEqual(capabilitySkills(catalog.get('ecad_file_save_v1')), ['save-pcb'])
   assert.deepEqual(capabilitySkills({ tool: 'x' }), [])
@@ -39,13 +39,15 @@ test('invalid declarations fail instead of silently exposing a wrong action', ()
   for (const rows of invalid) assert.throws(() => parseBusinessCapabilities(rows, source), /Invalid business capability|Empty business capability|Duplicate business capability/iu)
 })
 
-test('the shipped catalog declares the loop action and keeps save reply-only and gated', () => {
+test('the shipped capabilities stay atomic while the action catalog grants the loop its dependency tools', () => {
   const catalog = loadBusinessCapabilities()
+  const loop = loadBusinessActions({ includeDevelopment: true }).get('pcb-min-loop')
   const save = catalog.get('ecad_file_save_v1')
   assert.equal(save.verification, 'editor-reply-only')
   assert.equal(save.approval, undefined)
-  assert.deepEqual(capabilitySkills(save).sort(), ['pcb-min-loop', 'save-pcb'])
-  const loopTools = [...catalog.values()].filter(spec => capabilitySkills(spec).includes('pcb-min-loop')).map(spec => spec.tool).sort()
+  assert.deepEqual(capabilitySkills(save), ['save-pcb'])
+  for (const capability of catalog.values()) assert.ok(!capabilitySkills(capability).includes('pcb-min-loop'))
+  const loopTools = [...catalog.values()].filter(spec => actionAllowsCapability(loop, spec)).map(spec => spec.tool).sort()
   for (const tool of ['design_copper_rect_cc_create_v1', 'import_netlist', 'confirm_plc_ntl_comps', 'ecad_move_by_token_v1',
     'ecad_rotate_by_token_v1', 'design_copper_merge_apply_v1', 'design_void_rectangle_create_sized_v2', 'run_silkscreen_check_drc',
     'export_gerber', 'plctxt_export', 'ecad_file_save_v1', 'ecad_file_exit_v1']) assert.ok(loopTools.includes(tool), `${tool} is not delegable to the loop`)
@@ -55,14 +57,12 @@ test('the shipped catalog declares the loop action and keeps save reply-only and
   for (const tool of catalog.keys()) assert.ok(!pcbAdapter.approvalFreeTools.includes(tool), `${tool} is both declared and approval-free`)
 })
 
-test('every declared skill ships a body the controller can assign', () => {
-  const skills = new Set([...loadBusinessCapabilities().values()].flatMap(capabilitySkills))
-  for (const skill of skills) {
-    const body = readFileSync(new URL(`../../../rededa_bussiness_package/redpcb/skills/${skill}/SKILL.md`, import.meta.url), 'utf8')
-      .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim()
-    assert.ok(body.length > 0, `${skill} has an empty body`)
-  }
-  assert.ok(skills.has('pcb-min-loop'))
+test('every catalogued action ships a body and the loop resolves only atomic dependencies', () => {
+  const actions = loadBusinessActions({ includeDevelopment: true })
+  for (const action of actions.values()) assert.ok(action.body.length > 0, `${action.id} has an empty body`)
+  const loop = actions.get('pcb-min-loop')
+  assert.ok(actionSkills(loop).length > 0)
+  for (const skill of actionSkills(loop)) assert.equal(actions.get(skill)?.kind, 'skill')
 })
 
 test('the controller assigns the loop action and its body reaches the engineer', async () => {
@@ -82,15 +82,15 @@ test('the controller assigns the loop action and its body reaches the engineer',
     effect: mount => mount(),
     on: () => () => {},
   }
-  const handoffs = createActionHandoffs(ctx, loadBusinessCapabilities())
+  const handoffs = createActionHandoffs(ctx, loadBusinessActions({ includeDevelopment: true }))
   handoffs.register(ctx, agent => agent === child)
   const definition = provider.get('rededa_assign_action', parent)
   const actions = definition.parameters.properties.action.enum
   for (const action of ['pcb-min-loop', 'draw-rectangle-outline', 'import-netlist', 'export-gerber', 'save-pcb', 'exit-pcb']) assert.ok(actions.includes(action), action)
   const execution = { agent: parent, signal: new AbortController().signal }
   assert.equal((await definition.execute({ agent: name, action: 'pcb-min-loop', task: '跑最小闭环' }, execution)).status, 'assigned')
-  assert.ok(message[2].text.includes('# PCB 最小闭环（组合业务 Skill）'))
-  assert.ok(message[2].text.includes('design_copper_rect_cc_create_v1'))
+  assert.ok(message[2].text.includes('# PCB 编辑链路最小闭环'))
+  assert.ok(!message[2].text.includes('design_copper_rect_cc_create_v1'))
 })
 
 function stubAdapter(tools) {
@@ -118,6 +118,7 @@ async function mounted(action, signal = new AbortController().signal) {
     'inspect_silkscreen_check', 'design_copper_merge_check_v1', 'pdf_set'])
   let asked = 0
   const bindings = createBindings({ adapters: { match: () => adapter }, capabilities: loadBusinessCapabilities(),
+    actions: loadBusinessActions({ includeDevelopment: true }),
     actionScope: () => action, authorize: async () => { asked += 1; return true } })
   bindings.ensure('board', signal)
   for (let attempt = 0; attempt < 100 && bindings.ensure('board').status !== 'ready'; attempt += 1) {

@@ -32,6 +32,7 @@ test('only the ordinary RedAgent controller admits the skill body in its first s
     await fiber
     const first = await firstText('controller')
     assert.ok(first.includes(title), 'controller first request lacks the supervisor instructions')
+    assert.ok(!first.includes('## 开发期编辑链路冒烟'))
     const body = readFileSync(new URL('../../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url), 'utf8').split(title)[1].trim()
     assert.ok(first.includes(body))
     for (const [id, header] of [['worker', { origin: 'subagent' }], [`rededa-${'a'.repeat(64)}`, {}], ['side', { origin: 'side' }]]) {
@@ -39,5 +40,9 @@ test('only the ordinary RedAgent controller admits the skill body in its first s
     }
     await fiber.dispose()
     assert.ok(!(await firstText('unloaded')).includes(title))
+    const development = ctx.plugin(host, { includeDevelopmentActions: true })
+    await development
+    assert.ok((await firstText('development-controller')).includes('## 开发期编辑链路冒烟'))
+    await development.dispose()
   } finally { await ctx.fiber.dispose() }
 })

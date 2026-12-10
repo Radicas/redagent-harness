@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createActionHandoffs } from '../action-handoff.js'
-import { loadBusinessCapabilities } from '../business-capabilities.js'
+import { loadBusinessActions } from '../business-actions.js'
 
 test('only exact controller delivery to a catalogued, unarchived PCB child activates a handoff', async () => {
   const id=`rededa-${'a'.repeat(64)}`, name=`pcb-${'a'.repeat(24)}`
@@ -13,7 +13,7 @@ test('only exact controller delivery to a catalogued, unarchived PCB child activ
     subagents:{sendMessage:async(p,target,blocks)=>{assert.equal(p,parent); assert.equal(target,id); if(fail)throw Error('offline'); message=blocks; return 'msg'}},
     effect: mount=>mount(), on: (event,listener)=>{assert.equal(event,'session/event');emit=listener},
   }
-  const router=createActionHandoffs(ctx, loadBusinessCapabilities());router.register(ctx,a=>a===child)
+  const router=createActionHandoffs(ctx, loadBusinessActions());router.register(ctx,a=>a===child)
   const definition=provider.get('rededa_assign_action',parent), exec={agent:parent,signal:new AbortController().signal}
   const args={agent:name,action:'save-pcb',task:'Save only; keep open.'}
   assert.equal(provider.get('rededa_assign_action',child),undefined)
@@ -40,7 +40,7 @@ test('assignment waits for the verified design binding and never delivers an unb
     subagents:{sendMessage:async(p,target,blocks)=>{message=blocks;return 'msg'}},
     effect:mount=>mount(), on:()=>{},
   }
-  const router=createActionHandoffs(ctx, loadBusinessCapabilities(), { awaitBinding: async (sessionId, signal) => { waits++; assert.equal(sessionId,id); assert.ok(signal); return ready } })
+  const router=createActionHandoffs(ctx, loadBusinessActions(), { awaitBinding: async (sessionId, signal) => { waits++; assert.equal(sessionId,id); assert.ok(signal); return ready } })
   router.register(ctx,a=>a===child)
   const definition=provider.get('rededa_assign_action',parent), exec={agent:parent,signal:new AbortController().signal}
   const args={agent:name,action:'save-pcb',task:'Save only; keep open.'}
@@ -49,4 +49,32 @@ test('assignment waits for the verified design binding and never delivers an unb
   ready=true
   assert.equal((await definition.execute(args,exec)).status,'assigned')
   assert.ok(message[2].text.includes('保存 PCB'));assert.equal(waits,2)
+})
+
+test('a development workflow reaches the engineer and exposes only its required atomic skills', async () => {
+  const id=`rededa-${'c'.repeat(64)}`, name=`pcb-${'c'.repeat(24)}`
+  const parent={id:'main',session:{id:'main',header:{}}}, child={id,session:{id,header:{origin:'subagent',parentSession:'main'}}}
+  const agents=new Map([[parent.id,parent]])
+  let provider, emit, message
+  const ctx={agents:{get:key=>agents.get(key)},tools:{include:p=>{provider=p}},sessionProjections:{snapshot:()=>({values:{subagentCatalog:[{id,name,label:`RedPCB project ${id}`,mode:'continuable'}]}})}, workspaceRegistry:{archivedSessionIds:[]},
+    subagents:{sendMessage:async(_parent,_target,blocks)=>{message=blocks;return'msg'}},effect:mount=>mount(),on:(_event,listener)=>{emit=listener}}
+  const router=createActionHandoffs(ctx,loadBusinessActions({includeDevelopment:true}));router.register(ctx,a=>a===child)
+  const assign=provider.get('rededa_assign_action',parent),exec={agent:parent,signal:new AbortController().signal}
+
+  const assigned=await assign.execute({agent:name,action:'pcb-min-loop',task:'Run the disposable smoke fixture.'},exec)
+  assert.equal(assigned.status,'assigned',JSON.stringify(assigned))
+  assert.ok(message[2].text.includes('# PCB 编辑链路最小闭环'))
+  assert.ok(!message[2].text.includes('design_copper_rect_cc_create_v1'))
+  agents.set(id,child)
+  emit(child.session,{type:'user/message',data:{source:{kind:'agent-message',senderSessionId:parent.id},content:[{text:'relay'},...message]}})
+
+  const read=provider.get('rededa_read_skill',child)
+  assert.ok(read.parameters.properties.skill.enum.includes('move-component'))
+  assert.ok(!read.parameters.properties.skill.enum.includes('new-pcb'))
+  assert.equal(provider.get('rededa_read_skill',parent),undefined)
+  const result=await read.execute({skill:'move-component'},{agent:child,signal:new AbortController().signal})
+  assert.equal(result.status,'ok')
+  assert.ok(result.content.includes('# 移动器件'))
+  assert.equal((await read.execute({skill:'new-pcb'},{agent:child,signal:new AbortController().signal})).reason,'invalid_skill')
+  assert.equal(router.get(child).action,'pcb-min-loop')
 })

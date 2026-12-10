@@ -1,5 +1,6 @@
 /** Profile-local Host plugin for RedPCB project launch, read-only design inspection, and the design-bound MCP connection. */
 import { createActionHandoffs } from './action-handoff.js'
+import { loadBusinessActions } from './business-actions.js'
 import { loadBusinessCapabilities } from './business-capabilities.js'
 import { registerBusinessPolicy } from './business-policy.js'
 import { createWriteProposals } from './write-proposals.js'
@@ -30,14 +31,16 @@ export function apply(ctx, config = {}) {
   const controllerOf = child => checkChild(child) ? ctx.agents.get(child.session.header.parentSession) : undefined
   const proposals = createWriteProposals({ isCurrent: ({ child, parent, generation }) => controllerOf(child) === parent && bindings.currentSession(child.id) === generation })
   ctx.effect(() => () => proposals.clear(), 'rededa: withdraw pending write proposals')
+  const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
-  const handoffs = createActionHandoffs(ctx, capabilities, {
+  const handoffs = createActionHandoffs(ctx, actions, {
     awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),
   })
   const bindings = createBindings({
     adapters: createAdapterRegistry([pcbAdapter]),
     allowWrites: config.exposeWrites === true,
     capabilities,
+    actions,
     actionScope: id => {
       const agent = ctx.agents.get(id)
       const header = agent?.session?.header
@@ -65,6 +68,7 @@ export function apply(ctx, config = {}) {
   registerBusinessPolicy(ctx, {
     isManagedChild: agent => checkChild(agent),
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
+    isBusinessDefinition: (agent, definition) => handoffs.isDefinition(agent, definition),
   })
   registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkChild(agent))
   registerMcpTools(ctx, { bindings, projectSessionId })
@@ -72,9 +76,14 @@ export function apply(ctx, config = {}) {
     const source = new URL('../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url)
     const body = readFileSync(source, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim()
     if (!body) throw new Error(`RedAgent controller instructions are empty: ${source}`)
+    const development = config.includeDevelopmentActions === true
+      ? readFileSync(new URL('../../rededa_bussiness_package/主控Agent/development.md', import.meta.url), 'utf8').trim()
+      : ''
+    if (config.includeDevelopmentActions === true && !development) throw new Error('RedAgent development controller instructions are empty')
     inner.systemPrompt.section({
       name: 'rededa:controller', order: 3090, interpolate: false,
-      text: ({ session }) => session?.header && session.header.origin === undefined && !projectSessionPattern.test(session.id) ? body : '',
+      text: ({ session }) => session?.header && session.header.origin === undefined && !projectSessionPattern.test(session.id)
+        ? `${body}${development ? `\n\n${development}` : ''}` : '',
     })
     registerBindingPrompt(inner, { bindings, projectSessionId })
   })
