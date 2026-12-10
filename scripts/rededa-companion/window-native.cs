@@ -42,15 +42,16 @@ public static class RededaWindows {
         },IntPtr.Zero);
         return found.ToArray();
     }
-    // Never use enumeration order as an identity: an Edge PID can own a sign-in dialog or a different site.
-    public static IntPtr BoundWindow(uint process, string expectedTitle) {
-        IntPtr match=IntPtr.Zero;
+    // The guest owns one dedicated Edge process; identify its window by process, not by a document
+    // title the web app owns and rewrites. Prefer the visible top-level window; a minimized companion
+    // is still tracked. Ambiguity (two same-visibility windows) yields zero so the caller retries.
+    public static IntPtr CompanionWindow(uint process) {
+        IntPtr match=IntPtr.Zero; bool matchVisible=false;
         foreach(var hwnd in ForProcesses(new uint[]{process},true)) {
-            var title=Title(hwnd);
-            // Guest mode appends a localized profile suffix to the attested title.
-            if(title!=expectedTitle && !(title.StartsWith(expectedTitle+" - [",StringComparison.Ordinal) && title.EndsWith("]",StringComparison.Ordinal))) continue;
-            if(match!=IntPtr.Zero) return IntPtr.Zero;
-            match=hwnd;
+            bool visible=IsWindowVisible(hwnd);
+            if(match==IntPtr.Zero) { match=hwnd; matchVisible=visible; }
+            else if(visible && !matchVisible) { match=hwnd; matchVisible=visible; }
+            else if(visible==matchVisible) return IntPtr.Zero;
         }
         return match;
     }

@@ -29,12 +29,18 @@ test('dedicated cookie authenticates guest; only a unique verified design window
     const cookie=await authorizedCookie(target,'',profile);assert.equal(exchanges,1)
     let stop;const stopped=new Promise(r=>{stop=r})
     await startGuest(target,cookie,async(meta,page)=>{
-      assert.equal(page.url(),target.url.href);assert.equal(await page.title(),meta.title)
+      assert.equal(page.url(),target.url.href)
+      assert.equal(await page.evaluate(()=>document.documentElement.dataset.rededaSession),target.id)
+      assert.ok(Number.isSafeInteger(meta.pid)&&meta.pid>0)
       await page.evaluate(async u=>{try{await fetch(u,{credentials:'include',mode:'no-cors'})}catch{}},other)
       await page.evaluate(async()=>{try{await fetch('/redirect',{credentials:'include',mode:'no-cors'})}catch{}})
       assert.equal(foreignHits,0);assert.equal(leaked,false)
       const ctx=page.context();await page.evaluate(()=>window.open('about:blank'));await page.waitForTimeout(200);assert.equal(ctx.pages().length,1)
-      const {stdout}=await exec('pwsh',['-NoProfile','-Command',`Add-Type -Path $env:REDEDA_TEST_CS; [RededaWindows]::BoundWindow([uint32]${meta.pid}, $env:REDEDA_EXPECTED_TITLE) -ne 0; [RededaWindows]::BoundWindow([uint32]${meta.pid}, 'fixture unrelated page') -eq 0`],{env:{...process.env,REDEDA_TEST_CS:join(__dirname,'window-native.cs'),REDEDA_EXPECTED_TITLE:meta.title}});assert.deepEqual(stdout.trim().split(/\s+/),['True','True'])
+      const {stdout}=await exec('pwsh',['-NoProfile','-Command',`Add-Type -Path $env:REDEDA_TEST_CS; [RededaWindows]::CompanionWindow([uint32]${meta.pid}) -ne 0; [RededaWindows]::CompanionWindow([uint32]0) -eq 0`],{env:{...process.env,REDEDA_TEST_CS:join(__dirname,'window-native.cs')}});assert.deepEqual(stdout.trim().split(/\s+/),['True','True'])
+      // The web app owns document.title and clears the binding dataset when its retained session flickers;
+      // window identity is the guest process, so those title changes must not drop the companion.
+      await page.evaluate(()=>{document.title='RedEDA';delete document.documentElement.dataset.rededaSession})
+      const {stdout:after}=await exec('pwsh',['-NoProfile','-Command',`Add-Type -Path $env:REDEDA_TEST_CS; [RededaWindows]::CompanionWindow([uint32]${meta.pid}) -ne 0`],{env:{...process.env,REDEDA_TEST_CS:join(__dirname,'window-native.cs')}});assert.equal(after.trim(),'True')
       stop()
     },stopped)
   }finally{await new Promise(r=>srv.close(r));await new Promise(r=>foreign.close(r));await rm(profile,{recursive:true,force:true,maxRetries:4})}

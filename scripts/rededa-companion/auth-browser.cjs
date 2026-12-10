@@ -36,9 +36,6 @@ async function authorizedCookie(target, token, profile) {
 
 async function startGuest(target, cookie, onReady, stop) {
   const run = randomUUID()
-  // A per-run zero-width suffix gives Win32 a unique title without adding a UUID to the user's caption.
-  const mark = [...run.replaceAll('-','')].map(c=>parseInt(c,16).toString(2).padStart(4,'0')).join('').replaceAll('0','\u200b').replaceAll('1','\u200c')
-  const title = `${target.name} — RedEDA\u2063${mark}`
   const blank = `data:text/html,<title>RedEDA-${run}</title>`
   const dir = await fs.mkdtemp(join(tmpdir(),'rededa-guest-'))
   let ctx
@@ -47,6 +44,11 @@ async function startGuest(target, cookie, onReady, stop) {
     const pages = ctx.pages().filter(p => p.url() === blank)
     if (pages.length !== 1 || ctx.pages().length !== 1) throw Error('ambiguous startup page')
     const page = pages[0]
+    const guestSession = await ctx.newCDPSession(page)
+    // Park the startup window off-screen so the blank guest never flashes on the desktop before the
+    // follower docks it beside the editor; the follower brings it on-screen once the page is verified.
+    const {windowId} = await guestSession.send('Browser.getWindowForTarget')
+    await guestSession.send('Browser.setWindowBounds',{windowId,bounds:{windowState:'normal',left:-32000,top:-32000,width:400,height:600}})
     let terminate
     const done = new Promise(r=>{terminate=r})
     ctx.on('page', p=>{if(p!==page) void p.close().catch(()=>{})})
@@ -65,7 +67,6 @@ async function startGuest(target, cookie, onReady, stop) {
       const u=new URL(route.url()); if(u.protocol==='ws:' && u.host===target.url.host)route.connectToServer();else route.close()
     })
     // Edge guest windows run off the record, distinct from Chromium's default context cookie jar.
-    const guestSession = await ctx.newCDPSession(page)
     // Network-layer filtering covers redirect hops too (Playwright's route handler sees only the first request).
     await guestSession.send('Network.enable')
     await guestSession.send('Network.setBlockedURLs',{urlPatterns:[
@@ -76,18 +77,18 @@ async function startGuest(target, cookie, onReady, stop) {
     if (!installed.success) throw Error('guest authorization failed')
     await page.goto(target.url.href,{waitUntil:'domcontentloaded'})
     await page.waitForFunction(({href,id})=>location.href===href && document.documentElement.dataset.rededaSession===id,{href:target.url.href,id:target.id},{timeout:30000})
-    // Native selection accepts only this exact per-process title, minted after verification of both binding and URL.
-    // translate="no" + notranslate suppress Edge's own translate offer (Chromium's Translate feature is already disabled).
-    await page.evaluate(({title,href,id})=>{
+    // translate="no" + notranslate suppress Edge's own translate offer (Chromium's Translate feature is
+    // already disabled). The web app owns document.title; window identity is the dedicated guest process,
+    // so no title marker is minted here and the app's title changes never break the follower's tracking.
+    await page.evaluate(()=>{
       const noTranslate=()=>{const e=document.documentElement;if(e.getAttribute('translate')!=='no')e.setAttribute('translate','no');if(!e.classList.contains('notranslate'))e.classList.add('notranslate')}
-      const set=()=>{noTranslate();if(location.href===href && document.documentElement.dataset.rededaSession===id){if(document.title!==title)document.title=title}else if(document.title===title){document.title='RedEDA'}}
-      new MutationObserver(set).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-rededa-session','translate','class']});window.addEventListener('hashchange',set);set()
-    },{title,href:target.url.href,id:target.id})
+      new MutationObserver(noTranslate).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['translate','class']});noTranslate()
+    })
     const cdp=await ctx.browser().newBrowserCDPSession()
     const processInfo=(await cdp.send('SystemInfo.getProcessInfo')).processInfo.filter(p=>p.type==='browser')
     if(processInfo.length!==1 || !Number.isSafeInteger(processInfo[0].id))throw Error('ambiguous guest owner')
     page.on('framenavigated',frame=>{if(frame===page.mainFrame() && frame.url()!==target.url.href)terminate()})
-    await onReady({pid:processInfo[0].id,title},page)
+    await onReady({pid:processInfo[0].id},page)
     await Promise.race([done,stop])
   } finally {
     if(ctx)await ctx.close().catch(()=>{})

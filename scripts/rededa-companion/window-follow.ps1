@@ -46,12 +46,11 @@ function Open-Companion($design) {
             if ($process.HasExited) { throw 'Isolated browser exited before its design session was ready. Check companion authorization.' }
             if (!$meta -and $read.IsCompleted) {
                 $meta = $read.GetAwaiter().GetResult() | ConvertFrom-Json -ErrorAction Stop
-                $baseTitle = [regex]::Escape(([IO.Path]::GetFileName($design.Path)) + ' — RedEDA')
-                if (!$meta -or $meta.pid -le 0 -or $meta.title -cnotmatch ("^"+$baseTitle+'\u2063[\u200B\u200C]{128}$')) { throw 'Invalid browser readiness report.' }
+                if (!$meta -or $meta.pid -le 0) { throw 'Invalid browser readiness report.' }
             }
             if ($meta) {
-                $handle = [RededaWindows]::BoundWindow([uint32]$meta.pid,$meta.title)
-                if ($handle -ne [IntPtr]::Zero) { return @{Handle=$handle; BrowserId=[uint32]$meta.pid; VerifiedTitle=$meta.title; Process=$process; Shown=$false; Sized=$false; UserMin=$false; Rect=''} }
+                $handle = [RededaWindows]::CompanionWindow([uint32]$meta.pid)
+                if ($handle -ne [IntPtr]::Zero) { return @{Handle=$handle; BrowserId=[uint32]$meta.pid; Process=$process; Shown=$false; Sized=$false; UserMin=$false; Rect=''} }
             }
             Start-Sleep -Milliseconds 100
         } while ([datetime]::UtcNow -lt $deadline)
@@ -60,7 +59,7 @@ function Open-Companion($design) {
 }
 function Has-Companion($w) {
     if ($w.Process.HasExited) { return $false }
-    $handle = [RededaWindows]::BoundWindow($w.BrowserId,$w.VerifiedTitle)
+    $handle = [RededaWindows]::CompanionWindow($w.BrowserId)
     if ($handle -eq [IntPtr]::Zero) { return $false }
     if ($handle -ne $w.Handle) { $w.Handle=$handle; $w.Rect=''; $w.Sized=$false }
     return $true
