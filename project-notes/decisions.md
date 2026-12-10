@@ -51,9 +51,19 @@
 ## D6 · 侧窗吸附框外、不抢焦点、就绪即创建
 
 - **日期：** 2026-12-10
-- **状态：** 已实现并单测覆盖；中文输入法与闪烁需用户实机确认。
+- **状态：** 已实现并单测覆盖；用户实机确认中文输入法、闪烁、吸附、翻译、提前创建均已解决。
 - **决定：** 侧窗始终吸附在编辑器框外（优先右、其次左）；两侧都放不下时移到屏幕外，不覆盖画布、也不缩放编辑器，编辑器缩小腾出空间后自动回来。用户可拖拽改变侧窗大小，跟随器保留该尺寸。显示侧窗不抢占键盘焦点，点击侧窗再输入。设计就绪（交接释放 pending 标记）后即创建侧窗，不等用户聚焦编辑器。
 - **理由：** 旧逻辑用 `AttachThreadInput`+`SetForegroundWindow` 从后台抢焦点，被 Windows 拒绝时触发任务栏图标持续闪烁，并让来宾窗口的输入法无法切换中文；空间不足时覆盖右缘遮挡画布；侧窗只在编辑器被聚焦后才创建，主控早已派发任务，工程师首步因 MCP 未核验而报「未绑定」。
 - **配套：** 页面设 `translate="no"`/`notranslate` 抑制 Edge 翻译提示；`rededa_assign_action` 交接前 `waitForBinding` 等宿主核验 MCP（超时返回 `binding_not_ready`，不投递），从根上消除「未绑定」首步。
 - **不采用：** 自动收窄/还原编辑器腾空间（用户明确不要改编辑器）；idle 子会话登记草稿（代价压在上游 `dsh-subagent` 公开面，已删除）。
 - **验证：** `scripts/rededa-companion/window-test.ps1`（吸附/屏幕外/缩回/竖直钳制）、`integrations/redpcb-host/tests/binding-wait.test.mjs` 与 `action-handoff.test.mjs`（等待绑定、未就绪不投递）。
+
+<a id="d7"></a>
+## D7 · 侧窗按专属进程识别，启动停屏幕外
+
+- **日期：** 2026-12-10
+- **状态：** 已实现、单测覆盖并实机验证（直接开编辑器的独立会话对话后不闪退）。
+- **决定：** 侧窗窗口身份按专属 Edge 来宾进程识别（`CompanionWindow`），不再依赖零宽标题标记（删 `BoundWindow`）。来宾窗口启动时经 CDP `Browser.setWindowBounds` 先停到屏幕外，页面核验后由跟随器吸附到位。
+- **理由：** 网页标题由应用 `DocumentTitle` 管理（会话保留 flicker 时还会清掉 `dataset.rededaSession`），旧标题标记法在对话中标题一变就判窗口丢失、关闭来宾→闪退；来宾窗口从启动到核验有数秒，旧逻辑这段时间在桌面左侧显示黑色空白大窗。
+- **边界：** 启动核验仍要求本机 URL 与会话 ID 匹配（`waitForFunction`）；进程身份只在核验通过后用于持续跟踪。来宾进程独占一个 app 窗口（其余 page 关闭、跨域请求拦截、主框架离开目标 URL 即终止），故按进程识别不会落到其他设计。
+- **验证：** `scripts/rededa-companion/auth-browser.test.cjs`（标题改写+清 dataset 后 `CompanionWindow` 仍命中）；实机直接启动编辑器，来宾以应用标题 `minloop.rpcb — RedEDA - [访客]`（无标记）存活。

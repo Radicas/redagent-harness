@@ -96,6 +96,8 @@ echo '== L6 companion window =='
 check_grep  'L6 dock-outside'     'scripts/rededa-companion/window-core.ps1' 'function Get-DockedPosition' 'side window docks outside the editor, off-screen when no room'
 check_grep  'L6 no-focus-steal'   'scripts/rededa-companion/window-follow.ps1' 'without stealing keyboard focus' 'forced foreground flashing/IME regression must not return'
 check_grep  'L6 no-translate'     'scripts/rededa-companion/auth-browser.cjs' "setAttribute('translate','no')" 'suppress the Edge translate offer'
+check_grep  'L6 pid-identity'     'scripts/rededa-companion/window-native.cs' 'public static IntPtr CompanionWindow' 'window identity is the guest process, not an app-owned title mark'
+check_grep  'L6 offscreen-start'  'scripts/rededa-companion/auth-browser.cjs' 'Browser.setWindowBounds' 'park the startup guest off-screen to avoid the black desktop flash'
 
 echo
 printf 'total: %d passed, %d missing\n' "$pass" "$fail"
