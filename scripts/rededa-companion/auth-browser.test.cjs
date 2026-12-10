@@ -31,6 +31,9 @@ test('dedicated cookie authenticates guest; only a unique verified design window
     await startGuest(target,cookie,async(meta,page)=>{
       assert.equal(page.url(),target.url.href)
       assert.equal(await page.evaluate(()=>document.documentElement.dataset.rededaSession),target.id)
+      // The early init script marks the document notranslate and aligns its language before load.
+      assert.equal(await page.evaluate(()=>document.documentElement.getAttribute('translate')),'no')
+      assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('notranslate')))
       assert.ok(Number.isSafeInteger(meta.pid)&&meta.pid>0)
       await page.evaluate(async u=>{try{await fetch(u,{credentials:'include',mode:'no-cors'})}catch{}},other)
       await page.evaluate(async()=>{try{await fetch('/redirect',{credentials:'include',mode:'no-cors'})}catch{}})

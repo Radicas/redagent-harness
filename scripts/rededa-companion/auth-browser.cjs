@@ -40,10 +40,28 @@ async function startGuest(target, cookie, onReady, stop) {
   const dir = await fs.mkdtemp(join(tmpdir(),'rededa-guest-'))
   let ctx
   try {
-    ctx = await chromium.launchPersistentContext(dir, {channel:'msedge',headless:false,viewport:null,serviceWorkers:'block',ignoreDefaultArgs:['about:blank'],args:['--guest','--disable-sync','--disable-extensions','--disable-background-mode','--app='+blank]})
+    ctx = await chromium.launchPersistentContext(dir, {channel:'msedge',headless:false,viewport:null,serviceWorkers:'block',ignoreDefaultArgs:['about:blank'],args:['--guest','--disable-sync','--disable-extensions','--disable-background-mode','--disable-translate','--app='+blank]})
     const pages = ctx.pages().filter(p => p.url() === blank)
     if (pages.length !== 1 || ctx.pages().length !== 1) throw Error('ambiguous startup page')
     const page = pages[0]
+    // Suppress Edge's translate offer before the page loads: Edge decides at load completion, so a
+    // post-load marker is too late. Inject notranslate and align the document language with the user's
+    // locale at document start on every frame (the served lang="en" attribute is the offer's trigger).
+    await ctx.addInitScript(() => {
+      const mark = () => {
+        const e = document.documentElement
+        if (!e) return false
+        e.setAttribute('translate', 'no')
+        e.classList.add('notranslate')
+        const lang = navigator.language || 'zh-CN'
+        if (e.getAttribute('lang') !== lang) e.setAttribute('lang', lang)
+        if (document.head && !document.head.querySelector('meta[name="google"][content="notranslate"]')) {
+          const m = document.createElement('meta'); m.setAttribute('name', 'google'); m.setAttribute('content', 'notranslate'); document.head.appendChild(m)
+        }
+        return true
+      }
+      if (!mark()) { const obs = new MutationObserver(() => { if (mark()) obs.disconnect() }); obs.observe(document, { childList: true, subtree: true }) }
+    })
     const guestSession = await ctx.newCDPSession(page)
     // Park the startup window off-screen so the blank guest never flashes on the desktop before the
     // follower docks it beside the editor; the follower brings it on-screen once the page is verified.

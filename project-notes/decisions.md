@@ -54,7 +54,7 @@
 - **状态：** 已实现并单测覆盖；用户实机确认中文输入法、闪烁、吸附、翻译、提前创建均已解决。
 - **决定：** 侧窗始终吸附在编辑器框外（优先右、其次左）；两侧都放不下时移到屏幕外，不覆盖画布、也不缩放编辑器，编辑器缩小腾出空间后自动回来。用户可拖拽改变侧窗大小，跟随器保留该尺寸。显示侧窗不抢占键盘焦点，点击侧窗再输入。设计就绪（交接释放 pending 标记）后即创建侧窗，不等用户聚焦编辑器。
 - **理由：** 旧逻辑用 `AttachThreadInput`+`SetForegroundWindow` 从后台抢焦点，被 Windows 拒绝时触发任务栏图标持续闪烁，并让来宾窗口的输入法无法切换中文；空间不足时覆盖右缘遮挡画布；侧窗只在编辑器被聚焦后才创建，主控早已派发任务，工程师首步因 MCP 未核验而报「未绑定」。
-- **配套：** 页面设 `translate="no"`/`notranslate` 抑制 Edge 翻译提示；`rededa_assign_action` 交接前 `waitForBinding` 等宿主核验 MCP（超时返回 `binding_not_ready`，不投递），从根上消除「未绑定」首步。
+- **配套：** 页面在加载前经 `addInitScript` 注入 `translate="no"`/`notranslate` 并把 `lang` 对齐用户语言，抑制 Edge 翻译提示（加载后再设太晚；实测开启 Translate 后仍消除「翻译英语页面?」气泡）；`rededa_assign_action` 交接前 `waitForBinding` 等宿主核验 MCP（超时返回 `binding_not_ready`，不投递），从根上消除「未绑定」首步。
 - **不采用：** 自动收窄/还原编辑器腾空间（用户明确不要改编辑器）；idle 子会话登记草稿（代价压在上游 `dsh-subagent` 公开面，已删除）。
 - **验证：** `scripts/rededa-companion/window-test.ps1`（吸附/屏幕外/缩回/竖直钳制）、`integrations/redpcb-host/tests/binding-wait.test.mjs` 与 `action-handoff.test.mjs`（等待绑定、未就绪不投递）。
 
