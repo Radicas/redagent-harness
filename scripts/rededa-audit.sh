@@ -71,6 +71,26 @@ check_file  'L5 mobile-bg'      'apps/web/public/rededa-home-bg-mobile.png'
 check_grep  'L5 page-title'     'apps/web/index.html' '<title>RedEDA</title>'
 check_grep  'L5 manifest'       'apps/web/public/manifest.webmanifest' '"name": "RedEDA"'
 
+echo '== L6 RedPCB integration =='
+check_file  'L6 binding'          'integrations/redpcb-host/binding.js'
+check_grep  'L6 binding-factory'  'integrations/redpcb-host/binding.js' 'createBindings'
+check_file  'L6 prompt'           'integrations/redpcb-host/prompt.js'
+check_grep  'L6 prompt-section'   'integrations/redpcb-host/prompt.js' 'redpcb:design-binding'
+check_file  'L6 mcp-tools'        'integrations/redpcb-host/mcp-tools.js'
+check_file  'L6 adapter-registry' 'integrations/redpcb-host/adapters/registry.js'
+check_file  'L6 adapter-pcb'      'integrations/redpcb-host/adapters/pcb.js'
+check_grep  'L6 agent-lifecycle'  'integrations/redpcb-host/index.js' 'agent/created'
+
+echo '== L6 minimal loop delegation =='
+check_file  'L6 capabilities'     'rededa_bussiness_package/redpcb/capabilities.json'
+check_grep  'L6 loop-capability'  'rededa_bussiness_package/redpcb/capabilities.json' '"pcb-min-loop"'
+check_grep  'L6 free-config'      'rededa_bussiness_package/redpcb/capabilities.json' '"approval": "free"'
+check_file  'L6 loop-skill'       'rededa_bussiness_package/redpcb/skills/pcb-min-loop/SKILL.md'
+check_grep  'L6 loop-approvals'   'rededa_bussiness_package/主控Agent/skill.md' '跑最小闭环'
+check_grep  'L6 default-preset'   'integrations/redpcb-host/cordis.patch.yml' 'defaultPreset: rededa-confirm'
+check_grep  'L6 full-access-grant' 'integrations/redpcb-host/approval.js' 'standingGrant' 'Full access must stay a standing authorization for root sessions'
+check_file  'L6 loop-tests'       'integrations/redpcb-host/tests/min-loop.test.mjs'
+
 echo
 printf 'total: %d passed, %d missing\n' "$pass" "$fail"
 if [ "$fail" -gt 0 ]; then

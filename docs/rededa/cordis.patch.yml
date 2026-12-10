@@ -96,7 +96,8 @@
 - id: permission
   name: '@deepseek-ai/dsh-permission-presets'
   config:
-    defaultPreset: danger-full-access
+    # 与 RedPCB bundle patch 一致：新会话逐次确认；选「完全权限」时该预设即本会话的常驻授权。
+    defaultPreset: rededa-confirm
 - id: ui-settings-general
   name: '@deepseek-ai/dsh-client-ui-settings-general'
   config:
