@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for 2026-12-11-rededa-project-agent-ownership-and-interaction-routing.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-11-rededa-project-agent-ownership-and-interaction-routing.md
+/agent-note-rededa-project-agent-ownership-and-interaction-routing:
+  en: 1afbe116d5a3a7c3
+  zh: 4ebe73781ee32667
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/problem:
+  en: cd67acc87e84b3c8
+  zh: 47ae02593e098a59
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/proposal:
+  en: 986dd8097aac4d3d
+  zh: 986dd8097aac4d3d
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/proposal/project-ownership-and-lifecycle:
+  en: 0762b4c14e19bbff
+  zh: b226b00ad0da337a
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/proposal/assignment-and-skill-access:
+  en: e7f2e1142c701906
+  zh: 579fc62f66d3c6a0
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/proposal/interaction-routing:
+  en: 7c1e40456a80cf55
+  zh: da34552168b05d07
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/proposal/supervision-and-control:
+  en: efaa1d1b23a0f179
+  zh: 8bfe71b5781c43f6
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/proposal/failure-and-recovery:
+  en: 0eaf27f1c0f3d943
+  zh: ed97f6ea84910a4a
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/alternatives-considered:
+  en: aab1d3a80fd6899c
+  zh: ead6a452b1410e0b
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/acceptance-criteria:
+  en: 27cd593bbf97a09f
+  zh: 76e4e25c35fdbc81
+/agent-note-rededa-project-agent-ownership-and-interaction-routing/risks:
+  en: 3af55a9e43ae1d2f
+  zh: 6aedb44ca3127c37
