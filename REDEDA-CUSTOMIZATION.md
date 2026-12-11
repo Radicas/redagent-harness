@@ -160,6 +160,12 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 受管工程师的写入在原主控回合审批，不修改委派策略。升级时保留 [主控审批工具](integrations/redpcb-host/controller-approval.js)、[一次性提案](integrations/redpcb-host/write-proposals.js) 及业务白名单中的 `rededa_approve_write`。主控只显示待审操作，原工程师核验同一绑定后执行；主控的批准回执不是写入成功。提案只在宿主内存保留，重启不能复用授权。用 `node --test integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/write-proposals.test.mjs` 离线核对拒绝和一次性放行。
 
+### 委派工程师直接提问
+
+RedPCB Host 配置将 `user-questions.config.allowDelegated` 设为 `true`，因此 `origin: subagent` 的存活受管工程师可以通过自身 scope 的回答方直接向用户提出结构化问题并取得回答。上游默认仍为 `false`；此开关会让委派 agent 获得发起人机问答的能力，因此只应在保持同一存活实例校验、请求 scope、回答授权和审批规则的 RedPCB 组合中开启，不能把用户回答视为设计写入批准。
+
+升级后在 [bundle patch](integrations/redpcb-host/cordis.patch.yml) 恢复 `id: user-questions` 的 `config.allowDelegated: true`，不要插入第二个服务。运行 `pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts`，确认默认配置仍返回 `DELEGATED_CALLER`，而显式配置的存活 subagent 会命中自身 scope 的回答方；再从真实工程师侧窗发起一个非审批选择题，确认回答只返回该工程会话，且写入仍需原有 `rededa_approve_write`。
+
 受管 PCB 工程师的业务动作由原主控用 `rededa_assign_action` 明确交接，普通消息不能切换写工具。组合动作只把流程正文直接交给工程师；工程师用 `rededa_read_skill` 按需读取当前动作依赖的原子技能，不能读取未声明技能，动作替换后旧读取定义失效。升级后运行[动作交接测试](integrations/redpcb-host/tests/action-handoff.test.mjs)核对读取范围，再验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)中的交接要求。用户答好确定任务，不能代替写盘审批。
 
 ### 矩形板框业务规则

@@ -42,6 +42,12 @@ export interface AskUserQuestionRequest extends AskUserQuestionRequestEvent {}
 /** Timed ask result returned when the foreground answer window closes. */
 export type TimedUserQuestionResult = AskUserQuestionAnswer | { pending: true; callId: ToolCallId }
 
+/** User-question service configuration. */
+export interface Config {
+  /** Permit exact live agents whose Session origin is `subagent`. Defaults to `false`. */
+  allowDelegated?: boolean
+}
+
 /** Stable error taxonomy for user-questions failures. */
 export class UserQuestionError extends HarnessError {
   constructor(message: string, code: string, options?: ErrorOptions) {
@@ -77,13 +83,17 @@ type QueuedReply = { messageId: MessageId; claimedTurn?: number }
 
 /** `ctx.userQuestions`: validation plus the scoped answerer waterfall. */
 export class UserQuestionService extends TypertRemoteService {
-  static Config = z.object({})
+  static Config: z<Config> = z.object({
+    allowDelegated: z.boolean().default(false),
+  })
+  private readonly config: Required<Config>
   private userQuestionProjectionHandle: ProjectionHandle<UserQuestionProjectionState> | undefined
   private readonly waits = new Map<Agent, Map<ToolCallId, TimedQuestionWait>>()
   private readonly queuedReplies = new WeakMap<Session, Map<ToolCallId, QueuedReply>>()
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'userQuestions')
+    this.config = { allowDelegated: config.allowDelegated ?? false }
     ctx.effect(() => () => {
       for (const calls of this.waits.values()) {
         for (const wait of calls.values()) wait.close(abortedQuestion())
@@ -141,7 +151,7 @@ export class UserQuestionService extends TypertRemoteService {
         'human interaction requires the exact live calling agent when an agent is supplied',
         'CALLER_NOT_LIVE')
     }
-    if (agent.session.header.origin === 'subagent') {
+    if (!this.config.allowDelegated && agent.session.header.origin === 'subagent') {
       throw new UserQuestionError(
         'human interaction is unavailable while the calling agent is owned by another live agent; '
         + "include the unresolved question or decision in the child agent's final result",
@@ -173,7 +183,7 @@ export class UserQuestionService extends TypertRemoteService {
    * of the projection. A future approval surface must keep asking without
    * `wait`/`timeout`, or it must gain its own owner-only gate; giving it a timed
    * form makes an approval answerable by a share viewer.
-   * @param agent - Live root agent for the owning Session.
+   * @param agent - Exact live agent for the owning Session; delegated agents require `allowDelegated`.
    * @param callId - Continued question identity.
    * @param answer - Complete structured answer batch, one item per question of the call.
    * @returns Whether the question is still continued (`false` when this Session
@@ -233,7 +243,7 @@ export class UserQuestionService extends TypertRemoteService {
 
   /**
    * Let one answer UI hold a live timed wait. Closing the stream releases its claim.
-   * @param agent - Live root agent owning the question.
+   * @param agent - Exact live agent owning the question; delegated agents require `allowDelegated`.
    * @param callId - Foreground tool call to attach to.
    * @param signal - Remote stream cancellation, including Client disconnect.
    * @returns One Host-computed remaining duration, or no frames once the wait ended.
@@ -297,20 +307,21 @@ export class UserQuestionService extends TypertRemoteService {
   /**
    * Ask the scoped answerer waterfall and wait for the user's answer.
    *
-   * When a caller supplies an agent, human interaction is valid only for the
-   * exact live instance of an ordinary Session. Explicit subagent origin
-   * rejects delegated callers; historical ordinary forks may retain parent
-   * metadata and still ask normally.
+   * When a caller supplies an agent, human interaction requires its exact live
+   * instance. Explicit subagent origin rejects delegated callers by default;
+   * `allowDelegated` permits them without relaxing request scoping or answer
+   * authorization. Historical ordinary forks may retain parent metadata and
+   * still ask normally.
    *
    * @param request Questions, owner agent, and abort signal.
    * @returns The answer chosen or typed by the human.
    * @throws {UserQuestionError} code `ASK_ABORTED` when the supplied signal
    *   is already or becomes aborted, `CALLER_NOT_LIVE` when a supplied agent
-   *   is not the registry's exact live instance, `DELEGATED_CALLER` when
-   *   that live agent has subagent origin, or `PROVIDER_ERROR`, keeping the
-   *   original message, when an answerer fails with a value that is not a
-   *   `HarnessError`; a coded `HarnessError` from an answerer keeps its `name`
-   *   and `code`.
+   *   is not the registry's exact live instance, `DELEGATED_CALLER` when that
+   *   live agent has subagent origin and `allowDelegated` is false, or
+   *   `PROVIDER_ERROR`, keeping the original message, when an answerer fails
+   *   with a value that is not a `HarnessError`; a coded `HarnessError` from
+   *   an answerer keeps its `name` and `code`.
    */
   async ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer> {
     if (request.signal?.aborted) {

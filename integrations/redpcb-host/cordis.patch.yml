@@ -15,6 +15,9 @@
     # New sessions start able to ask per action. Choosing Full access instead authorizes this session's
     # launches and writes without a prompt.
     defaultPreset: rededa-confirm
+- id: user-questions
+  config:
+    allowDelegated: true
 - insert:
     - id: redagent-redpcb-host
       name: redagent-redpcb-host

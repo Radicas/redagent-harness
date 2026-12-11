@@ -10,6 +10,7 @@ import UserQuestionService, {
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { createToolResultMessage, createUserMessage, type ToolCallId, type ToolSchema, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { createScope } from '@deepseek-ai/dsh-scope'
 import { Session, type SessionId, SESSION_FORMAT_VERSION, TOOL_OUTCOME_UNKNOWN } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
@@ -224,6 +225,25 @@ describe('UserQuestionService', () => {
       message: "human interaction is unavailable while the calling agent is owned by another live agent; include the unresolved question or decision in the child agent's final result",
     })
     expect(p.ask).not.toHaveBeenCalled()
+  })
+
+  it('reaches the scoped answerer for a configured live subagent', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(UserQuestionService, { allowDelegated: true })
+    const child = stubAgent('child', 0, 'subagent')
+    ctx.agents.enter(child)
+    const answererScope = createScope(ctx, child)
+    onTestFinished(() => answererScope.dispose())
+    const p = provider('yes')
+    registerAnswerer(answererScope.ctx, p)
+    const questions = [{ id: 'confirm', question: 'Proceed?', options: [{ label: 'yes' }] }]
+
+    const result = await ctx.userQuestions.ask({ questions, agent: child })
+
+    expect(result).toEqual({ answers: [{ id: 'confirm', selected: ['yes'] }] })
+    expect(p.seen).toEqual([{ questions, agent: child }])
   })
 
   it('reaches the provider for a lineage-bearing session resumed as a runtime root', async () => {
