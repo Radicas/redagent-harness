@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-11-rededa-project-agent-ownership.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-12-11-rededa-project-agent-ownership.md
+/rededa-project-agent-ownership-implementation-plan:
+  en: 9f828527d51d3477
+  zh: a4721592b23debba
+/rededa-project-agent-ownership-implementation-plan/task-1-permit-explicitly-configured-delegated-questions:
+  en: 31bfe0a3b2af9b14
+  zh: c26cf674b9461592
+/rededa-project-agent-ownership-implementation-plan/task-2-persist-rededa-ownership-mode-status-and-restricted-questions:
+  en: 720728439d10e265
+  zh: ab216addde85e5ea
+/rededa-project-agent-ownership-implementation-plan/task-3-create-the-project-child-before-launch-and-let-it-own-rededa:
+  en: 462495f872f43de1
+  zh: 320975b0dc4c3426
+/rededa-project-agent-ownership-implementation-plan/task-4-give-every-project-child-the-complete-domain-skill-and-editor-capability-set:
+  en: bc59ad6188444a3a
+  zh: dc4264b0a25645e2
+/rededa-project-agent-ownership-implementation-plan/task-5-route-autonomous-and-restricted-questions-through-one-child-tool:
+  en: 596461c865e08ba0
+  zh: d545e30bf3b98154
+/rededa-project-agent-ownership-implementation-plan/task-6-add-structured-monitoring-and-retire-the-old-controller-workflow:
+  en: a2c510550bc6b543
+  zh: 13c4ffd2ebee1347
+/rededa-project-agent-ownership-implementation-plan/task-7-update-user-visible-documentation-upgrade-guidance-and-snapshots:
+  en: d3d23aff12c24666
+  zh: 3f948d4a2a797b5e
