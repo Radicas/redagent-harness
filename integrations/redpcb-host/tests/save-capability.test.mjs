@@ -27,6 +27,9 @@ for (const [state, present, inputSchema, policy, message] of [
   const expectedAvailability = state === 'available_with_empty_extra_list' ? 'available' : state
   assert.equal(bindings.describe('board').capabilities[0].availability, expectedAvailability)
   assert.ok(prompt().includes(`${rawName}): ${message}`))
+  const delegatedPrompt = section.text({ session: { id: 'board', header: { origin: 'subagent' } } })
+  assert.doesNotMatch(delegatedPrompt, /approval|审批/iu)
+  assert.match(delegatedPrompt, /directly|直接/iu)
   const available = state === 'available' || state === 'available_with_empty_extra_list'
   assert.equal(entry.definitions.length, available ? 1 : 0)
   if (available) {

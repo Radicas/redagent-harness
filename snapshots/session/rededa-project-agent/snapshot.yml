@@ -1,0 +1,10 @@
+version: 1
+scenario: rededa-project-agent
+profile: headless
+composition: rededa-project-agent
+recording: authored
+header:
+  class: rededa-project-agent
+  pin: true
+  childSystemPrompts: [1]
+  childToolSchemas: [1]

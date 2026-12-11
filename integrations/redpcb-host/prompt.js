@@ -56,7 +56,7 @@ export function registerBindingPrompt(ctx, { bindings, projectSessionId }) {
       if (info === undefined) return ''
       const text = render(info)
       return session.header?.origin === 'subagent'
-        ? `${text}\nFor a requested PCB edit, invoke the bound operation once. The host routes its approval to your controller, not to this conversation. Wait for the result; do not ask for broader permissions or repeat the edit.`
+        ? `${text}\nFor a requested PCB edit, invoke the declared bound operation directly once without a controller round trip. Wait for its result; do not request broader permissions or repeat an unknown outcome.`
         : text
     },
     retirement: 'The earlier RedPCB design binding no longer applies.',

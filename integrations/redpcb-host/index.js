@@ -9,7 +9,7 @@ import { registerDesignTool } from './tool.js'
 import { registerProjectTool } from './project-tool.js'
 import { registerProjectInstanceTool } from './project-instance-tool.js'
 import { launchRedPcb } from './launcher.js'
-import { attachProject, isProjectChild } from './project-agent.js'
+import { attachProject, isAssignedProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle } from './project-agent.js'
 import { reserveProjectWindow } from './reservation.js'
 import { createAdapterRegistry } from './adapters/registry.js'
 import { pcbAdapter } from './adapters/pcb.js'
@@ -33,18 +33,19 @@ export function apply(ctx, config = {}) {
     throw new RangeError(`Unsupported RedEDA defaultInteractionMode: ${String(defaultInteractionMode)}`)
   }
   // A minimal profile retains its legacy read-only companion sessions even if project handoff services are absent.
-  let checkChild = () => false
+  let checkAssignedChild = () => false
+  let checkVerifiedChild = () => false
   let interactionDefinitionCheck = () => false
   let statusDefinitionCheck = () => false
   const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
-  const skillCatalog = registerSkillCatalog(ctx, { actions, isManagedChild: agent => checkChild(agent) })
+  const skillCatalog = registerSkillCatalog(ctx, { actions, isManagedChild: agent => checkVerifiedChild(agent) })
   const bindings = createBindings({
     adapters: createAdapterRegistry([pcbAdapter]),
     allowWrites: config.exposeWrites === true,
     capabilities,
     ownsSession: (agent, id) => bindingId(agent) === id,
-    directWrites: agent => checkChild(agent),
+    directWrites: agent => checkVerifiedChild(agent),
     authorize: (exec, name, reason) => approveOnce(ctx, exec, name, reason),
     tools: Array.isArray(config.exposeTools) ? config.exposeTools : undefined,
   })
@@ -53,21 +54,21 @@ export function apply(ctx, config = {}) {
     if (ctx.agents.get(agent.id) !== agent || agent.session?.id !== agent.id) return undefined
     // Legacy standalone design conversations stay bindable; an unrelated subagent never is.
     const header = agent.session.header
-    if (!header || (header.origin !== undefined || header.parentSession !== undefined) && !checkChild(agent)) return undefined
+    if (!header || (header.origin !== undefined || header.parentSession !== undefined) && !checkVerifiedChild(agent)) return undefined
     return agent.session.id
   }
   const projectSessionId = session => session === undefined ? undefined : bindingId(ctx.agents.get(session.id))
   const projectCatalog = agent => ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog
 
   registerBusinessPolicy(ctx, {
-    isManagedChild: agent => checkChild(agent),
+    isManagedChild: agent => checkAssignedChild(agent),
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
     isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
     isInteractionDefinition: (agent, definition) => interactionDefinitionCheck(agent, definition),
     isStatusDefinition: (agent, definition) => statusDefinitionCheck(agent, definition),
     projectCatalog,
   })
-  registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkChild(agent))
+  registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkVerifiedChild(agent))
   registerMcpTools(ctx, { bindings, projectSessionId })
   ctx.inject(['systemPrompt'], inner => {
     const source = new URL('../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url)
@@ -94,10 +95,15 @@ export function apply(ctx, config = {}) {
     const projectState = await openProjectState(inner, { defaultMode: defaultInteractionMode })
     inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     inner.effect(() => {
-      checkChild = agent => isProjectChild(inner, agent)
-      return () => { checkChild = () => false }
+      checkAssignedChild = agent => isAssignedProjectChild(inner, projectState, agent)
+      checkVerifiedChild = agent => isVerifiedProjectChild(inner, projectState, agent)
+      return () => { checkAssignedChild = () => false; checkVerifiedChild = () => false }
     })
-    const interactionRouter = registerInteractionRouter(inner, { projectState, isManagedChild: agent => isProjectChild(inner, agent) })
+    registerProjectTaskLifecycle(inner, projectState)
+    const interactionRouter = registerInteractionRouter(inner, {
+      projectState,
+      isManagedChild: agent => isVerifiedProjectChild(inner, projectState, agent),
+    })
     inner.effect(() => {
       interactionDefinitionCheck = interactionRouter.isDefinition
       return () => { if (interactionDefinitionCheck === interactionRouter.isDefinition) interactionDefinitionCheck = () => false }
@@ -110,7 +116,7 @@ export function apply(ctx, config = {}) {
     registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }) })
     registerProjectInstanceTool(inner, {
       projectState,
-      isManagedChild: agent => isProjectChild(inner, agent),
+      isManagedChild: agent => isAssignedProjectChild(inner, projectState, agent),
       launch: launchRedPcb,
       reserve: reserveProjectWindow,
       awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),

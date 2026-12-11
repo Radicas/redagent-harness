@@ -11,7 +11,7 @@
         sandbox: danger-full-access
         approval: ask
         name: RedEDA 逐次确认
-        description: 打开或新建工程及修改设计时使用一次性审批。
+        description: 主控和旧独立设计会话执行有副作用操作时逐次确认；受管工程子 Agent 直接执行声明能力。
     # Delegated project children inherit the full-access sandbox needed by their child-only editor
     # launch and design tools. This preset still governs controller and legacy standalone operations.
     defaultPreset: rededa-confirm

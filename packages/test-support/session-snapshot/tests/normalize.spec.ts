@@ -133,6 +133,17 @@ describe('normalizeStdout', () => {
     expect(frame).toEqual({ cwd: '{{cwd}}', path: '{{cwd}}/nested/proof.txt' })
   })
 
+  it('scrubs an escaped Windows cwd embedded in runtime-context text', () => {
+    const windowsCtx: NormalizeContext = {
+      sessionIds: [],
+      cwd: String.raw`C:\Users\runner\AppData\Local\Temp\dsh-log-snap-abc123`,
+    }
+    const escaped = windowsCtx.cwd.replaceAll('\\', '\\\\')
+    const raw = JSON.stringify({ text: `Current working directory: "${escaped}".` })
+    const frame = JSON.parse(normalizeStdout(raw, windowsCtx)) as { text: string }
+    expect(frame.text).toBe('Current working directory: "{{cwd}}".')
+  })
+
   it('canonicalizes only cwd-rooted path separators', () => {
     const windowsCtx: NormalizeContext = {
       sessionIds: [],

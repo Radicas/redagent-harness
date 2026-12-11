@@ -1,0 +1,16 @@
+# Snapshot-only RedEDA project workflow. Native editor startup is deterministic;
+# the durable child, interaction routing, messaging, and status projection are real.
+- insert:
+    - id: rededa-project-agent-snapshot
+      name: '../../../packages/test-support/session-snapshot/tests/fixtures/rededa-project-agent.mjs'
+
+- id: user-questions
+  name: '@deepseek-ai/dsh-user-questions'
+  config:
+    allowDelegated: true
+
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true

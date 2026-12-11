@@ -10,6 +10,15 @@ const { execFile }=require('node:child_process')
 const { promisify }=require('node:util')
 const {binding,authorizedCookie,startGuest}=require('./auth-browser.cjs')
 const exec=promisify(execFile)
+test('derives the published RedEDA v1 identities from encoded browser paths',()=>{
+  const host='http://127.0.0.1:3081/'
+  const path='C:/Repos/EDA_Designs/RedEDADesign/123.rpcb'
+  const expected='rededa-3e3c22de56e1a2c88a393ee2646566b643f37945a5b5c85e2a8618a37bb3aaed'
+  assert.equal(binding(`${host}#rededaDesign=${encodeURIComponent(path)}`).id,expected)
+  assert.equal(binding(`${host}#rededaDesign=${encodeURIComponent(path.replaceAll('/','\\').toUpperCase())}`).id,expected)
+  assert.equal(binding(`${host}#rededaDesign=${encodeURIComponent('D:/设计%41.rpcb')}`).id,
+    'rededa-8a4fe89e9040fd2b277597bef3dd6292a116fd22d6d5175bff3c3462d99c34fc')
+})
 test('reject credentials, nonlocal URLs and non-design paths',()=>{
   for(const value of ['http://example.org/#rededaDesign=C%3A%2Fdemo.rpcb','http://127.0.0.1/?token=test#rededaDesign=C%3A%2Fdemo.rpcb','http://127.0.0.1/#rededaDesign=relative.rpcb']) assert.throws(()=>binding(value))
 })

@@ -16,6 +16,12 @@ async function recordFailure(projectState, projectId, reason, unknown = false) {
   await projectState.setInstance(projectId, { phase: unknown ? 'unknown' : 'failed', failureCode: unknown ? 'OUTCOME_UNKNOWN' : failureCode(reason) })
 }
 
+function workspaceMatches(ctx, agent, identity) {
+  const workspace = ctx.workingDirectory.get(agent.session)
+  return typeof workspace === 'string' && typeof agent.session.header.cwd === 'string'
+    && pathKey(workspace) === pathKey(identity.cwd) && pathKey(agent.session.header.cwd) === pathKey(identity.cwd)
+}
+
 /** Register the native instance tool only for the exact managed project child. */
 export function registerProjectInstanceTool(ctx, {
   projectState,
@@ -26,6 +32,7 @@ export function registerProjectInstanceTool(ctx, {
   platform = process.platform,
   statPath = stat,
   lstatPath = lstat,
+  matchesWorkspace = (agent, identity) => workspaceMatches(ctx, agent, identity),
 }) {
   const inFlight = new Set()
   const definition = {
@@ -47,9 +54,7 @@ export function registerProjectInstanceTool(ctx, {
       let identity
       try { identity = await rededaDesignIdentity(args.path) } catch { return unavailable('validate', 'invalid_path') }
       if (identity.id !== agent.id) return unavailable('validate', 'design_identity_mismatch')
-      const workspace = ctx.workingDirectory.get(agent.session)
-      if (typeof workspace !== 'string' || typeof agent.session.header.cwd !== 'string'
-        || pathKey(workspace) !== pathKey(identity.cwd) || pathKey(agent.session.header.cwd) !== pathKey(identity.cwd)) {
+      if (!matchesWorkspace(agent, identity)) {
         return unavailable('validate', 'workspace_mismatch')
       }
       if (platform !== 'win32') return unavailable('validate', 'unsupported_platform')
@@ -83,6 +88,7 @@ export function registerProjectInstanceTool(ctx, {
         signal.throwIfAborted()
         if (project.instance.phase === 'ready' || project.instance.phase === 'binding'
           || project.instance.phase === 'failed' && project.instance.failureCode === 'BINDING_NOT_READY') {
+          if (['assigned', 'paused', 'interrupted'].includes(project.taskPhase)) await projectState.setTaskPhase(agent.id, 'working')
           if (project.instance.phase !== 'ready') await projectState.setInstance(agent.id, { phase: 'binding' })
           let bound
           try { bound = await awaitBinding(agent.id, signal) } catch {

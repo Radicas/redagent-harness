@@ -12,17 +12,73 @@ function catalogEntry(ctx, parent, id) {
     ?.find(entry => entry.id === id && entry.mode === 'continuable' && entry.label === projectLabel(id) && entry.name === nameFor(id))
 }
 
-/** Only live, unseeded, direct project children catalogued under their exact controller own RedEDA. */
-export function isProjectChild(ctx, agent) {
+function liveProjectChild(ctx, agent) {
   const header = agent?.session?.header
   if (!header || !projectId(agent.id) || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id
-      || header.origin !== 'subagent' || header.isSeeded || header.delegationDepth !== 1 || !header.parentSession || !header.cwd) return false
+      || header.origin !== 'subagent' || header.isSeeded || header.delegationDepth !== 1 || !header.parentSession || !header.cwd) return undefined
   const parent = ctx.agents.get(header.parentSession)
-  if (!parent || parent.session.header.origin || projectId(parent.id)) return false
-  try { if (ctx.subagents.rootOf(agent) !== parent) return false } catch { return false }
+  if (!parent || parent.session.header.origin || projectId(parent.id)) return undefined
+  try { if (ctx.subagents.rootOf(agent) !== parent) return undefined } catch { return undefined }
   const descriptor = ctx.sessionProjections.snapshot(agent.session, ['subagent']).values.subagent
   return descriptor?.mode === 'continuable' && descriptor.label === projectLabel(agent.id)
-    && agent.session.isOwnSeq(descriptor.seq) && !!catalogEntry(ctx, parent, agent.id)
+    && agent.session.isOwnSeq(descriptor.seq) ? { parent, descriptor } : undefined
+}
+
+/**
+ * Check the strict parent-catalog identity used for controller addressing and status conflict detection.
+ * @param ctx - RedEDA Host context with live Agents, projections, and subagent lineage.
+ * @param agent - candidate live Agent.
+ * @returns whether the exact parent catalog currently names this project child.
+ */
+export function isProjectChild(ctx, agent) {
+  const live = liveProjectChild(ctx, agent)
+  return live !== undefined && !!catalogEntry(ctx, live.parent, agent.id)
+}
+
+/**
+ * Check live lineage and durable assignment without waiting for the parent catalog projection.
+ * @param ctx - RedEDA Host context with live Agents, projections, and subagent lineage.
+ * @param projectState - durable RedEDA project state.
+ * @param agent - candidate live Agent.
+ * @returns whether the Agent is the assigned child for its exact controller.
+ */
+export function isAssignedProjectChild(ctx, projectState, agent) {
+  const live = liveProjectChild(ctx, agent)
+  if (live === undefined) return false
+  const project = projectState.project(agent.id)
+  return project?.projectId === agent.id && project.childSessionId === agent.id
+    && project.controllerSessionId === live.parent.id
+}
+
+/**
+ * Require exact live durable ownership plus the current Host lifecycle's verification.
+ * @param ctx - RedEDA Host context with live Agents, projections, and subagent lineage.
+ * @param projectState - durable RedEDA project state.
+ * @param agent - candidate live Agent.
+ * @returns whether project capabilities may operate for this child.
+ */
+export function isVerifiedProjectChild(ctx, projectState, agent) {
+  return isAssignedProjectChild(ctx, projectState, agent) && projectState.isOwnershipVerified(agent.id)
+}
+
+/**
+ * Project task status follows each actual child-run start and terminal outcome.
+ * @param ctx - RedEDA Host context publishing subagent lifecycle events.
+ * @param projectState - durable RedEDA project state.
+ * @returns the disposer for the terminal listener; the context owns both registrations.
+ */
+export function registerProjectTaskLifecycle(ctx, projectState) {
+  const update = async (info, phase) => {
+    const project = projectState.project(info.id)
+    if (project?.projectId !== info.id || project.controllerSessionId !== info.parentSessionId) return
+    try { await projectState.setTaskPhase(info.id, phase) }
+    catch (error) {
+      if (error?.code !== 'QUESTION_PENDING') console.warn('RedEDA project task outcome could not be recorded:', error)
+    }
+  }
+  ctx.on('subagent/start', info => update(info, 'working'))
+  return ctx.on('subagent/end', info => update(info,
+    info.stopReason === 'completed' ? 'completed' : info.stopReason === 'aborted' ? 'interrupted' : 'failed'))
 }
 
 /** Render the host-owned initial or continuation assignment for the project child. */

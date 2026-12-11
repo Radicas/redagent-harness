@@ -97,25 +97,37 @@ export function registerInteractionRouter(ctx, { projectState, isManagedChild, c
       }
       const controller = ctx.agents.get(project.controllerSessionId)
       if (!isLiveRoot(ctx, controller)) return unavailable('controller_unavailable')
-      const pending = { id: questionId, ...parsed.data }
+      let pending
       try {
-        await projectState.requestRestrictedQuestion(project.projectId, pending)
+        pending = await projectState.requestRestrictedQuestion(project.projectId, { id: questionId, ...parsed.data })
       } catch (error) {
         return unavailable(failureReason(error))
       }
+      const answered = projectState.answeredRestrictedQuestion(project.projectId)
+      if (answered?.id === pending.id) {
+        try {
+          if (!await projectState.completeRestrictedQuestion(project.projectId, pending.id)) {
+            return unavailable('state_completion_failed', { projectId: project.projectId, questionId: pending.id, outcome: 'answered' })
+          }
+        } catch {
+          return unavailable('state_completion_failed', { projectId: project.projectId, questionId: pending.id, outcome: 'answered' })
+        }
+        return { status: 'answered', route: 'restricted', questionId: pending.id, answer: answered.answer }
+      }
+      const { id: pendingId, ...pendingQuestion } = pending
       const relay = {
         kind: 'rededa_restricted_question',
         projectId: project.projectId,
         childSessionId: project.childSessionId,
-        questionId,
-        question: parsed.data,
+        questionId: pendingId,
+        question: pendingQuestion,
       }
       try {
         await ctx.subagents.sendMessage(exec.agent, controller.id, [{ type: 'text', text: JSON.stringify(relay) }], { signal: exec.signal })
       } catch {
-        return unavailable('controller_relay_failed', { projectId: project.projectId, questionId, outcome: 'unknown' })
+        return unavailable('controller_relay_failed', { projectId: project.projectId, questionId: pendingId, outcome: 'unknown' })
       }
-      return { status: 'pending', route: 'restricted', projectId: project.projectId, questionId,
+      return { status: 'pending', route: 'restricted', projectId: project.projectId, questionId: pendingId,
         controllerSessionId: project.controllerSessionId }
     },
   }

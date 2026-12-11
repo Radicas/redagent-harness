@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachProject, isProjectChild } from '../project-agent.js'
+import { attachProject, isAssignedProjectChild, isProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle } from '../project-agent.js'
 import { rededaDesignIdentity } from '../identity.mjs'
 
 const designPath = 'C:/board/5.rpcb'
@@ -81,7 +81,42 @@ test('fresh assignment is durable before activation and tells the child to launc
   assert.equal(f.starts[0].provider, 'spawn')
   const child = f.byId.get(id)
   assert.equal(isProjectChild(f.ctx, child), true)
+  const projectState = {
+    project: value => value === child.id ? { projectId: child.id, childSessionId: child.id, controllerSessionId: f.root.id } : undefined,
+    isOwnershipVerified: () => false,
+  }
+  assert.equal(isAssignedProjectChild(f.ctx, projectState, child), true)
+  assert.equal(isVerifiedProjectChild(f.ctx, projectState, child), false)
+  projectState.isOwnershipVerified = value => value === child.id
+  assert.equal(isVerifiedProjectChild(f.ctx, projectState, child), true)
+  f.catalog.length = 0
+  assert.equal(isProjectChild(f.ctx, child), false)
+  assert.equal(isAssignedProjectChild(f.ctx, projectState, child), true)
   assert.equal(isProjectChild(f.ctx, { ...child }), false)
+})
+
+test('project task lifecycle records completed, interrupted, and failed terminal runs', async () => {
+  const listeners = new Map()
+  const phases = []
+  const projectState = {
+    project: projectId => projectId === id ? { projectId: id, controllerSessionId: 'control' } : undefined,
+    async setTaskPhase(projectId, phase) { phases.push({ projectId, phase }) },
+  }
+  registerProjectTaskLifecycle({ on(name, callback) {
+    listeners.set(name, callback)
+    return () => {}
+  } }, projectState)
+  await listeners.get('subagent/start')({ id, parentSessionId: 'control' })
+  await listeners.get('subagent/end')({ id, parentSessionId: 'control', stopReason: 'completed' })
+  await listeners.get('subagent/end')({ id, parentSessionId: 'control', stopReason: 'aborted' })
+  await listeners.get('subagent/end')({ id, parentSessionId: 'control', stopReason: 'max-tokens' })
+  await listeners.get('subagent/end')({ id, parentSessionId: 'other', stopReason: 'completed' })
+  assert.deepEqual(phases, [
+    { projectId: id, phase: 'working' },
+    { projectId: id, phase: 'completed' },
+    { projectId: id, phase: 'interrupted' },
+    { projectId: id, phase: 'failed' },
+  ])
 })
 
 test('only the original controller can resume the durable project child', async () => {

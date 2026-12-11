@@ -1,4 +1,5 @@
 /** Durable Host state for RedEDA project ownership, interaction routing, and operational status. */
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 const nonempty = maximum => z.string().trim().min(1).max(maximum)
@@ -132,11 +133,23 @@ function sameOwnership(current, next) {
     && pathKey(current.workspacePath) === pathKey(next.workspacePath)
 }
 
+function questionRequest(question) {
+  if (question === undefined) return undefined
+  const { route: _route, childSessionId: _child, controllerSessionId: _controller,
+    resumeTaskPhase: _resume, createdAt: _created, answer: _answer, answeredAt: _answered, ...view } = question
+  return view
+}
+
 function publicQuestion(question) {
   if (question?.answer === undefined) return undefined
-  const { route: _route, childSessionId: _child, controllerSessionId: _controller,
-    resumeTaskPhase: _resume, createdAt: _created, answeredAt: _answered, ...view } = question
-  return view
+  return { ...questionRequest(question), answer: question.answer }
+}
+
+function sameQuestion(current, candidate) {
+  const existing = questionRequest(current)
+  const { id: _existingId, ...existingBody } = existing
+  const { id: _candidateId, ...candidateBody } = candidate
+  return isDeepStrictEqual(existingBody, candidateBody)
 }
 
 /** Build the project-state API over one open storage domain. */
@@ -200,6 +213,11 @@ export function createProjectState(domain, options = {}) {
     project(projectId) {
       identity.parse(projectId)
       return projects.get(projectId)
+    },
+
+    isOwnershipVerified(projectId) {
+      projectIdentity.parse(projectId)
+      return projects.get(projectId) !== undefined && verifiedProjects.has(projectId)
     },
 
     async assign(input) {
@@ -311,6 +329,7 @@ export function createProjectState(domain, options = {}) {
       return await enqueue(async () => {
         const current = requireOperableProject(projectId)
         if (current.pendingQuestion !== undefined) {
+          if (sameQuestion(current.pendingQuestion, request)) return questionRequest(current.pendingQuestion)
           throw new ProjectStateError('QUESTION_PENDING', `RedEDA project ${projectId} already has a restricted question`)
         }
         if (!resumableTaskPhase.safeParse(current.taskPhase).success) {
@@ -339,7 +358,8 @@ export function createProjectState(domain, options = {}) {
       return await enqueue(async () => {
         const current = requireOperableProject(projectId)
         const pending = current.pendingQuestion
-        if (current.controllerSessionId !== controllerSessionId || pending?.id !== questionId || pending.answer !== undefined) return false
+        if (current.controllerSessionId !== controllerSessionId || pending?.id !== questionId) return false
+        if (pending.answer !== undefined) return isDeepStrictEqual(pending.answer, answer)
         const answeredAt = time()
         await projects.update(projectId, project => ({
           ...project,

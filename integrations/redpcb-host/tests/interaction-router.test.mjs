@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { registerInteractionRouter } from '../interaction-router.js'
 
 const projectId = `rededa-${'a'.repeat(64)}`
@@ -21,6 +22,7 @@ function mount(initialMode = 'autonomous') {
   let provider
   let mode = initialMode
   let pending
+  let messageFailures = 0
   let nextId = 0
   const projectState = {
     mode: id => {
@@ -32,17 +34,25 @@ function mount(initialMode = 'autonomous') {
       mode = value
       return value
     },
-    project: id => id === child.id ? { projectId: child.id, childSessionId: child.id, controllerSessionId: controller.id } : undefined,
+    project: id => id === child.id ? { projectId: child.id, childSessionId: child.id, controllerSessionId: controller.id,
+      ...(pending === undefined ? {} : { pendingQuestion: structuredClone(pending) }) } : undefined,
     async requestRestrictedQuestion(id, question) {
       assert.equal(id, child.id)
       requested.push(structuredClone(question))
+      if (pending !== undefined) {
+        const { id: _candidateId, ...candidate } = question
+        const { id: _pendingId, childSessionId: _child, controllerSessionId: _controller, answer: _answer, ...existing } = pending
+        if (!isDeepStrictEqual(candidate, existing)) throw Object.assign(new Error('pending question differs'), { code: 'QUESTION_PENDING' })
+        return { id: pending.id, ...structuredClone(existing) }
+      }
       pending = { ...structuredClone(question), childSessionId: child.id, controllerSessionId: controller.id }
       return question
     },
     async answerRestrictedQuestion(input) {
       answers.push(structuredClone(input))
       if (input.projectId !== child.id || input.controllerSessionId !== controller.id
-        || input.questionId !== pending?.id || pending.answer !== undefined) return false
+        || input.questionId !== pending?.id) return false
+      if (pending.answer !== undefined) return isDeepStrictEqual(pending.answer, input.answer)
       pending.answer = structuredClone(input.answer)
       return true
     },
@@ -67,6 +77,10 @@ function mount(initialMode = 'autonomous') {
     subagents: {
       async sendMessage(sender, targetId, content, options) {
         messages.push({ sender, targetId, content: structuredClone(content), signal: options.signal })
+        if (messageFailures > 0) {
+          messageFailures -= 1
+          throw new Error('delivery failed')
+        }
         return `message-${messages.length}`
       },
     },
@@ -78,7 +92,8 @@ function mount(initialMode = 'autonomous') {
     isManagedChild: value => value === child,
     createQuestionId: () => `question-${++nextId}`,
   })
-  return { provider, router, controller, otherController, child, asks, messages, requested, answers, completed, get mode() { return mode } }
+  return { provider, router, controller, otherController, child, asks, messages, requested, answers, completed,
+    failNextMessage() { messageFailures += 1 }, get mode() { return mode } }
 }
 
 const question = {
@@ -164,6 +179,50 @@ test('only the owning controller can answer the matching question and delivery r
     questionId: 'question-1',
     answer: { selected: ['Use 1 mm'], custom: 'confirmed' },
   })
+  assert.deepEqual(fixture.completed, [{ id: projectId, questionId: 'question-1' }])
+})
+
+test('restricted relay and answer delivery are retryable without changing the question id', async () => {
+  const fixture = mount('restricted')
+  const askTool = fixture.provider.get('rededa_ask_user', fixture.child)
+  fixture.failNextMessage()
+  const first = await askTool.execute(question, { agent: fixture.child, signal: new AbortController().signal })
+  assert.deepEqual(first, {
+    status: 'unavailable', reason: 'controller_relay_failed', projectId, questionId: 'question-1', outcome: 'unknown',
+  })
+  const retried = await askTool.execute(question, { agent: fixture.child, signal: new AbortController().signal })
+  assert.equal(retried.status, 'pending')
+  assert.equal(retried.questionId, 'question-1')
+  assert.equal(fixture.messages.length, 2)
+  assert.equal(JSON.parse(fixture.messages[1].content[0].text).questionId, 'question-1')
+
+  const answerTool = fixture.provider.get('rededa_answer_question', fixture.controller)
+  fixture.failNextMessage()
+  const failedAnswer = await answerTool.execute({ projectId, questionId: 'question-1', selected: ['Use 1 mm'] }, {
+    agent: fixture.controller, signal: new AbortController().signal,
+  })
+  assert.equal(failedAnswer.reason, 'answer_delivery_failed')
+  const recovered = await askTool.execute(question, { agent: fixture.child, signal: new AbortController().signal })
+  assert.deepEqual(recovered, {
+    status: 'answered', route: 'restricted', questionId: 'question-1', answer: { selected: ['Use 1 mm'] },
+  })
+  assert.deepEqual(fixture.completed, [{ id: projectId, questionId: 'question-1' }])
+})
+
+test('the owning controller can retry the same persisted answer after delivery failure', async () => {
+  const fixture = mount('restricted')
+  await fixture.provider.get('rededa_ask_user', fixture.child)
+    .execute(question, { agent: fixture.child, signal: new AbortController().signal })
+  const answerTool = fixture.provider.get('rededa_answer_question', fixture.controller)
+  fixture.failNextMessage()
+  assert.equal((await answerTool.execute({ projectId, questionId: 'question-1', selected: ['Use 1 mm'] }, {
+    agent: fixture.controller, signal: new AbortController().signal,
+  })).reason, 'answer_delivery_failed')
+  const retried = await answerTool.execute({ projectId, questionId: 'question-1', selected: ['Use 1 mm'] }, {
+    agent: fixture.controller, signal: new AbortController().signal,
+  })
+  assert.equal(retried.status, 'delivered')
+  assert.equal(retried.messageId, 'message-3')
   assert.deepEqual(fixture.completed, [{ id: projectId, questionId: 'question-1' }])
 })
 

@@ -959,6 +959,62 @@ function verifyWorktreeCommit(cwd: string): void {
   expect(snapshotGit(checkout, ['status', '--porcelain=v1'])).toBe('')
 }
 
+/** Verify the RedEDA controller sees structured supervision data without a routine child transcript mirror. */
+function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
+  expect(logs).toHaveLength(2)
+  const parent = logs[0]!
+  const child = logs[1]!
+  const parentEvents = parseSessionLog(parent.content)
+  const childEvents = parseSessionLog(child.content)
+  const toolNames = parentEvents.flatMap(event => event.type === 'tool/call' ? [event.data.name] : [])
+  expect(toolNames).toEqual([
+    'rededa_project',
+    'wait_agent',
+    'rededa_set_interaction_mode',
+    'send_message',
+    'wait_agent',
+    'wait_agent',
+    'rededa_answer_question',
+    'wait_agent',
+    'rededa_project_status',
+  ])
+  const childResults = childEvents.flatMap(event => event.type === 'tool/result'
+    ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : [])
+  expect(childResults.some(result => result.includes('"route":"autonomous"'))).toBe(true)
+  expect(childResults.some(result => result.includes('"route":"restricted"') && result.includes('"status":"pending"'))).toBe(true)
+
+  const status = parentEvents.find(event => event.type === 'tool/result'
+    && event.data.message.toolCallId === 'call_rededa_status')
+  const statusText = status?.type === 'tool/result'
+    ? status.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
+    : ''
+  expect(JSON.parse(statusText)).toMatchObject({
+    status: 'ok',
+    interactionMode: 'restricted',
+    projects: [{
+      childSessionId: child.header.id,
+      agentLifecycle: 'inactive',
+      ownershipState: 'verified',
+        assignmentState: 'completed',
+      instanceState: 'ready',
+      bindingState: 'ready',
+      waitingForAnswer: false,
+    }],
+  })
+  expect(parent.content).toContain('rededa_restricted_question')
+  for (const childOnly of [
+    'call_rededa_instance',
+    'call_rededa_autonomous_question',
+    'Which edge clearance should I use?',
+    'answered in the project Agent',
+  ]) {
+    expect(parent.content, `controller transcript omits ${childOnly}`).not.toContain(childOnly)
+  }
+  for (const privateDetail of ['Which test-point clearance should I use?', 'controller-confirmed']) {
+    expect(statusText, `status omits ${privateDetail}`).not.toContain(privateDetail)
+  }
+}
+
 /** Exercise provider-cwd adoption through the shipped launcher without normalizing away the observation. */
 async function verifyProviderCwdResume(
   scenario: HeadlessScenario,
@@ -1652,6 +1708,7 @@ describe('headless recorded-session snapshots', () => {
             }
             if (scenario.name === 'team-tree-messages') verifyTeamTreeMessage(actualLogs)
             if (scenario.name === 'team-task-inbox') verifyTeamTaskInbox(actualLogs)
+            if (scenario.name === 'rededa-project-agent') verifyRededaProjectAgent(actualLogs)
             if (scenario.name === 'session-query-spill') {
               await verifySessionQuerySpill(actualLogs[0]!.content, spillRoot, locatorRoot)
             }

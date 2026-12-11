@@ -44,6 +44,7 @@ async function mount(options = {}) {
     platform: options.platform ?? 'win32',
     statPath: options.statPath ?? (async () => ({ isDirectory: () => true })),
     lstatPath: options.lstatPath ?? (async () => file),
+    matchesWorkspace: options.matchesWorkspace,
     reserve: options.reserve ?? (async projectId => { assert.equal(projectId, child.id); sequence.push('reserve'); return async () => sequence.push('release') }),
     launch: options.launch ?? (async request => { sequence.push('launch'); return { status: 'ready', designPath: request.designPath } }),
     awaitBinding: options.awaitBinding ?? (async projectId => { assert.equal(projectId, child.id); sequence.push('binding'); return true }),
@@ -74,6 +75,10 @@ test('identity, workspace, platform, assignment, and sandbox checks run before n
   wrongWorkspace.settings.workspace = 'C:/Elsewhere'
   assert.equal((await wrongWorkspace.execute()).reason, 'workspace_mismatch')
   assert.deepEqual(wrongWorkspace.sequence, [])
+
+  const virtualWorkspace = await mount({ matchesWorkspace: () => true })
+  virtualWorkspace.settings.workspace = 'C:/Snapshot-Runtime'
+  assert.equal((await virtualWorkspace.execute()).status, 'ready')
 
   const unsupported = await mount({ platform: 'linux' })
   assert.equal((await unsupported.execute()).reason, 'unsupported_platform')
@@ -127,6 +132,7 @@ test('restored launching state becomes unknown, while binding recovery never lau
   assert.equal((await binding.execute()).status, 'ready')
   assert.equal(launches, 0)
   assert.deepEqual(binding.sequence, ['binding'])
+  assert.equal(binding.state.status(binding.child.id).taskPhase, 'working')
   assert.equal(binding.state.status(binding.child.id).instancePhase, 'ready')
 })
 

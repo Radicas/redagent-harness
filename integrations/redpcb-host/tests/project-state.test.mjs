@@ -132,6 +132,7 @@ test('project ownership and assignment survive reopen and reject a second owner'
     error => error instanceof ProjectStateError && error.code === 'INVALID_OWNERSHIP',
   )
   assert.equal(reopened.status(assignment.projectId).ownershipState, 'unverified')
+  assert.equal(reopened.isOwnershipVerified(assignment.projectId), false)
   await assert.rejects(
     reopened.setInstance(assignment.projectId, { phase: 'ready' }),
     error => error instanceof ProjectStateError && error.code === 'OWNERSHIP_UNVERIFIED',
@@ -150,6 +151,7 @@ test('project ownership and assignment survive reopen and reject a second owner'
     designPath: assignment.designPath,
     workspacePath: assignment.workspacePath,
   }), true)
+  assert.equal(reopened.isOwnershipVerified(assignment.projectId), true)
   assert.equal(reopened.status(assignment.projectId).ownershipState, 'verified')
 })
 
@@ -288,13 +290,25 @@ test('restricted questions accept only the owning controller and matching reques
   const { domain } = memoryDomain()
   const state = createProjectState(domain, { now: () => 50 })
   await state.assign(assignment)
-  await state.requestRestrictedQuestion(assignment.projectId, {
+  const request = {
     id: 'question-one',
     question: 'Choose the target layer.',
     detail: 'This blocks via placement.',
     options: [{ label: 'Top' }, { label: 'Bottom', description: 'Use the bottom copper layer.' }],
     blockedOn: 'via-placement',
-  })
+  }
+  await state.requestRestrictedQuestion(assignment.projectId, request)
+  assert.deepEqual(await state.requestRestrictedQuestion(assignment.projectId, {
+    ...request,
+    id: 'replacement-id',
+  }), request)
+  await assert.rejects(
+    state.requestRestrictedQuestion(assignment.projectId, {
+      id: 'different-question',
+      question: 'Choose a different target layer.',
+    }),
+    error => error instanceof ProjectStateError && error.code === 'QUESTION_PENDING',
+  )
 
   assert.equal(await state.answerRestrictedQuestion({
     projectId: assignment.projectId,
@@ -316,6 +330,18 @@ test('restricted questions accept only the owning controller and matching reques
     questionId: 'question-one',
     answer: { selected: ['Top'] },
   }), true)
+  assert.equal(await state.answerRestrictedQuestion({
+    projectId: assignment.projectId,
+    controllerSessionId: assignment.controllerSessionId,
+    questionId: 'question-one',
+    answer: { selected: ['Top'] },
+  }), true)
+  assert.equal(await state.answerRestrictedQuestion({
+    projectId: assignment.projectId,
+    controllerSessionId: assignment.controllerSessionId,
+    questionId: 'question-one',
+    answer: { selected: ['Bottom'] },
+  }), false)
   assert.equal(state.status(assignment.projectId).waitingForAnswer, false)
   assert.deepEqual(state.answeredRestrictedQuestion(assignment.projectId), {
     id: 'question-one',
