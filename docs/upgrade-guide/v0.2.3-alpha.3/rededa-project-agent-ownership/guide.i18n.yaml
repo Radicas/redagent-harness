@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/rededa-project-agent-ownership/guide.md
+/:
+  en: 3491d6ae5039646e
+  zh: 9727f2cc14dc3e64
+/rededa-project-agents-require-durable-ownership-state:
+  en: e6d661d168e8d5bb
+  zh: 5ddc3d03cd14fe71
+/rededa-project-agents-require-durable-ownership-state/change:
+  en: bbb60d797d439640
+  zh: ed23fad0488f7265
+/rededa-project-agents-require-durable-ownership-state/migration:
+  en: 1f957a7feee4ec0f
+  zh: eb551f5c9f3266a5

@@ -4,6 +4,14 @@
 
 业务动作由[动作目录](../../rededa_bussiness_package/redpcb/catalog.json)登记入口、类型、生命周期和依赖；[能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)只把编辑器工具归给原子技能。宿主根据动作依赖自动形成工具并集，不在能力声明中重复组合动作名。正式动作默认加载；开发场景只有 `includeDevelopmentActions: true` 时可见。仓库本地 bundle 显式打开该开关，因此 `pcb-min-loop` 可用于[一次性测试工程的编辑链路冒烟](../../rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)；未打开该开关的产品配置不暴露该动作，也不注入主控的开发场景说明。该场景不判断制造就绪或可交付。
 
+## 工程 Agent 持久状态
+
+完整工程编排能力依赖 base profile 提供的 `ctx.storageDomain`。插件激活时打开具名、版本化的 `rededa_project_agents` domain；其中的 controller 与 project 记录均由 zod schema 在 reopen 时校验，不写入 Session 对话日志。该服务保存全局交互模式、工程与所属子 Agent/主控身份、任务和实例阶段以及受限问题；进程重启后，已有工程记录先标为 `unverified`，只有工程、子 Agent、主控、设计路径和工作区路径全部匹配才恢复操作。状态视图只包含身份、阶段、等待标记和失败代码，不包含任务正文、问题正文、选项、工具参数或 transcript。
+
+`defaultInteractionMode` 只决定尚无持久 controller 记录时的默认值，可设为 `autonomous` 或 `restricted`；仓库本地 patch 明确使用 `autonomous`。非法配置在插件加载时失败。domain 无法打开、版本不兼容或记录不符合 schema 时，工程编排工具不会注册；精简 profile 中已有的只读 `pcb_current_design` 仍可独立加载。
+
+升级后确认 [project-state.js](project-state.js) 仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、并发所有权冲突、非法介质拒绝、恢复后身份复核及 domain 生命周期释放。
+
 ## 工程会话的设计 MCP 绑定
 
 工程子会话（以及手动打开的旧独立工程会话）由宿主按会话 ID 找到唯一编辑器实例，核验设计后建立常驻 MCP 连接。连接只属于该会话：`mcp__pcb__<工具名>` 只出现在该会话的工具列表里，主控和其他子 Agent 看不到。每次调用前宿主重新核对进程、端口与进程代际；端口被复用或编辑器被替换时调用失败并报告原因，不会落到其他设计上。

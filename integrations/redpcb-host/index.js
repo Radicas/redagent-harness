@@ -18,6 +18,7 @@ import { pcbAdapter } from './adapters/pcb.js'
 import { createBindings, waitForBinding } from './binding.js'
 import { registerMcpTools } from './mcp-tools.js'
 import { registerBindingPrompt } from './prompt.js'
+import { openProjectState } from './project-state.js'
 
 export const name = 'redagent-redpcb-host'
 export const inject = ['tools', 'agents']
@@ -26,6 +27,10 @@ const projectSessionPattern = /^rededa-[a-f0-9]{64}$/u
 
 /** Mount the design tool and binding without changing presets, global MCP servers, or other profiles. */
 export function apply(ctx, config = {}) {
+  const defaultInteractionMode = config.defaultInteractionMode ?? 'autonomous'
+  if (!['autonomous', 'restricted'].includes(defaultInteractionMode)) {
+    throw new RangeError(`Unsupported RedEDA defaultInteractionMode: ${String(defaultInteractionMode)}`)
+  }
   // A minimal profile retains its legacy read-only companion sessions even if project handoff services are absent.
   let checkChild = () => false
   const controllerOf = child => checkChild(child) ? ctx.agents.get(child.session.header.parentSession) : undefined
@@ -95,13 +100,15 @@ export function apply(ctx, config = {}) {
       if (typeof id === 'string' && projectSessionPattern.test(id)) bindings.dispose(id)
     }, 'redpcb: release approvals and design bindings with their Agent')
   })
-  ctx.inject(['workspaceRegistry', 'sessionPersistence', 'sessions', 'sessionProjections', 'subagents', 'workingDirectory', 'sandboxPolicy'], inner => {
+  ctx.inject(['workspaceRegistry', 'sessionPersistence', 'sessions', 'sessionProjections', 'subagents', 'workingDirectory', 'sandboxPolicy', 'storageDomain'], async inner => {
+    const projectState = await openProjectState(inner, { defaultMode: defaultInteractionMode })
+    inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     inner.effect(() => {
       checkChild = agent => isProjectChild(inner, agent)
       return () => { checkChild = () => false }
     })
     handoffs.register(inner, checkChild)
     registerControllerApproval(inner, proposals)
-    registerProjectTool(inner, { launch: launchRedPcb, attach: attachProject, reserve: reserveProjectWindow })
+    registerProjectTool(inner, { launch: launchRedPcb, attach: attachProject, reserve: reserveProjectWindow, projectState })
   })
 }

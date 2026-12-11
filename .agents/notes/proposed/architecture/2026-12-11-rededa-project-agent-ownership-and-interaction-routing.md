@@ -20,7 +20,7 @@ The engineering subagent owns the project, launches and verifies its RedEDA inst
 
 The engineering subagent remains active after a task completes and waits for follow-up work in the same conversation. Only an explicit user close ends the continuing conversation, closes the managed instance, and releases project ownership. A controller interruption stops new work but does not silently transfer ownership.
 
-Durable Session data records the project-to-subagent relationship and the state needed to restore supervision. Process-local handles remain runtime state and are reacquired by verified project identity after restart.
+A host-only RedEDA domain opened through `ctx.storageDomain` records project ownership, global interaction mode, assignment state, managed-instance state, and pending restricted questions. The named, versioned domain is independent of Session conversation logs and validates every stored record against its schema when it opens. Process-local handles remain runtime state and are reacquired by verified project identity after restart. The formal integration does not append experimental plugin records or derive this state from a Session projection.
 
 ### Assignment and skill access
 
@@ -48,17 +48,17 @@ Normal RedEDA operations do not require per-step controller approval in either m
 
 ### Supervision and control
 
-The controller reads a structured status projection instead of receiving child transcripts. The projection reports engineering subagent lifecycle, RedEDA instance state, current task state, waiting-for-answer state, and actionable failures.
+The controller's status tool reads a structured operational view from the RedEDA domain service instead of receiving child transcripts. The view reports engineering subagent lifecycle, RedEDA instance state, current task phase, waiting-for-answer state, and actionable failures. It never includes assignment or task text, question text or choices, tool arguments, or transcript content.
 
 The controller may list, pause, interrupt, resume, reassign, or explicitly close an owned project agent. It may not execute the child's editor tools, impersonate the child in its conversation, or infer project identity from a foreground window, process port, or file name.
 
-The host uses the existing subagent, tool, Session projection, and interaction extension points described in [the architecture](../../../../docs/architecture.md). This proposal does not require an agent-loop change.
+The host uses the existing subagent, tool, storage-domain, and interaction extension points described in [the architecture](../../../../docs/architecture.md). This proposal does not require an agent-loop change.
 
 ### Failure and recovery
 
 A failed launch remains the child's failure; the controller reports the status but does not launch RedEDA as a fallback. A design-identity mismatch stops editor operations. A disconnected instance permits bounded reconnection attempts, but no write with an unknown outcome is replayed automatically.
 
-If an engineering subagent stops unexpectedly, the host restores the same durable child Session and project ownership instead of creating a second owner. A controller restart reconstructs the global interaction mode, project ownership, and status projections from durable records, then verifies any live editor instance before exposing tools.
+If an engineering subagent stops unexpectedly, the host restores the same durable child Session and project ownership instead of creating a second owner. After a controller restart, the host reopens the RedEDA domain, validates its schema and version, and cross-validates every restored project's identity, owning child identity, and controller identity before treating the record as operable. It then verifies any live editor instance before exposing tools.
 
 Restricted-mode questions remain pending while the controller is unavailable. Autonomous-mode questions may block dependent work while independent work continues. Forced termination records an unknown instance state when the host cannot confirm that RedEDA closed.
 
@@ -70,6 +70,8 @@ Restricted-mode questions remain pending while the controller is unavailable. Au
 
 **Represent every project as an Agent Team task.** The task board can coordinate work, but it does not own a persistent application instance or the one-project-to-one-agent lifecycle. Adding Team state would duplicate rather than replace project ownership and interaction routing.
 
+**Persist ownership in experimental Session plugin records and fold a Host projection.** Plugin records are tied to conversation persistence and carry best-effort experimental retention, while project ownership is Host product state with its own version and validation requirements. A formal `ctx.storageDomain` domain keeps this state independent of the transcript and refuses to open when stored records are invalid.
+
 ## Acceptance criteria
 
 - A controller can create or open a project by creating one engineering subagent and sending one complete assignment; the child launches and binds RedEDA.
@@ -78,7 +80,7 @@ Restricted-mode questions remain pending while the controller is unavailable. Au
 - Autonomous and restricted modes expose the same RedEDA tools and project-scoped file permissions.
 - An autonomous child asks the user in its own conversation without a controller relay.
 - A restricted child sends a uniquely identified question through the controller and resumes only from the matching answer.
-- The controller receives lifecycle, instance, task, wait, and failure status without receiving routine child conversation.
+- The controller receives lifecycle, instance, task phase, wait, and failure status without receiving task text, question text, or routine child conversation.
 - Completed project agents and RedEDA instances remain available until the user explicitly closes them.
 - Restart and disconnect recovery preserve one owner, verify design identity, and never replay an unknown write.
 - Focused unit, integration, recorded-Session snapshot, and recovery coverage exercises both interaction routes and the shared capability set.
@@ -88,5 +90,5 @@ Restricted-mode questions remain pending while the controller is unavailable. Au
 - Moving launch authority into a child requires the host to expose a narrowly scoped native-launch operation without granting unrelated process access.
 - Persisted ownership and live process discovery can disagree after a crash; recovery must prefer verified project identity and report unknown state instead of guessing.
 - A global mode change can race with a pending question; pinning each question's route at creation prevents split delivery.
-- Status projections can become a transcript side channel if they include user text or tool arguments; they must retain only operational state and actionable failure details.
+- The status operational view can become a transcript side channel if it includes task text, question text, choices, tool arguments, or conversation content; it must retain only operational state and actionable failure details.
 - Existing controller-launched project Sessions require an explicit upgrade and verification path rather than an implicit mixed-ownership fallback.

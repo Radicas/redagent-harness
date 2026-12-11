@@ -166,6 +166,12 @@ RedPCB Host 配置将 `user-questions.config.allowDelegated` 设为 `true`，因
 
 升级后在 [bundle patch](integrations/redpcb-host/cordis.patch.yml) 恢复 `id: user-questions` 的 `config.allowDelegated: true`，不要插入第二个服务。运行 `pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts`，确认默认配置仍返回 `DELEGATED_CALLER`，而显式配置的存活 subagent 会命中自身 scope 的回答方；再从真实工程师侧窗发起一个非审批选择题，确认回答只返回该工程会话，且写入仍需原有 `rededa_approve_write`。
 
+### 工程 Agent 状态域
+
+RedPCB Host 的完整工程编排能力通过 base profile 的 `ctx.storageDomain` 打开 `rededa_project_agents` domain，不再把工程所有权、全局交互模式、实例阶段或受限问题写进 Session 对话日志。domain 使用版本 1 和严格 zod schema；reopen 时非法记录或不兼容版本会阻止工程编排能力激活。恢复出的工程记录默认不可操作，宿主必须重新核对工程 ID、所属子 Agent、主控、设计路径和工作区路径；运行状态视图只返回这些身份、任务/实例阶段、等待标记与失败代码，不返回任务正文、问题正文、选项、工具参数或 transcript。仓库本地 bundle 用 `defaultInteractionMode: autonomous` 指定没有持久 controller 记录时的默认模式，非法模式会在加载时失败。
+
+上游升级后恢复 [project-state.js](integrations/redpcb-host/project-state.js)、[bundle 文件与依赖清单](integrations/redpcb-host/package.json)中的 `project-state.js`/`zod`、[Host 生命周期装配](integrations/redpcb-host/index.js)中的 `storageDomain` 注入和关闭 disposer，以及 [bundle patch](integrations/redpcb-host/cordis.patch.yml)中的 `defaultInteractionMode`。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/project-tool.test.mjs`；测试必须覆盖真实 `DomainFacility` 的双生命周期 reopen、非法介质拒绝、并发首个所有者竞争、状态脱敏、恢复后身份复核和卸载关闭。若 domain 打不开，只读 `pcb_current_design` 可继续存在，但 `rededa_project` 不应出现。
+
 受管 PCB 工程师的业务动作由原主控用 `rededa_assign_action` 明确交接，普通消息不能切换写工具。组合动作只把流程正文直接交给工程师；工程师用 `rededa_read_skill` 按需读取当前动作依赖的原子技能，不能读取未声明技能，动作替换后旧读取定义失效。升级后运行[动作交接测试](integrations/redpcb-host/tests/action-handoff.test.mjs)核对读取范围，再验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)中的交接要求。用户答好确定任务，不能代替写盘审批。
 
 ### 矩形板框业务规则

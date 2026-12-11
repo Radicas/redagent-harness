@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-12-11-rededa-project-agent-ownership.md
 /rededa-project-agent-ownership-implementation-plan:
-  en: 9f828527d51d3477
-  zh: a4721592b23debba
+  en: 348d55cdd284135c
+  zh: 4d973daa7c258343
 /rededa-project-agent-ownership-implementation-plan/task-1-permit-explicitly-configured-delegated-questions:
-  en: 31bfe0a3b2af9b14
-  zh: c26cf674b9461592
-/rededa-project-agent-ownership-implementation-plan/task-2-persist-rededa-ownership-mode-status-and-restricted-questions:
-  en: 720728439d10e265
-  zh: ab216addde85e5ea
+  en: bb74819b859fb046
+  zh: b44167a544a9498e
+/rededa-project-agent-ownership-implementation-plan/task-2-persist-and-reopen-rededa-domain-state:
+  en: e0b09a4a994e0a9e
+  zh: 744f4af67b62955f
 /rededa-project-agent-ownership-implementation-plan/task-3-create-the-project-child-before-launch-and-let-it-own-rededa:
   en: 462495f872f43de1
   zh: 320975b0dc4c3426
@@ -21,8 +21,8 @@
   en: 596461c865e08ba0
   zh: d545e30bf3b98154
 /rededa-project-agent-ownership-implementation-plan/task-6-add-structured-monitoring-and-retire-the-old-controller-workflow:
-  en: a2c510550bc6b543
-  zh: 13c4ffd2ebee1347
+  en: ca582cb39b362de0
+  zh: 3bc6af633ca3ba07
 /rededa-project-agent-ownership-implementation-plan/task-7-update-user-visible-documentation-upgrade-guidance-and-snapshots:
   en: d3d23aff12c24666
   zh: 3f948d4a2a797b5e

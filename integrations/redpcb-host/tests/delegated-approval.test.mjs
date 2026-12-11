@@ -24,6 +24,27 @@ const draw = { rawName: 'design_draw_rectangle_create_v1', args: { layer: 'desig
 const save = { rawName: 'ecad_file_save_v1', args: {}, prompt: 'Save this design in place without closing it.', reply: 'Saved.' }
 const uuid = /[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}/iu
 
+function provideProjectStateDomain(ctx) {
+  const tables = {controllers: new Map(), projects: new Map()}
+  ctx.provide('storageDomain', {open: async () => ({
+    table: name => ({
+      get: key => tables[name].get(key),
+      entries: () => tables[name].entries(),
+      keys: () => tables[name].keys(),
+      get size() { return tables[name].size },
+      put: async (key, value) => tables[name].set(key, value),
+      delete: async key => tables[name].delete(key),
+      deleteMany: async () => 0,
+      update: async (key, change) => {
+        const next = change(tables[name].get(key))
+        tables[name].set(key, next)
+        return next
+      },
+    }),
+    close: async () => {},
+  })})
+}
+
 function* say(text) {
   yield { type: 'block-start', index: 0, blockType: 'text' }
   yield { type: 'text-delta', index: 0, text }
@@ -64,6 +85,7 @@ async function scenario(t, decision, initial = draw, staged = false) {
   await ctx.plugin((await load('@deepseek-ai/dsh-user-approval')).default)
   ctx.provide('workspaceRegistry', {archivedSessionIds: []})
   ctx.provide('sandboxPolicy', {overrideOf: () => undefined, resolve: () => ({mode: 'danger-full-access'})})
+  provideProjectStateDomain(ctx)
   // A fresh engineer's first tool snapshot may precede editor discovery. Use a clarification
   // as the first real tool step, then let the next step receive the current schema catalog.
   ctx.tools.register({

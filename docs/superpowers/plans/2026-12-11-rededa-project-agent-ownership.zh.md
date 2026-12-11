@@ -6,9 +6,9 @@
 
 **目标：** 让一个持久 RedEDA 工程 subagent 独占一个工程和一个编辑器实例；自主模式和受限模式只在问题路由上不同。
 
-**架构：** 主控在启动编辑器之前创建或恢复可继续的工程子 agent，并发送一次完整任务。仅子 agent 可用的启动工具先验证请求设计的 hash 与子 agent 身份一致，再启动 RedEDA。仅 Host 可见的 Session projection 恢复交互模式、任务、实例状态和待处理的受限问题；主控只读取运行状态，不接收子 agent transcript。
+**架构：** 主控在启动编辑器之前创建或恢复可继续的工程子 agent，并发送一次完整任务。仅子 agent 可用的启动工具先验证请求设计的 hash 与子 agent 身份一致，再启动 RedEDA。仅 Host 可见的版本化 `ctx.storageDomain` domain 在 Session 对话日志之外保存交互模式、任务、实例状态和待处理的受限问题；重新打开时校验存储 schema，并交叉验证工程、子 agent 和主控身份。主控只读取不含任务正文、问题正文或子 agent transcript 的 operational view。
 
-**技术栈：** Cordis 插件、DeepSeek Harness subagent 与 Session projection、Node.js ESM、`node:test`、Vitest、YAML profile patch。
+**技术栈：** Cordis 插件、DeepSeek Harness subagent 与 `ctx.storageDomain`、Node.js ESM、`node:test`、Vitest、YAML profile patch。
 
 ---
 
@@ -22,60 +22,65 @@
 - 修改：`packages/interaction/user-questions/README.i18n.yaml`
 - 修改：`integrations/redpcb-host/cordis.patch.yml`
 
-- [ ] **步骤 1：先写失败的服务测试**
+- [x] **步骤 1：先写失败的服务测试**
 
 增加测试：用 `{ allowDelegated: true }` 组合 `UserQuestionService`，注册实时 `origin: 'subagent'` agent，并确认 `ask()` 到达回答提供方。保留默认返回 `DELEGATED_CALLER` 的现有测试。
 
-- [ ] **步骤 2：运行聚焦测试并确认 RED**
+- [x] **步骤 2：运行聚焦测试并确认 RED**
 
 运行：`pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts`
 
 预期：允许委派调用方的新测试因 `DELEGATED_CALLER` 失败。
 
-- [ ] **步骤 3：实现最窄配置**
+- [x] **步骤 3：实现最窄配置**
 
 增加 `Config { allowDelegated?: boolean }`，默认值为 `false`，由服务保存；仅当该值为 false 时，实时调用方检查才拒绝 `origin: 'subagent'`。不得改变实时身份、定时问题、审批意图或回答授权规则。
 
-- [ ] **步骤 4：只在 RedAgent patch 中启用**
+- [x] **步骤 4：只在 RedAgent patch 中启用**
 
 给现有 `user-questions` 配置项加入 `allowDelegated: true`。RedEDA Host 仍向受管子 agent 隐藏普通 `ask_user_question` 工具，只暴露按模式路由的问题工具。
 
-- [ ] **步骤 5：更新包 README 双语文件并确认 GREEN**
+- [x] **步骤 5：更新包 README 双语文件并确认 GREEN**
 
 说明该功能需要显式启用以及安全影响，重录双语配对，再运行聚焦 Vitest 文件。
 
-- [ ] **步骤 6：提交**
+- [x] **步骤 6：提交**
 
 提交信息：`feat(user-questions): allow configured delegated callers`
 
-### 任务 2：持久化 RedEDA 所有权、模式、状态和受限问题
+### 任务 2：持久化并重新打开 RedEDA domain 状态
 
 **文件：**
 - 新建：`integrations/redpcb-host/project-state.js`
 - 新建：`integrations/redpcb-host/tests/project-state.test.mjs`
+- 修改：`integrations/redpcb-host/index.js`
 - 修改：`integrations/redpcb-host/package.json`
+- 修改：`integrations/redpcb-host/cordis.patch.yml`
+- 修改：`integrations/redpcb-host/README.md`
+- 修改：`REDEDA-CUSTOMIZATION.md`
 
-- [ ] **步骤 1：先写失败的 projection 测试**
+- [x] **步骤 1：先写失败的 domain 持久化与 reopen 测试**
 
-使用真实 `Session` 事件和插件记录覆盖以下折叠：
+使用真实配置的存储后端，跨两个 Host 生命周期覆盖：
 
-- 主控使用配置的默认模式，最新模式记录覆盖旧值；
-- 一个工程任务保留已验证设计路径和主控身份；
-- 实例状态只暴露运行阶段和失败代码；
-- 受限问题在匹配回答记录出现之前保持待处理；
-- 无关或畸形插件记录返回同一状态引用。
+- 配置的默认模式和后来持久化的模式在 reopen 后保留；
+- 一个工程任务保留已验证设计路径、所属子 agent 身份和主控身份；
+- 实例阶段、失败代码和待处理的受限问题无需 Session 事件或对话日志记录即可在 reopen 后恢复；
+- schema 无效的存储数据和不兼容的 domain 版本会在状态可用前拒绝打开；
+- 已恢复记录在工程、子 agent 和主控身份全部交叉验证通过前保持不可操作；
+- 状态 operational view 不包含任务正文、问题正文及选项、工具参数或 transcript 内容。
 
-- [ ] **步骤 2：运行聚焦测试并确认 RED**
+- [x] **步骤 2：运行聚焦测试并确认 RED**
 
 运行：`node --test integrations/redpcb-host/tests/project-state.test.mjs`
 
 预期：找不到 `project-state.js` 模块。
 
-- [ ] **步骤 3：实现插件记录和 Host 内部 projection**
+- [x] **步骤 3：实现正式的 Host-only domain 存储**
 
-使用 `appendPluginRecord` 和 `pluginRecordOf`。折叠前验证恢复的 payload。注册主控模式和工程状态的 Host 内部 projection；向调用方暴露领域方法，不暴露 projection 句柄。状态视图不得包含问题正文。
+定义具名、版本化且经过 schema 校验的 RedEDA domain，并通过 `ctx.storageDomain` 打开。使这些状态独立于 Session 对话日志，对外提供 domain 服务方法和仅含状态的 operational view，并在 reopen 后交叉验证工程、子 agent 和主控身份。该 domain 是唯一的持久化 owner；任何副本都不进入 Session 对话日志。
 
-- [ ] **步骤 4：确认 GREEN 并提交**
+- [x] **步骤 4：确认 GREEN 并提交**
 
 运行聚焦测试，然后提交：`feat(rededa): persist project ownership state`
 
@@ -195,7 +200,7 @@
 
 - [ ] **步骤 3：实现只含状态的监控**
 
-读取领域 projection 方法和绑定描述。通用相邻 agent 消息与中断能力仅允许作用于目录中所属的子 agent。删除旧 `rededa_assign_action`、`rededa_approve_write` 注册及其运行时存储。
+读取 domain 服务的 operational view 和绑定描述。通用相邻 agent 消息与中断能力仅允许作用于目录中所属的子 agent。删除旧 `rededa_assign_action`、`rededa_approve_write` 注册及其运行时存储。
 
 - [ ] **步骤 4：确认 GREEN 并提交**
 

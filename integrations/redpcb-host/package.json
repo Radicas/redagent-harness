@@ -2,13 +2,16 @@
   "name": "redagent-redpcb-host",
   "version": "0.2.0",
   "private": true,
-  "description": "Main-session project launch and read-only design inspection for RedPCB companion sessions.",
+  "description": "RedEDA project-agent state, editor binding, and design tools for the dedicated RedAgent profile.",
   "type": "module",
   "exports": {
     ".": "./index.js",
     "./icon": "./icon.png",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["index.js", "action-handoff.js", "approval.js", "write-proposals.js", "controller-approval.js", "business-policy.js", "business-actions.js", "business-capabilities.js", "tool.js", "project-tool.js", "project-agent.js", "binding.js", "prompt.js", "mcp-tools.js", "adapters", "reservation.js", "launcher.js", "adapter.js", "identity.mjs", "*.ps1", "cordis.patch.yml", "locale", "icon.png", "README.md"],
+  "files": ["index.js", "action-handoff.js", "approval.js", "write-proposals.js", "controller-approval.js", "business-policy.js", "business-actions.js", "business-capabilities.js", "tool.js", "project-tool.js", "project-agent.js", "project-state.js", "binding.js", "prompt.js", "mcp-tools.js", "adapters", "reservation.js", "launcher.js", "adapter.js", "identity.mjs", "*.ps1", "cordis.patch.yml", "locale", "icon.png", "README.md"],
+  "dependencies": {
+    "zod": "4.6.6"
+  },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }

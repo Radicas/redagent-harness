@@ -6,9 +6,9 @@ English | [中文](2026-12-11-rededa-project-agent-ownership.zh.md)
 
 **Goal:** Make one durable RedEDA engineering subagent own one project and editor instance, with autonomous and restricted modes differing only in question routing.
 
-**Architecture:** The controller creates or resumes a continuable project child before launch and sends one complete assignment. A child-only launch tool verifies that the requested design hashes to the child identity before starting RedEDA. Host-only Session projections recover interaction mode, assignment, instance state, and pending restricted questions; the controller reads operational status without receiving the child transcript.
+**Architecture:** The controller creates or resumes a continuable project child before launch and sends one complete assignment. A child-only launch tool verifies that the requested design hashes to the child identity before starting RedEDA. A host-only, versioned `ctx.storageDomain` domain keeps interaction mode, assignment, instance state, and pending restricted questions outside Session conversation logs; reopen validates stored schemas and cross-validates project, child, and controller identities. The controller reads an operational view without receiving task text, question text, or the child transcript.
 
-**Tech Stack:** Cordis plugins, DeepSeek Harness subagents and Session projections, Node.js ESM, `node:test`, Vitest, YAML profile patches.
+**Tech Stack:** Cordis plugins, DeepSeek Harness subagents and `ctx.storageDomain`, Node.js ESM, `node:test`, Vitest, YAML profile patches.
 
 ---
 
@@ -22,60 +22,65 @@ English | [中文](2026-12-11-rededa-project-agent-ownership.zh.md)
 - Modify: `packages/interaction/user-questions/README.i18n.yaml`
 - Modify: `integrations/redpcb-host/cordis.patch.yml`
 
-- [ ] **Step 1: Write a failing service test**
+- [x] **Step 1: Write a failing service test**
 
 Add a test that composes `UserQuestionService` with `{ allowDelegated: true }`, registers a live `origin: 'subagent'` agent, and verifies that `ask()` reaches the answerer. Retain the existing default test that expects `DELEGATED_CALLER`.
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts`
 
 Expected: the configured delegated-caller test fails with `DELEGATED_CALLER`.
 
-- [ ] **Step 3: Implement the narrow config**
+- [x] **Step 3: Implement the narrow config**
 
 Add `Config { allowDelegated?: boolean }`, default it to `false`, store it in the service, and change the live-caller check to reject `origin: 'subagent'` only when the flag is false. Do not change liveness, timed-question, approval-intent, or answer authorization rules.
 
-- [ ] **Step 4: Enable the capability only in the RedAgent patch**
+- [x] **Step 4: Enable the capability only in the RedAgent patch**
 
 Patch the existing `user-questions` row with `allowDelegated: true`. The RedEDA host will still hide the ordinary `ask_user_question` tool from managed children and expose its own mode-aware question tool.
 
-- [ ] **Step 5: Update the package README pair and verify GREEN**
+- [x] **Step 5: Update the package README pair and verify GREEN**
 
 Document the opt-in and its security consequence, re-record the pair, then rerun the focused Vitest file.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 Commit message: `feat(user-questions): allow configured delegated callers`
 
-### Task 2: Persist RedEDA ownership, mode, status, and restricted questions
+### Task 2: Persist and reopen RedEDA domain state
 
 **Files:**
 - Create: `integrations/redpcb-host/project-state.js`
 - Create: `integrations/redpcb-host/tests/project-state.test.mjs`
+- Modify: `integrations/redpcb-host/index.js`
 - Modify: `integrations/redpcb-host/package.json`
+- Modify: `integrations/redpcb-host/cordis.patch.yml`
+- Modify: `integrations/redpcb-host/README.md`
+- Modify: `REDEDA-CUSTOMIZATION.md`
 
-- [ ] **Step 1: Write failing projection tests**
+- [x] **Step 1: Write failing domain persistence and reopen tests**
 
-Cover these folds with real `Session` events and plugin records:
+Use a real configured storage backend across two host lifecycles to cover:
 
-- the controller defaults to the configured mode and the latest mode record wins;
-- one project assignment retains the verified design path and controller identity;
-- instance status exposes only operational phase and failure code;
-- a restricted question remains pending until the matching answer record arrives;
-- unrelated and malformed plugin records preserve the same state reference.
+- the configured default mode and a later persisted mode survive reopen;
+- one project assignment retains the verified design path, owning child identity, and controller identity;
+- instance phase, failure code, and a pending restricted question survive reopen without Session events or conversation-log records;
+- schema-invalid stored data and an incompatible domain version reject open before state is available;
+- restored records remain inoperable until project, child, and controller identities all cross-validate;
+- the status operational view omits task text, question text and choices, tool arguments, and transcript content.
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `node --test integrations/redpcb-host/tests/project-state.test.mjs`
 
 Expected: module-not-found for `project-state.js`.
 
-- [ ] **Step 3: Implement plugin records and host-only projections**
+- [x] **Step 3: Implement formal host-only domain storage**
 
-Use `appendPluginRecord` and `pluginRecordOf`. Validate restored payloads before folding them. Register host-only projection definitions for controller mode and project state; expose domain methods rather than projection handles. Keep question text out of the projected status view.
+Define a named, versioned, schema-validated RedEDA domain and open it through `ctx.storageDomain`. Keep this state independent of Session conversation logs, expose domain service methods plus a status-only operational view, and cross-validate project, child, and controller identities after reopen. The domain is the sole persistence owner; no copy enters the Session conversation log.
 
-- [ ] **Step 4: Verify GREEN and commit**
+- [x] **Step 4: Verify GREEN and commit**
 
 Run the focused test, then commit with: `feat(rededa): persist project ownership state`
 
@@ -195,7 +200,7 @@ Run: `node --test integrations/redpcb-host/tests/project-status-tool.test.mjs`
 
 - [ ] **Step 3: Implement status-only supervision**
 
-Read domain projection methods and binding descriptions. Keep generic adjacent-agent messaging and interruption available only for catalogued owned children. Remove the old `rededa_assign_action` and `rededa_approve_write` registrations and their runtime stores.
+Read the domain service's operational view and binding descriptions. Keep generic adjacent-agent messaging and interruption available only for catalogued owned children. Remove the old `rededa_assign_action` and `rededa_approve_write` registrations and their runtime stores.
 
 - [ ] **Step 4: Verify GREEN and commit**
 

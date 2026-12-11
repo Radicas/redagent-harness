@@ -126,8 +126,16 @@ test('native dispatch exposes launch only on the root, reserves the precise work
   const installed=ctx.plugin(plugin);await installed
   assert.equal(ctx.tools.get('rededa_project',root),undefined)
   assert.equal(ctx.tools.get('pcb_current_design',pcb).name,'pcb_current_design')
+  let stateDomain, stateClosed=false
+  const stateTables={controllers:new Map(),projects:new Map()}
+  ctx.provide('storageDomain',{open:async spec=>{stateDomain=spec.name;return {table:name=>({
+    get:key=>stateTables[name].get(key),entries:()=>stateTables[name].entries(),keys:()=>stateTables[name].keys(),get size(){return stateTables[name].size},
+    put:async(key,value)=>stateTables[name].set(key,value),delete:async key=>stateTables[name].delete(key),deleteMany:async()=>0,
+    update:async(key,change)=>{const next=change(stateTables[name].get(key));stateTables[name].set(key,next);return next},
+  }),close:async()=>{stateClosed=true}}}})
   for(const required of ['workspaceRegistry','sessionPersistence','sessions','subagents'])ctx.provide(required,{})
   await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(stateDomain,'rededa_project_agents')
   assert.equal(ctx.tools.get('rededa_project',root).name,'rededa_project');assert.equal(ctx.tools.get('rededa_project',pcb),undefined)
-  await installed.dispose();assert.equal(ctx.tools.get('rededa_project',root),undefined)
+  await installed.dispose();assert.equal(stateClosed,true);assert.equal(ctx.tools.get('rededa_project',root),undefined)
 })
