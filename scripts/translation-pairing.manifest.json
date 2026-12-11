@@ -11,6 +11,8 @@
     "docs/i18n/translation-prompt.md",
     "integrations/redpcb-host/README.md",
     "project-notes/README.md",
+    "rededa_bussiness_package/README.md",
+    "rededa_bussiness_package/redpcb/README.md",
     "scripts/rededa-companion/README.md"
   ]
 }

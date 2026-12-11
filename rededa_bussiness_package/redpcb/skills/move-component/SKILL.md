@@ -16,7 +16,7 @@ description: 按指定偏移量或目标坐标移动当前 PCB 中的指定器�
 
 ## 怎么做
 
-1. **获取可移动对象标识**：`find_by_name` 返回的 `component` token 可能不被移动工具接受（报不可编辑）。正确做法是用 `ecad_objects_list_v1` **以 `component` 类型**（可编辑视图）按位号查出器件，再取它下面 `symbol` 子对象的 token；查询类型如果填 `symbol` 会得到 `total:0`——那是查法错，不是板上没有这个器件。
+1. **获取可移动对象标识**：`find_by_name` 返回的 `component` token 可能不被移动工具接受。调用 `ecad_objects_list_v1`，按位号查询 `component` 类型的可编辑视图，再取该器件下 `symbol` 子对象的 token。查询类型应为 `component`；若填 `symbol`，结果会是 `total:0`，这表示查询类型不对，不代表器件不存在。
 2. 调用移动工具（参考：`ecad_move_by_token_v1`），传入 `symbol` token 与偏移/目标参数。
 
 ## 怎么知道做成了
@@ -26,7 +26,7 @@ description: 按指定偏移量或目标坐标移动当前 PCB 中的指定器�
 ## 没做成或说不准时
 
 - **一次写入后旧 token 立刻失效**：`move` 成功会返回新的器件 token，拿旧 token 再操作会报 `OBJECT_TOKEN_STALE`（或 “Object token could not be resolved”）。同一器件连做多次操作时，每次都用最近一次返回的 token，不要缓存。
-- **按 `symbol` 类型查不到对象（total:0）**：应为 component 类型，不是 symbol；component 的 children 只含 pin。查不到是对象类型选错，不代表板上没这个器件。
+- **按 `symbol` 类型查询返回 `total:0`**：改用 `component` 类型查询，再从结果中读取 `symbol` 子对象。查询结果为空不代表板上没有该器件。
 - **找不到器件或 token 类型不匹配**：停止并说明原因（例如未找到对应 `symbol`），不拿错误对象硬试。
 - **器件被锁定或工具拒绝移动**：按回执说明原因，不强行解锁。
 - **调用超时或结果未知**：可能已移动，**禁止自动重试**（重复相对偏移会导致位置翻倍偏离），提示用户到界面核对。

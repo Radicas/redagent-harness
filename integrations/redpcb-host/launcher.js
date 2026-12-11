@@ -1,4 +1,4 @@
-/** Windows RedPCB cold launch. Creation is one native launch at the target, guarded against a name taken meanwhile. */
+/** Windows RedPCB launch. Creation is one native launch at the target, guarded against a name taken meanwhile. */
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { lstat, readFile, realpath } from 'node:fs/promises'
@@ -33,7 +33,7 @@ async function waitForFile(path,signal){
 async function installedRedPcb() {
   const startup = process.env.REDEDA_STARTUP
   if (!startup || !win32.isAbsolute(startup) || basename(startup).toUpperCase() !== 'HOME') throw Error('unsupported_installation')
-  const root = join(dirname(startup),'RedECAD'), exe=join(root,'red_pcb.exe')
+  const root = join(dirname(startup),'RedECAD'), exe=join(root,'red_pcb.exe'), homeExe=join(startup,'RedEDA.exe')
   const config = await readFile(join(startup,'boots','02_redpcb.toml'),'utf8')
   const sections=new Map();let section
   for(const raw of config.split(/\r?\n/u)) {
@@ -50,27 +50,55 @@ async function installedRedPcb() {
     const raw=sections.get(s)?.get('args')??''
     if (JSON.stringify(JSON.parse(raw.replace(/,\s*\]$/u,']')))!==JSON.stringify(args))throw Error('unsupported_installation')
   }
-  if(!(await lstat(exe)).isFile())throw Error('unsupported_installation')
-  return {exe,root,env,args}
+  if(!(await lstat(exe)).isFile()||!(await lstat(homeExe)).isFile())throw Error('unsupported_installation')
+  return {exe,root,env,args,homeExe,homeRoot:startup}
 }
-async function nativeAction(action,path,signal) {
-  if(process.platform!=='win32')return fail('unsupported_platform')
-  const observe=async(mode,pid=0)=>{
-    const {stdout}=await exec('pwsh.exe',['-NoProfile','-NonInteractive','-File',observeScript,'-Action',mode,'-DesignPath',path,'-LaunchedPid',String(pid)],{signal,windowsHide:true,timeout:140000,maxBuffer:16384})
-    return JSON.parse(stdout)
-  }
-  const existing=await observe('lookup')
-  if(existing.status==='ready')return action==='open'?existing:fail('already_open')
-  if(existing.reason!=='not_open')return existing
-  let product
-  try{product=await installedRedPcb()}catch{return fail('unsupported_installation')}
-  // Inherit only Windows runtime and EDA launcher/licensing context, not agent credentials or endpoint secrets.
-  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(?:SystemRoot|windir|SystemDrive|ComSpec|PATH|PATHEXT|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles(?:\(x86\))?|CommonProgramFiles(?:\(x86\))?|HOMEDRIVE|HOMEPATH|USERNAME|COMPUTERNAME|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|REDEDA_STARTUP|RED_LIC_SERVER|RED_CEF_SERVER|LM_LICENSE_FILE)$/iu.test(k)))
+function allowedEnvironment(environment) {
+  return Object.fromEntries(Object.entries(environment).filter(([k])=>/^(?:SystemRoot|windir|SystemDrive|ComSpec|PATH|PATHEXT|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles(?:\(x86\))?|CommonProgramFiles(?:\(x86\))?|HOMEDRIVE|HOMEPATH|USERNAME|COMPUTERNAME|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|REDEDA_STARTUP|RED_LIC_SERVER|RED_CEF_SERVER|LM_LICENSE_FILE)$/iu.test(k)))
+}
+async function observeNative(action,path,signal,pid=0,homeExe) {
+  const args=['-NoProfile','-NonInteractive','-File',observeScript,'-Action',action,'-DesignPath',path,'-LaunchedPid',String(pid)]
+  if(homeExe)args.push('-HomePath',homeExe)
+  const {stdout}=await exec('pwsh.exe',args,{signal,windowsHide:true,timeout:140000,maxBuffer:16384})
+  return JSON.parse(stdout)
+}
+async function startDetached(spec,signal) {
   signal?.throwIfAborted()
-  const child=spawn(product.exe,product.args.map(v=>v==='{file_path}'?path:v),{cwd:product.root,env:{...env,...product.env},stdio:'ignore',detached:true,shell:false})
+  const child=spawn(spec.exe,spec.args,{cwd:spec.cwd,env:spec.env,stdio:'ignore',detached:true,shell:false})
   await once(child,'spawn'); child.unref()
-  return observe(action,child.pid)
+  return child.pid
 }
+
+/**
+ * Build the native product boundary with injectable HOME observation and process creation.
+ * @param {object} [dependencies] Native installation, observation, process, platform, and environment providers.
+ * @returns {(action: string, path: string, signal?: AbortSignal) => Promise<object>} One native open operation.
+ */
+export function createNativeAction({platform=process.platform,observe=observeNative,install=installedRedPcb,start=startDetached,environment=process.env}={}) {
+  return async (action,path,signal)=>{
+    if(platform!=='win32')return fail('unsupported_platform')
+    const existing=await observe('lookup',path,signal,0)
+    if(existing.status==='ready')return action==='open'?existing:fail('already_open')
+    if(existing.reason!=='not_open')return existing
+    let product
+    try{product=await install()}catch{return fail('unsupported_installation')}
+    // Inherit only Windows runtime and EDA launcher/licensing context, not agent credentials or endpoint secrets.
+    const env=allowedEnvironment(environment)
+    signal?.throwIfAborted()
+    const home=await observe('home-lookup','',signal,0,product.homeExe)
+    let homePid=0
+    if(home.status!=='ready'){
+      if(home.reason==='home_not_running')homePid=await start({exe:product.homeExe,args:[],cwd:product.homeRoot,env},signal)
+      else if(home.reason!=='home_starting')return fail(home.reason??'home_not_ready')
+      const ready=await observe('home-wait','',signal,homePid,product.homeExe)
+      if(ready.status!=='ready')return fail(ready.reason??'home_not_ready')
+    }
+    const pid=await start({exe:product.exe,args:product.args.map(v=>v==='{file_path}'?path:v),cwd:product.root,env:{...env,...product.env}},signal)
+    return observe(action,path,signal,pid)
+  }
+}
+
+const nativeAction=createNativeAction()
 
 /** Inject only the native editor boundary for offline testing of real file publication. */
 export function createLauncher(runNative) {

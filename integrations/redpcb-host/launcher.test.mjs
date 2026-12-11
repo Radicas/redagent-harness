@@ -6,7 +6,9 @@ import test from 'node:test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { createLauncher } from './launcher.js'
+import * as launcher from './launcher.js'
+
+const { createLauncher } = launcher
 
 test('fast readiness evidence requires exact server PID, TCP LISTEN and numeric IPv4 loopback', {skip:process.platform!=='win32'}, async()=>{
   const source=fileURLToPath(new URL('./launcher.ps1',import.meta.url))
@@ -15,9 +17,87 @@ $rows=@('  TCP  0.0.0.0:1900  0.0.0.0:0  LISTENING  123','  TCP  127.0.0.1:3010 
 [bool](Find-OwnedLoopbackListener $rows 123)
 [bool](Find-OwnedLoopbackListener $rows 1234)
 $null -eq (Find-OwnedLoopbackListener @('  TCP 127.0.0.1:2000 0.0.0.0:0 INCONNU 123') 123)
-[bool](Find-OwnedLoopbackListener @('  TCP 127.0.0.1:0 0.0.0.0:0 LISTENING 123') 123)`
+[bool](Find-OwnedLoopbackListener @('  TCP 127.0.0.1:0 0.0.0.0:0 LISTENING 123') 123)
+[bool](Find-OwnedLoopbackListener @('  TCP 127.0.0.1:1900 0.0.0.0:0 LISTENING 123') 123 1901)
+if (Get-Command Find-LatestHomeResponderPort -ErrorAction SilentlyContinue) {
+  Find-LatestHomeResponderPort @('Add service: HomeIpcResponder:123 [Home]','Add service: HomeIpcResponder:456 [Home]')
+} else { 'MISSING' }
+if (Get-Command Test-HomeResponderListener -ErrorAction SilentlyContinue) {
+  [bool](Test-HomeResponderListener @([pscustomobject]@{Id=123}) 1900 @('  TCP 127.0.0.1:1900 0.0.0.0:0 LISTENING 123'))
+} else { 'MISSING' }`
   const {stdout}=await promisify(execFile)('pwsh',['-NoProfile','-NonInteractive','-Command',command],{env:{...process.env,REDPCB_PROBE:source},timeout:15000})
-  assert.deepEqual(stdout.trim().split(/\s+/u),['False','True','True','False'])
+  assert.deepEqual(stdout.trim().split(/\s+/u),['False','True','True','False','False','456','True'])
+})
+
+test('cold native launch starts HOME, waits for its responder, then starts RedPCB', async()=>{
+  assert.equal(typeof launcher.createNativeAction,'function')
+  const events=[]
+  const run=launcher.createNativeAction({
+    platform:'win32',
+    install:async()=>({
+      exe:'C:/RedEDA/3.0/RedECAD/red_pcb.exe',root:'C:/RedEDA/3.0/RedECAD',args:['--input','{file_path}'],env:{REDEDA_HOME:'fixture'},
+      homeExe:'C:/RedEDA/3.0/HOME/RedEDA.exe',homeRoot:'C:/RedEDA/3.0/HOME',
+    }),
+    observe:async(action,path,_signal,pid,homeExe)=>{
+      events.push(['observe',action,path,pid,homeExe])
+      if(action==='lookup')return {status:'unavailable',reason:'not_open'}
+      if(action==='home-lookup')return {status:'unavailable',reason:'home_not_running'}
+      if(action==='home-wait')return {status:'ready'}
+      return {status:'ready',designPath:path}
+    },
+    start:async spec=>{
+      events.push(['start',spec.exe,spec.args])
+      return spec.exe.endsWith('/RedEDA.exe')?101:202
+    },
+    environment:{SystemRoot:'C:/Windows'},
+  })
+  const path='C:/work/board.rpcb'
+  assert.deepEqual(await run('open',path),{status:'ready',designPath:path})
+  assert.deepEqual(events,[
+    ['observe','lookup',path,0,undefined],
+    ['observe','home-lookup','',0,'C:/RedEDA/3.0/HOME/RedEDA.exe'],
+    ['start','C:/RedEDA/3.0/HOME/RedEDA.exe',[]],
+    ['observe','home-wait','',101,'C:/RedEDA/3.0/HOME/RedEDA.exe'],
+    ['start','C:/RedEDA/3.0/RedECAD/red_pcb.exe',['--input',path]],
+    ['observe','open',path,202,undefined],
+  ])
+})
+
+test('native launch reuses a ready HOME and waits for an existing HOME startup without duplicating it', async()=>{
+  for(const homeState of ['ready','home_starting']){
+    const starts=[],observed=[]
+    const run=launcher.createNativeAction({
+      platform:'win32',environment:{},
+      install:async()=>({exe:'pcb.exe',root:'pcb',args:['{file_path}'],env:{},homeExe:'home.exe',homeRoot:'home'}),
+      observe:async(action,path)=>{
+        observed.push(action)
+        if(action==='lookup')return {status:'unavailable',reason:'not_open'}
+        if(action==='home-lookup')return homeState==='ready'?{status:'ready'}:{status:'unavailable',reason:homeState}
+        if(action==='home-wait')return {status:'ready'}
+        return {status:'ready',designPath:path}
+      },
+      start:async spec=>{starts.push(spec.exe);return 303},
+    })
+    assert.equal((await run('open','C:/work/existing.rpcb')).status,'ready')
+    assert.deepEqual(starts,['pcb.exe'])
+    assert.deepEqual(observed,homeState==='ready'?['lookup','home-lookup','open']:['lookup','home-lookup','home-wait','open'])
+  }
+})
+
+test('failed HOME readiness never starts RedPCB', async()=>{
+  const starts=[]
+  const run=launcher.createNativeAction({
+    platform:'win32',environment:{},
+    install:async()=>({exe:'pcb.exe',root:'pcb',args:['{file_path}'],env:{},homeExe:'home.exe',homeRoot:'home'}),
+    observe:async action=>{
+      if(action==='lookup')return {status:'unavailable',reason:'not_open'}
+      if(action==='home-lookup')return {status:'unavailable',reason:'home_not_running'}
+      return {status:'unavailable',reason:'home_not_ready'}
+    },
+    start:async spec=>{starts.push(spec.exe);return 404},
+  })
+  assert.deepEqual(await run('open','C:/work/existing.rpcb'),{status:'unavailable',reason:'home_not_ready'})
+  assert.deepEqual(starts,['home.exe'])
 })
 
 // A fixture stands in for RedPCB; the production no-clobber publication still uses the real filesystem.

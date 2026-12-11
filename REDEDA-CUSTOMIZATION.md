@@ -170,13 +170,25 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 独立 RedAgent 的普通主控在第一条模型请求前自动获得[主控业务规则](rededa_bussiness_package/主控Agent/skill.md)。升级时保留这份正文、仓库目录结构以及本地 Host 插件的 `rededa:controller` 提示段注册。修改正文后重启独立 RedAgent，不需要把技能装进全局目录。运行 `node --test integrations/redpcb-host/tests/controller-prompt.test.mjs` 核对首轮模型消息及侧窗、子会话隔离；该测试不启动 PCB。
 
+### 业务包技能文案
+
+主控规则、18 个 PCB 原子 skill 和开发场景的说明采用统一的短句与分层表达，便于工程师和维护者查找前提、操作步骤、验证依据和停止条件。此项只调整文字，不改变业务动作、工具名、参数、审批要求或验收判据。
+
+升级时保留 `rededa_bussiness_package/主控Agent/skill.md`、`development.md`、`redpcb/skills/` 与 `redpcb/bussiness/` 下的正文。升级后运行 `pnpm run test:docs` 检查文档与 skill 元数据，再运行 `node --test integrations/redpcb-host/tests/controller-prompt.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs`，确认主控仍加载业务规则、开发场景仍按依赖读取原子 skill。用一次 `rededa_assign_action` 与 `rededa_read_skill` 的开发场景验收，确认读取范围和原子技能内容仍符合动作目录。
+
+### 业务包自说明入口
+
+把 `rededa_bussiness_package` 交给未接触过 RedEDA 的 Agent 时，根 [README](rededa_bussiness_package/README.md)说明产品背景、角色关系、源码仓启动入口和缺失宿主时的边界，根 [AGENTS.md](rededa_bussiness_package/AGENTS.md)要求先判断主控、绑定工程师或纯目录阅读环境。[RedPCB README](rededa_bussiness_package/redpcb/README.md)提供动作目录、最小闭环入口与故障分层，[RedPCB AGENTS.md](rededa_bussiness_package/redpcb/AGENTS.md)约束动作选择、按依赖读取和开发动作隔离。陌生 Agent 应先从这些入口建立上下文，不需要遍历整个仓库才能解释 RedEDA 或找到最小闭环。
+
+升级时保留上述四个入口文件及其相对链接；业务包单独复制时仍应明确它不含可执行宿主。升级后把该目录交给一段没有 RedEDA 背景的新会话，询问“RedEDA 是什么、当前能否执行、如何启动、怎样跑最小闭环”，确认它能区分源码仓启动、已运行 Host、单点直连和纯目录阅读，并且不会猜端口、绕过 `pcb-min-loop` 的 development 生命周期或把冒烟结果说成制造就绪。
+
 ### 主控新建与打开 PCB 工程
 
-Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.md)的 `rededa_project` 发起交接。目录由用户指定或默认采用主控会话当前工作目录；创建不得覆盖同名 `.rpcb`。新建只需启动一次 RedPCB：目标路径不存在时，编辑器会直接在该路径生成空白板，宿主等文件写盘非空后才报告就绪，并用文件创建时间排除“启动期间同名文件被占用”的误报。跟随器按设计身份暂缓侧窗的首次打开，交接完成后恢复。若宿主异常退出遗留 `.lock`，先退出对应宿主并确认没有正在交接的任务，再清理 `%LOCALAPPDATA%\RedEDA\Companion\pending` 下对应设计的单个标记。
+Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.md)的 `rededa_project` 发起交接。目录由用户指定或默认采用主控会话当前工作目录；创建不得覆盖同名 `.rpcb`。启动器先按完整设计路径复用已经打开的目标；目标未打开时，按 `RedEDA.exe` 的真实进程路径和最新 `HomeIpcResponder` 回环监听判断 HOME 状态。HOME 已就绪就复用，正在启动就等待，未运行才启动一次；服务核验通过后再启动 RedPCB。残留注册进程、旧日志端口和其他软件窗口不算 HOME 就绪，也不会被关闭或重启。新建只需启动一次 RedPCB：目标路径不存在时，编辑器会直接在该路径生成空白板，宿主等文件写盘非空后才报告就绪，并用文件创建时间排除“启动期间同名文件被占用”的误报。跟随器按设计身份暂缓侧窗的首次打开，交接完成后恢复。若宿主异常退出遗留 `.lock`，先退出对应宿主并确认没有正在交接的任务，再清理 `%LOCALAPPDATA%\RedEDA\Companion\pending` 下对应设计的单个标记。
 
 同一目录的双板请求可一次传入两个不同 `names`；原生新建保持串行（本机实测并发时其中一个编辑器未能确认正常状态），单次新建实测约 20 秒报告就绪（此前双次启动约 57 秒）、约 30–50 秒后完成 MCP 核验；双板仍不承诺一分钟内全部就绪。每个目标独立防覆盖、核对工程路径并生成子会话，按输入顺序逐项报告结果。若仅一个成功，返回 `partial`，不要把成功项再次新建。升级验收须分别核对两份文件、两个会话身份及侧窗可交互状态，不能把“并发任务已提交”视为两板就绪。
 
-新建依赖 RedEDA 3.0 R3 已核验的产品启动配置和纯 ASCII 完整路径；非 ASCII 新建路径在本机未可靠落盘，应提前拒绝。旧独立会话保留为 `legacy`，不改写父子关系。升级后分别验证正常新建、同名拒绝、按路径重新打开、编辑器已开但子会话未就绪时的错误报告。独立启动主控和侧窗可用[联合启动脚本](scripts/rededa-companion/start-redagent.ps1)；已运行主控时不要启动第二份。
+新建依赖 RedEDA 3.0 R3 已核验的产品启动配置和纯 ASCII 完整路径；非 ASCII 新建路径在本机未可靠落盘，应提前拒绝。旧独立会话保留为 `legacy`，不改写父子关系。升级后分别验证：什么都未打开时自动启动 HOME 后开板；HOME 已就绪时不重复启动；HOME 正在启动时等待；其他 RedEDA 软件或无关软件已打开时保持原状；目标设计已打开时按完整路径复用；HOME 服务未就绪时不启动 RedPCB并返回明确原因。独立启动主控和侧窗可用[联合启动脚本](scripts/rededa-companion/start-redagent.ps1)；已运行主控时不要启动第二份。
 
 ### 开发期 PCB 编辑链路冒烟
 
@@ -283,6 +295,7 @@ bash scripts/rededa-audit.sh
 | 完全权限授权（2026-12-10） | 内置「完全权限」改为常驻授权：[approval.js](integrations/redpcb-host/approval.js) 的 `standingGrant` 对根会话直接放行开板与写入，委派子会话的 `never` 仍拒绝；`not_approved` 增加 `nextStep`；主控规则、README、`cordis.patch.yml` 注释同步；单测覆盖根会话放行与子会话拒绝 |
 | 侧窗体验修复（2026-12-10） | 侧窗吸附编辑器框外、无空间时移屏幕外不覆盖（[window-core.ps1](scripts/rededa-companion/window-core.ps1) `Get-DockedPosition`）；保留用户调整的侧窗尺寸；取消抢焦点（删 `FocusCompanion`）修任务栏闪烁与中文输入法；设计就绪即创建侧窗不等聚焦；页面 `translate="no"` 抑制 Edge 翻译提示；[action-handoff.js](integrations/redpcb-host/action-handoff.js) 交接前 `waitForBinding` 等 MCP 核验，避免工程师首步报「未绑定」 |
 | 侧窗身份与启动修复（2026-12-10） | 窗口身份改按专属来宾进程 `CompanionWindow`（删零宽标题标记 `BoundWindow`），修直接开编辑器的独立会话对话后闪退；来宾窗口启动经 CDP 停屏幕外，修创建时桌面闪现黑色大窗 |
+| HOME 冷启动修复（2026-12-11） | [launcher.js](integrations/redpcb-host/launcher.js) 在启动 RedPCB 前复用、等待或补启动 HOME；[launcher.ps1](integrations/redpcb-host/launcher.ps1)用最新 `HomeIpcResponder` 端口、监听 PID 与 `RedEDA.exe` 完整路径共同核验服务，避免把残留注册进程或旧端口当成 HOME 就绪；不干扰其他已打开软件。 |
 
 ---
 
@@ -293,7 +306,7 @@ bash scripts/rededa-audit.sh
 | 文件 | 调整 | 理由 |
 |---|---|---|
 | `scripts/doc-budgets.manifest.json` | `AGENTS.md` 上限 2120 → 2150 | 上游基线正好 2120 词顶格，fork 必须多一条「改 RedAgent 功能同步定制地图」的常驻规则（29 词）。升级后若上游预算变化，按新的上游值加上这条规则的字数重设。 |
-| `scripts/translation-pairing.manifest.json` | 排除 `integrations/redpcb-host/README.md`、`project-notes/README.md`、`scripts/rededa-companion/README.md` | 这三份是 fork 自己的中文运维文档，不维护英文对照。上游重写 `excluded` 后补回这三条。 |
+| `scripts/translation-pairing.manifest.json` | 排除 `integrations/redpcb-host/README.md`、`project-notes/README.md`、`scripts/rededa-companion/README.md`、`rededa_bussiness_package/README.md`、`rededa_bussiness_package/redpcb/README.md` | 这五份是 fork 自己的中文运维/业务文档，不维护英文对照。上游重写 `excluded` 后补回这五条。 |
 
 `REDEDA-CUSTOMIZATION.md` 自身不在双语范围内（根目录非 README 文档），但**不能写提交号**：`verify-repository-references` 拒绝能解析到本地提交的十六进制串，用阶段名或日期代替。
 

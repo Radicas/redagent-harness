@@ -1,13 +1,13 @@
 ---
 name: create-copper-rectangle
-description: 在当前 PCB 上按指定 class/subclass 创建矩形对象（Rect CC）：两个对角点或固定宽高、角部样式、填充、网络。导体层上即铜箔区域，非导体层上即轮廓/禁布/制造层矩形。不判断用途归属，不做合并与挖洞。
+description: 在当前 PCB 上按指定 class/subclass 创建矩形对象（Rect CC）：两个对角点或固定宽高、角部样式、填充、网络。导体层上即铜箔区域，非导体层上即轮廓/禁布/制造层矩形。
 ---
 
 # 创建矩形对象（Rect CC）
 
 ## 用户要办什么事
 
-在指定层上落一个矩形对象。这是**原子能力**：只认 class/subclass 与几何，不认用途。同一个工具在 `CONDUCTOR` 上是铜箔区域，在 `BOARD GEOMETRY` 上是板框轮廓，在 `KEEPOUT` 上是禁布区，在 `MANUFACTURING` 上是制造层标记，在 `PACKAGE GEOMETRY` 上是封装外框——用途由参数决定，不由本技能决定。本动作会修改设计，不自动合并，不自动保存。
+在指定层创建矩形对象。此技能只根据 class、subclass 和几何创建对象，不判断其业务用途。相同工具在 `CONDUCTOR` 上创建铜箔区域，在 `BOARD GEOMETRY` 上创建板框轮廓，在 `KEEPOUT` 上创建禁布区，在 `MANUFACTURING` 上创建制造层标记，在 `PACKAGE GEOMETRY` 上创建封装外框。对象用途由参数决定。本动作会修改设计，但不会自动合并或保存。
 
 ## 动手前要弄清什么
 
@@ -15,7 +15,7 @@ description: 在当前 PCB 上按指定 class/subclass 创建矩形对象（Rect
 - **fill 与层要匹配**：`unfilled` 只允许非导体层；导体层用 `dynamic_solid` / `dynamic_crosshatch` / `static_solid` / `static_crosshatch`。
 - **几何与单位**：`draw` 模式给两个对角点，`place` 模式给宽高；坐标为当前板单位（常见 mil，1 mm = 39.3700787 mil）。
 - **可选参数**：角部样式（直角/斜切/圆角，圆角退让不超过短边一半）、栅格（`none` 或 custom）、网络（只有导体层有意义）。
-- **用途不归本技能**：板框落在哪一层由 `draw-rectangle-outline` 判断；合并的前置条件见 `merge-copper`。
+- **用途由对应技能判断**：板框层选择见 `draw-rectangle-outline`；合并条件见 `merge-copper`。
 
 ## 怎么做
 

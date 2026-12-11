@@ -14,7 +14,9 @@ description: 将外部网表文件导入当前打开的 PCB 设计。当用户�
 - **网表文件路径**：必须是目标机器上真实存在的路径；缺失时向用户确认。
 - **网表来源/格式**：可从上下文或默认值确定时不反复追问，有歧义时一次性确认。
 - **与板框的关系**：导入本身不依赖板框，空板也能导。板框只在后续**放置器件**时才成为前提（quickplace 只读 `BOARD GEOMETRY/OUTLINE`），把这条依赖留给 `place-components` 判断，不在这一步拦。
-- **格式必须先判对**：`source` 分两类——`kNetlist` 是第三方/Pads 网表（纯文本 `.net/.tel/.txt`，Pads 用 `.asc`）；`kNetlistV3` 是 RedSCH Netlist V3 输出（文件头带 `REDEDA_MAGIC*|` 的二进制格式）。**选错不报错**：拿 V3 文件走 `kNetlist` 会返回 `status:success` 但 `footprints:0 / nets:0`，后面放置自然是 0 个。判断方法：读文件头，含 `REDEDA_MAGIC` 就用 `{"source":"kNetlistV3","netlist_v3_type":"kNetlistV3Logic"}`。
+- **先确认网表格式**：`source` 有两种取值。`kNetlist` 用于第三方/Pads 网表（纯文本 `.net`、`.tel`、`.txt`；Pads 文件使用 `.asc`）。`kNetlistV3` 用于 RedSCH Netlist V3 二进制文件，文件头包含 `REDEDA_MAGIC*|`。
+
+  格式选错时工具可能仍返回 `status:success`，但 `footprints` 和 `nets` 都为 0。例如，V3 文件误用 `kNetlist` 会导致该结果。读取文件头；若包含 `REDEDA_MAGIC`，使用 `{"source":"kNetlistV3","netlist_v3_type":"kNetlistV3Logic"}`。
 
 ## 怎么做
 
@@ -28,7 +30,7 @@ description: 将外部网表文件导入当前打开的 PCB 设计。当用户�
 ## 没做成或说不准时
 
 - **文件不存在或格式错误**：停止并报告具体路径与原因，请用户修正后再发起。
-- **返回异常码，但设计其实已经导入（实测）**：`import_netlist` 可能返回 `NETLIST_IMPORT_BINDING_EXCEPTION`（消息带“多字节的目标代码页”之类文本），而器件与网络已经真实进入设计。此时不要按失败处理，立刻用 `ecad_objects_list_v1` 统计器件数与网络数，并看设计目录下 `netrev.lst` 的结论行；计数与预期一致就按成功往下走。**不要重导**：重复导入会把同一批器件再合并一次，且没有回滚。（观测：2026-12 / RedEDA 3.0；工具侧修好后应删掉本条，不要留着“反正会报错”。）
+- **返回异常码，但数据可能已经导入**：`import_netlist` 可能返回 `NETLIST_IMPORT_BINDING_EXCEPTION`，同时器件和网络已写入设计。不要立即按失败处理。用 `ecad_objects_list_v1` 统计器件数和网络数，并检查设计目录下 `netrev.lst` 的结论行。计数与本次网表预期一致时，按导入成功继续。不要重导：重复导入会再次合并同一批器件，且没有回滚。（观测环境：RedEDA 3.0，2026-12；工具修复后应重新核实并删除此说明。）
 - **导入后计数为 0 或与预期不符**：先查 `source` 是否选错（V3 文件走 `kNetlist` 必然 0 器件，见上），再查路径与文件完整性；如实报告差异，不宣称导入完成。同一组参数不要重发第二次。
 - **导入成功但只有网络没有器件**：属格式/来源不匹配的典型表现，按上一条处理，不要先去查器件库或封装库。
 - **调用超时或中途失败**：设计可能已被部分写入且无回滚，**禁止自动重试**，提示用户到界面检查并决定是否重新加载工程。
