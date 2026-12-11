@@ -157,7 +157,7 @@
 - 修改：`integrations/redpcb-host/index.js`
 - 修改：`rededa_bussiness_package/主控Agent/skill.md`
 
-- [ ] **步骤 1：先写失败的交互测试**
+- [x] **步骤 1：先写失败的交互测试**
 
 覆盖：
 
@@ -167,15 +167,15 @@
 - 模式改变只影响后续问题；
 - 两种模式暴露相同的工程工具定义。
 
-- [ ] **步骤 2：运行聚焦测试并确认 RED**
+- [x] **步骤 2：运行聚焦测试并确认 RED**
 
 运行：`node --test integrations/redpcb-host/tests/interaction-router.test.mjs`
 
-- [ ] **步骤 3：实现模式和转发工具**
+- [x] **步骤 3：实现模式和转发工具**
 
 暴露仅主控可用的 `rededa_set_interaction_mode`、`rededa_answer_question`，以及仅子 agent 可用的 `rededa_ask_user`。始终禁止受管 RedEDA 子 agent 使用通用 `ask_user_question`。受限模式下，主控提示要求它通过自己的 `ask_user_question` 原样转问，并用 `rededa_answer_question` 返回选定答案。
 
-- [ ] **步骤 4：确认 GREEN 并提交**
+- [x] **步骤 4：确认 GREEN 并提交**
 
 提交信息：`feat(rededa): route project questions by global mode`
 

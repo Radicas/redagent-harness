@@ -10,7 +10,9 @@
 
 `defaultInteractionMode` 只决定尚无持久 controller 记录时的默认值，可设为 `autonomous` 或 `restricted`；仓库本地 patch 明确使用 `autonomous`。非法配置在插件加载时失败。domain 无法打开、版本不兼容或记录不符合 schema 时，工程编排工具不会注册；精简 profile 中已有的只读 `pcb_current_design` 仍可独立加载。
 
-升级后确认 [project-state.js](project-state.js) 仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、并发所有权冲突、非法介质拒绝、恢复后身份复核及 domain 生命周期释放。
+工程子 Agent 只通过 `rededa_ask_user` 提问，两种模式下其他工程工具和权限完全相同。`autonomous` 直接用该子 Agent 的 `ctx.userQuestions` scope 等待用户回答，不通知主控。`restricted` 先持久化唯一问题 ID，再把原问题、说明、选项和多选设置作为 `rededa_restricted_question` 发给所属主控，并立即向子 Agent 返回 `pending`；主控在自己的 `ask_user_question` 中原样询问，然后用 `rededa_answer_question` 把匹配 ID 的答案送回同一工程子 Agent。只有所属主控可回答。`rededa_set_interaction_mode` 只影响后来提出的问题；已等待的问题仍按原路由完成。受管子 Agent 不能调用通用 `ask_user_question`，避免绕过模式。
+
+升级后确认 [project-state.js](project-state.js)和 [interaction-router.js](interaction-router.js)仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、模式路由、问题所有权、并发冲突、非法介质拒绝、恢复后身份复核及 domain 生命周期释放。
 
 ## 工程会话的设计 MCP 绑定
 

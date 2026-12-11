@@ -33,6 +33,7 @@ function fixture() {
       assert.equal(parent, root)
       assert.equal(childId, id)
       assert.match(content[0].text, /rededa_project_instance/u)
+      assert.match(content[0].text, /rededa_ask_user/u)
       sequence.push('send')
       return 'message-one'
     }, startActivation: async spec => {
@@ -72,6 +73,7 @@ test('fresh assignment is durable before activation and tells the child to launc
   }])
   const handoff = f.starts[0].prompt[0].text
   assert.match(handoff, /rededa_project_instance/u)
+  assert.match(handoff, /rededa_ask_user/u)
   assert.match(handoff, /Open the board and inspect its power tree\./u)
   assert.doesNotMatch(handoff, /wait for the user|wait idle/iu)
   assert.equal(f.starts[0].childId, id)

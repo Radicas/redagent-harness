@@ -160,11 +160,11 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 受管工程师不再创建一次性写入提案，也不调用主控审批工具。它只对业务包声明且当前编辑器实际提供、schema 兼容的能力直接执行；主控、无关子 Agent 和未迁移的独立设计会话不会获得这条直接路径。升级时保留 [skill-catalog.js](integrations/redpcb-host/skill-catalog.js)、[binding.js](integrations/redpcb-host/binding.js)的 `directWrites` 判定和 [business-policy.js](integrations/redpcb-host/business-policy.js)中的身份白名单。用 `node --test integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs` 离线核对受管子 Agent 直接执行、普通设计会话仍需自身批准，以及绑定变化后拒绝执行。
 
-### 委派工程师直接提问
+### 工程子 Agent 提问路由
 
-RedPCB Host 配置将 `user-questions.config.allowDelegated` 设为 `true`，因此 `origin: subagent` 的存活受管工程师可以通过自身 scope 的回答方直接向用户提出结构化问题并取得回答。上游默认仍为 `false`；此开关会让委派 agent 获得发起人机问答的能力，因此只应在保持同一存活实例校验、请求 scope、回答授权和审批规则的 RedPCB 组合中开启，不能把用户回答视为设计写入批准。
+RedPCB Host 只向受管工程子 Agent 提供 `rededa_ask_user`。全局交互模式由所属主控的 `rededa_set_interaction_mode` 持久设置；`autonomous` 通过子 Agent 自身 scope 的 `ctx.userQuestions` 直接提问，`restricted` 把带唯一 ID 的原问题和选项写入工程状态并发送给主控，子 Agent 立即得到 `pending`。主控必须用自己的 `ask_user_question` 原样询问，再用 `rededa_answer_question` 返回同一 `projectId`、`questionId` 和实际答案。只有所属主控可回答，模式切换只影响后续问题。两种模式的编辑器工具、sandbox 和写权限相同；受管子 Agent 的通用 `ask_user_question` 被业务策略拒绝。
 
-升级后在 [bundle patch](integrations/redpcb-host/cordis.patch.yml) 恢复 `id: user-questions` 的 `config.allowDelegated: true`，不要插入第二个服务。运行 `pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts`，确认默认配置仍返回 `DELEGATED_CALLER`，而显式配置的存活 subagent 会命中自身 scope 的回答方；再从真实工程师侧窗发起一个非审批选择题，确认回答只返回该工程会话。设计写入是否可直接执行由受管工程身份和能力声明决定，不由这项问答配置授权。
+升级后在 [bundle patch](integrations/redpcb-host/cordis.patch.yml) 恢复 `id: user-questions` 的 `config.allowDelegated: true`，不要插入第二个服务；同时恢复 [interaction-router.js](integrations/redpcb-host/interaction-router.js)、[business-policy.js](integrations/redpcb-host/business-policy.js)对通用工具的拒绝和 [index.js](integrations/redpcb-host/index.js)的 `userQuestions` 注入。运行 `pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts` 和 `node --test integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`。真实验收时先在自主模式提问，确认问题只出现在工程会话；再切到受限模式，确认主控收到精确问题、错误工程或错误 ID 不能回答、答案只回到原工程子 Agent。
 
 ### 工程 Agent 状态域
 

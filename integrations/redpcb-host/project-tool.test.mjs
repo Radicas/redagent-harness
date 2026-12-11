@@ -164,6 +164,7 @@ test('native dispatch exposes assignment only on the root and the production bun
     update: async (key, change) => { const next = change(stateTables[name].get(key)); stateTables[name].set(key, next); return next },
   }), close: async () => { stateClosed = true } } } })
   ctx.provide('sandboxPolicy', { resolve: () => ({ mode: 'danger-full-access' }) })
+  ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) })
   for (const required of ['workspaceRegistry', 'sessionPersistence', 'sessions', 'subagents']) ctx.provide(required, {})
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(stateDomain, 'rededa_project_agents')

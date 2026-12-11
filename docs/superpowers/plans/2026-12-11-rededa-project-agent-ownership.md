@@ -157,7 +157,7 @@ Commit message: `feat(rededa): give project agents full domain capabilities`
 - Modify: `integrations/redpcb-host/index.js`
 - Modify: `rededa_bussiness_package/主控Agent/skill.md`
 
-- [ ] **Step 1: Write failing interaction tests**
+- [x] **Step 1: Write failing interaction tests**
 
 Cover:
 
@@ -167,15 +167,15 @@ Cover:
 - a mode change affects later questions only;
 - both modes expose the same project tool definitions.
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `node --test integrations/redpcb-host/tests/interaction-router.test.mjs`
 
-- [ ] **Step 3: Implement mode and relay tools**
+- [x] **Step 3: Implement mode and relay tools**
 
 Expose root-only `rededa_set_interaction_mode` and `rededa_answer_question`, plus child-only `rededa_ask_user`. Always deny the generic `ask_user_question` tool to managed RedEDA children. In restricted mode, the controller prompt must relay the exact question through its own `ask_user_question` tool and return the selected answer through `rededa_answer_question`.
 
-- [ ] **Step 4: Verify GREEN and commit**
+- [x] **Step 4: Verify GREEN and commit**
 
 Commit message: `feat(rededa): route project questions by global mode`
 

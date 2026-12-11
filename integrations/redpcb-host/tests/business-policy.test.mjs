@@ -31,7 +31,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     await ctx.plugin(native)
     const safePcb = 'mcp__pcb__inspect'
     const readSkill = 'rededa_read_skill', listSkills = 'rededa_list_skills'
-    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'ask_user_question', listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
+    const askProject = 'rededa_ask_user', setMode = 'rededa_set_interaction_mode', answerProject = 'rededa_answer_question'
+    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'ask_user_question', askProject, setMode, answerProject, listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
       name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'object' }, render: () => [{ type: 'text', text: 'ok' }] },
       execute: async () => { calls.push(name); return {} },
     }]))
@@ -40,6 +41,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     const fiber = ctx.plugin({ inject: ['tools', 'agents'], apply(inner) { registerBusinessPolicy(inner, {
       isBoundDefinition: (agent, d) => agent === child && d === definitions.get(safePcb),
       isBusinessDefinition: (agent, d) => agent === child && [definitions.get(listSkills), definitions.get(readSkill)].includes(d),
+      isInteractionDefinition: (agent, d) => (agent === child && d === definitions.get(askProject))
+        || (agent === root && [definitions.get(setMode), definitions.get(answerProject)].includes(d)),
       isManagedChild: agent => agent === child,
       projectCatalog: agent => agent === root ? catalog : [],
     }) } })
@@ -67,6 +70,12 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(root, readSkill), false)
     assert.equal(await run(child, listSkills), true)
     assert.equal(await run(root, listSkills), false)
+    assert.equal(await run(child, askProject), true)
+    assert.equal(await run(root, askProject), false)
+    assert.equal(await run(root, setMode), true)
+    assert.equal(await run(child, setMode), false)
+    assert.equal(await run(root, answerProject), true)
+    assert.equal(await run(child, answerProject), false)
     assert.equal(await run(root, 'send_message', { agent: name, message: 'draw' }), true)
     assert.equal(await run(root, 'send_message', { agent: other.id }), false)
     assert.equal(await run(child, 'send_message', { agent: 'lead' }), true)
@@ -74,6 +83,7 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(other, 'ask_user_question'), false)
     assert.equal(await run({ ...root }, 'ask_user_question'), false)
     assert.equal(await run(root, 'ask_user_question'), true)
+    assert.equal(await run(child, 'ask_user_question'), false)
     agents.delete(child.id)
     assert.equal(await run(root, 'send_message', { agent: name }), true, 'cold continuation follows durable catalog')
     catalog.length = 0

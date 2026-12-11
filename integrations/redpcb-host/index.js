@@ -20,6 +20,7 @@ import { registerMcpTools } from './mcp-tools.js'
 import { registerBindingPrompt } from './prompt.js'
 import { openProjectState } from './project-state.js'
 import { registerSkillCatalog } from './skill-catalog.js'
+import { registerInteractionRouter } from './interaction-router.js'
 
 export const name = 'redagent-redpcb-host'
 export const inject = ['tools', 'agents']
@@ -34,6 +35,7 @@ export function apply(ctx, config = {}) {
   }
   // A minimal profile retains its legacy read-only companion sessions even if project handoff services are absent.
   let checkChild = () => false
+  let interactionDefinitionCheck = () => false
   const controllerOf = child => checkChild(child) ? ctx.agents.get(child.session.header.parentSession) : undefined
   const proposals = createWriteProposals({ isCurrent: ({ child, parent, generation }) => controllerOf(child) === parent && bindings.currentSession(child.id) === generation })
   ctx.effect(() => () => proposals.clear(), 'rededa: withdraw pending write proposals')
@@ -64,6 +66,7 @@ export function apply(ctx, config = {}) {
     isManagedChild: agent => checkChild(agent),
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
     isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
+    isInteractionDefinition: (agent, definition) => interactionDefinitionCheck(agent, definition),
   })
   registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkChild(agent))
   registerMcpTools(ctx, { bindings, projectSessionId })
@@ -89,12 +92,17 @@ export function apply(ctx, config = {}) {
       if (typeof id === 'string' && projectSessionPattern.test(id)) bindings.dispose(id)
     }, 'redpcb: release approvals and design bindings with their Agent')
   })
-  ctx.inject(['workspaceRegistry', 'sessionPersistence', 'sessions', 'sessionProjections', 'subagents', 'workingDirectory', 'sandboxPolicy', 'storageDomain'], async inner => {
+  ctx.inject(['workspaceRegistry', 'sessionPersistence', 'sessions', 'sessionProjections', 'subagents', 'userQuestions', 'workingDirectory', 'sandboxPolicy', 'storageDomain'], async inner => {
     const projectState = await openProjectState(inner, { defaultMode: defaultInteractionMode })
     inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     inner.effect(() => {
       checkChild = agent => isProjectChild(inner, agent)
       return () => { checkChild = () => false }
+    })
+    const interactionRouter = registerInteractionRouter(inner, { projectState, isManagedChild: agent => isProjectChild(inner, agent) })
+    inner.effect(() => {
+      interactionDefinitionCheck = interactionRouter.isDefinition
+      return () => { if (interactionDefinitionCheck === interactionRouter.isDefinition) interactionDefinitionCheck = () => false }
     })
     registerControllerApproval(inner, proposals)
     registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }) })

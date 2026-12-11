@@ -33,6 +33,7 @@ export function projectHandoff({ designPath, cwd, assignment }) {
     `Workspace: ${cwd}`,
     `Required first action: call rededa_project_instance with ${JSON.stringify({ action: assignment.action, path: designPath })}.`,
     'After the tool reports ready, begin the assigned engineering work immediately with the project tools available in this conversation.',
+    'When user input is required, call rededa_ask_user. Do not call the generic ask_user_question tool or ask the controller by ordinary message.',
   ]
   if (assignment.originalRequest !== undefined) lines.push(`Original request: ${assignment.originalRequest}`)
   if (assignment.objective !== undefined) lines.push(`Objective: ${assignment.objective}`)

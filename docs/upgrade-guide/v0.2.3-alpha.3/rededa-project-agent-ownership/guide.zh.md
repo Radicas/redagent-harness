@@ -17,10 +17,12 @@ description: "RedEDA 工程宿主现在要求持久工程 Agent 状态，并且�
 
 受管工程子 Agent 不再通过 `rededa_assign_action` 接单，业务包声明的编辑器写入也不再等待 `rededa_approve_write`。每个子 Agent 用 `rededa_list_skills` 列出已启用 skill，通过 `rededa_read_skill` 读取任意正文并自行组合。开发 skill 需要启用 `includeDevelopmentActions`。读取正文不会缩减目录或工具。即使配置了 `exposeTools`，schema 兼容的声明能力仍保持可用并直接执行，同时保留身份、取消、schema 和未知结果检查。独立设计会话保留自身审批。
 
+工程问题统一使用 `rededa_ask_user`：自主模式在子 Agent 提问；受限模式转给主控，再由主控用匹配的 `rededa_answer_question` 回传。模式切换只影响后续问题。
+
 ## 迁移
 
 1. 保留标准 base 存储行（`storage`、一个后端，例如 `storage-json`，以及 `storage-domain`），并把它们放在 `redagent-redpcb-host` 之前；也可以提供等效的 `ctx.storageDomain` 服务。
 2. 更新本地 bundle，确认 `package.json` 包含 `project-state.js`、`project-instance-tool.js`、`skill-catalog.js` 和 `zod`。在 patch 中恢复 `defaultInteractionMode`，并恢复 `business-policy.js`、`binding.js` 和 `index.js` 中的受管子 Agent 检查。
 3. 使用原来的 `DSH_HOME` 和 profile 重启 RedAgent。不要复用主控启动会话或独立设计会话。通过 `rededa_project` 提交完整任务，再确认子 Agent 调用 `rededa_project_instance`、到达 `ready` 并读取已启用 skill；`assigned` 只表示派发成功。删除仍要求受管子 Agent 调用 `rededa_assign_action` 或 `rededa_approve_write` 的提示和集成。
 4. 启动状态为 `unknown` 时，先检查编辑器和目标文件，再使用恢复控制。不要再次调用启动工具，也不要为同一工程创建替代子 Agent。
-5. 运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/tests/skill-catalog.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/project-tool.test.mjs`。确认持久恢复、精确身份核验、仅主控可派发、仅子 Agent 可启动、完整已启用 skill 目录、业务包声明写入直接执行、独立会话仍审批、结构化失败状态，以及未知结果拒绝重试。
+5. 运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/tests/skill-catalog.test.mjs integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/project-tool.test.mjs`。确认持久所有权、精确路由、完整 skill、声明写入直达、独立会话审批、结构化失败和未知结果拒绝。
