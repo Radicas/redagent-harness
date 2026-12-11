@@ -96,8 +96,19 @@
 - id: permission
   name: '@deepseek-ai/dsh-permission-presets'
   config:
-    # 与 RedPCB bundle patch 一致：新会话逐次确认；选「完全权限」时该预设即本会话的常驻授权。
+    # 主控和旧独立设计会话仍使用此预设；受管工程子 Agent 继承启动编辑器所需的完全访问 sandbox。
     defaultPreset: rededa-confirm
+- id: user-questions
+  config:
+    # 两种模式使用同一套工具；自主模式在子 Agent 提问，受限模式把问题转给所属主控。
+    allowDelegated: true
+- insert:
+    - id: redagent-redpcb-host
+      name: redagent-redpcb-host
+      config:
+        defaultInteractionMode: autonomous
+        # 文档对应仓库开发 profile；产品 profile 不启用最小闭环测试动作。
+        includeDevelopmentActions: true
 - id: ui-settings-general
   name: '@deepseek-ai/dsh-client-ui-settings-general'
   config:

@@ -221,19 +221,19 @@
 - 新建：`docs/upgrade-guide/v0.2.3-alpha.3/rededa-project-agent-ownership/guide.i18n.yaml`
 - 更新：相关无密钥录制 Session 快照的所有者
 
-- [ ] **步骤 1：重写当前状态说明**
+- [x] **步骤 1：重写当前状态说明**
 
 说明子 agent 启动、持久工程所有权、完整 skill 访问、自主和受限问题路由、主控监控、失败处理和显式关闭限制。删除逐动作派发和逐写入主控审批说明。
 
-- [ ] **步骤 2：记录破坏性迁移**
+- [x] **步骤 2：记录破坏性迁移**
 
 说明现有由主控启动的工程 Session 或旧独立 Session 不会被静默接管。迁移需要通过新的主控所属工程子 agent 重新打开，选择交互模式，并核验子 agent 启动、精确设计身份、状态和问题路由。
 
-- [ ] **步骤 3：更新无密钥快照**
+- [x] **步骤 3：更新无密钥快照**
 
 增加场景，记录一次工程任务、子 agent 启动结果、自主问题、受限转发、匹配回答和状态输出，同时不镜像日常子 agent transcript。
 
-- [ ] **步骤 4：运行聚焦验证**
+- [x] **步骤 4：运行聚焦验证**
 
 运行：
 
@@ -242,13 +242,13 @@ node --test integrations/redpcb-host/tests/*.test.mjs integrations/redpcb-host/*
 pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts
 pnpm run build:artifacts
 pnpm run build:check
-pnpm run test:snapshot -- -t RedEDA
+pnpm run test:snapshot snapshots/session/headless.snapshot.ts -t rededa-project-agent
 pnpm run verify-upgrade-guides
 pnpm run verify-translation-pairing docs/upgrade-guide/v0.2.3-alpha.3/rededa-project-agent-ownership/guide.md packages/interaction/user-questions/README.md docs/superpowers/plans/2026-12-11-rededa-project-agent-ownership.md
 pnpm run test:docs
 git diff --check
 ```
 
-- [ ] **步骤 5：自审并提交最终文档**
+- [x] **步骤 5：自审并提交最终文档**
 
 按照 `docs/core-guidelines/README.md` 自审，确认没有 `vendor/` 修改，然后提交：`docs(rededa): document project-agent ownership migration`

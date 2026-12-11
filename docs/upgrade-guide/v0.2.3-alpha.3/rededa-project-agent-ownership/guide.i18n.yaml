@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/rededa-project-agent-ownership/guide.md
 /:
-  en: 3491d6ae5039646e
-  zh: 9727f2cc14dc3e64
+  en: b24e18a82530d886
+  zh: afe819e639cc961f
 /rededa-project-agents-require-durable-ownership-state:
   en: e6d661d168e8d5bb
   zh: 5ddc3d03cd14fe71
 /rededa-project-agents-require-durable-ownership-state/change:
-  en: f0fcc10cee4896b3
-  zh: 6c884b99bbd2002d
+  en: 32d173fc7cb39104
+  zh: b302e2e354c62561
 /rededa-project-agents-require-durable-ownership-state/migration:
-  en: 3f10ce8bb696f567
-  zh: 6ed84ae5b9289269
+  en: 4275155fcbbaf8c4
+  zh: 3426733c72248503

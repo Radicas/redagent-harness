@@ -221,19 +221,19 @@ Commit message: `feat(rededa): add project supervision status`
 - Create: `docs/upgrade-guide/v0.2.3-alpha.3/rededa-project-agent-ownership/guide.i18n.yaml`
 - Update: relevant keyless recorded-Session snapshot owner
 
-- [ ] **Step 1: Rewrite current-state instructions**
+- [x] **Step 1: Rewrite current-state instructions**
 
 Document child-owned launch, persistent project ownership, full skill access, autonomous and restricted question routes, controller monitoring, failure handling, and explicit close limitations. Remove instructions for per-action assignment and per-write controller approval.
 
-- [ ] **Step 2: Record the breaking migration**
+- [x] **Step 2: Record the breaking migration**
 
 Explain that existing controller-launched or legacy standalone project Sessions are not silently adopted. Migration requires reopening through a fresh controller-owned project child, selecting the interaction mode, and verifying child launch, exact design identity, status, and question routing.
 
-- [ ] **Step 3: Update the keyless snapshot**
+- [x] **Step 3: Update the keyless snapshot**
 
 Add a scenario that records one project assignment, child-owned launch result, autonomous question, restricted relay, matching answer, and status output without routine child transcript mirroring.
 
-- [ ] **Step 4: Run focused verification**
+- [x] **Step 4: Run focused verification**
 
 Run:
 
@@ -242,13 +242,13 @@ node --test integrations/redpcb-host/tests/*.test.mjs integrations/redpcb-host/*
 pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts
 pnpm run build:artifacts
 pnpm run build:check
-pnpm run test:snapshot -- -t RedEDA
+pnpm run test:snapshot snapshots/session/headless.snapshot.ts -t rededa-project-agent
 pnpm run verify-upgrade-guides
 pnpm run verify-translation-pairing docs/upgrade-guide/v0.2.3-alpha.3/rededa-project-agent-ownership/guide.md packages/interaction/user-questions/README.md docs/superpowers/plans/2026-12-11-rededa-project-agent-ownership.md
 pnpm run test:docs
 git diff --check
 ```
 
-- [ ] **Step 5: Self-review and final commit**
+- [x] **Step 5: Self-review and final commit**
 
 Review against `docs/core-guidelines/README.md`, confirm no `vendor/` changes, and commit with: `docs(rededa): document project-agent ownership migration`

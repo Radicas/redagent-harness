@@ -148,9 +148,9 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 ### PCB 工程身份查询（可选 Host 插件）
 
-[RedPCB Host 插件](integrations/redpcb-host/README.md)只向 PCB 工程会话提供无参工具 `pcb_current_design()`，普通主对话不提供。宿主按调用会话的 ID 找到唯一窗口，从所属进程的 IPv4 回环监听端口发现 MCP，通过 `ecad_design_inspect_v1` 核对设计名。查询结果只证明查询时刻的身份；不开放修改、保存，也不代表整个 Agent 的其他工具都被隔离。前端与插件共用 [v1 身份算法](integrations/redpcb-host/identity.mjs)，原有工程会话无需迁移。
+[RedPCB Host 插件](integrations/redpcb-host/README.md)只向 PCB 工程会话提供无参工具 `pcb_current_design()`，普通主对话不提供。宿主按调用会话的 ID 找到唯一窗口，从所属进程的 IPv4 回环监听端口发现 MCP，通过 `ecad_design_inspect_v1` 核对设计名。查询结果只证明查询时刻的身份；不开放修改、保存，也不代表整个 Agent 的其他工具都被隔离。前端在 [rededa-design.ts](packages/client/ui-workspace/src/client/rededa-design.ts)内实现与 Host [identity.mjs](integrations/redpcb-host/identity.mjs)兼容的 v1 身份算法，避免客户端 bundle 跨包导入本地 Host 文件；原有工程会话无需迁移。
 
-换机或升级时只在 RedAgent 的 Web profile 安装、启用此本地 bundle，不要挂到普通 DSH 实例或全局 MCP 列表。升级后从两个真实工程侧窗分别询问「我绑定的是哪个设计？」，检查工具结果中的路径，而不是只看模型文字；窗口、进程或端口有歧义时应返回不可验证，不应选择其他设计。
+换机或升级时只在 RedAgent 的 Web profile 安装、启用此本地 bundle，不要挂到普通 DSH 实例或全局 MCP 列表。升级后运行 `node --test integrations/redpcb-host/identity.test.mjs`、`pnpm exec vitest run packages/client/ui-workspace/tests/rededa-design.client.spec.ts packages/client/ui-workspace/tests/workspaces-service.client.spec.ts -t "RedEDA"` 与 `node --test --test-name-pattern "derives the published|reject credentials" scripts/rededa-companion/auth-browser.test.cjs`，确认 Host、客户端和侧窗启动器对固定路径仍生成原有 Session ID；再运行 `pnpm --filter @deepseek-ai/dsh-client-ui-workspace exec tsc -b tsconfig.client.json` 和 `pnpm --filter @deepseek-ai/dsh-client-ui-workspace exec tsdown --config-loader native --env.DSH_BUILD_FACE client`，确认发布构建不再解析 `integrations/` 路径。最后从两个真实工程侧窗分别询问「我绑定的是哪个设计？」，检查工具结果中的路径，而不是只看模型文字；窗口、进程或端口有歧义时应返回不可验证，不应选择其他设计。
 
 ### PCB 工程会话的设计 MCP 绑定
 
@@ -162,13 +162,13 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 ### 工程子 Agent 提问路由
 
-RedPCB Host 只向受管工程子 Agent 提供 `rededa_ask_user`。全局交互模式由所属主控的 `rededa_set_interaction_mode` 持久设置；`autonomous` 通过子 Agent 自身 scope 的 `ctx.userQuestions` 直接提问，`restricted` 把带唯一 ID 的原问题和选项写入工程状态并发送给主控，子 Agent 立即得到 `pending`。主控必须用自己的 `ask_user_question` 原样询问，再用 `rededa_answer_question` 返回同一 `projectId`、`questionId` 和实际答案。只有所属主控可回答，模式切换只影响后续问题。两种模式的编辑器工具、sandbox 和写权限相同；受管子 Agent 的通用 `ask_user_question` 被业务策略拒绝。
+RedPCB Host 只向受管工程子 Agent 提供 `rededa_ask_user`。全局交互模式由所属主控的 `rededa_set_interaction_mode` 持久设置；`autonomous` 通过子 Agent 自身 scope 的 `ctx.userQuestions` 直接提问，`restricted` 把带唯一 ID 的原问题和选项写入工程状态并发送给主控，子 Agent 立即得到 `pending`。主控必须用自己的 `ask_user_question` 原样询问，再用 `rededa_answer_question` 返回同一 `projectId`、`questionId` 和实际答案。问题或答案发送失败后，以相同内容重试会复用原问题 ID；已持久化的答案也能由子 Agent 再次调用同一问题取回。该路由是至少一次投递，接收端按问题 ID 去重。只有所属主控可回答，模式切换只影响后续问题。两种模式的编辑器工具、sandbox 和写权限相同；受管子 Agent 的通用 `ask_user_question` 被业务策略拒绝。
 
 升级后在 [bundle patch](integrations/redpcb-host/cordis.patch.yml) 恢复 `id: user-questions` 的 `config.allowDelegated: true`，不要插入第二个服务；同时恢复 [interaction-router.js](integrations/redpcb-host/interaction-router.js)、[business-policy.js](integrations/redpcb-host/business-policy.js)对通用工具的拒绝和 [index.js](integrations/redpcb-host/index.js)的 `userQuestions` 注入。运行 `pnpm exec vitest run packages/interaction/user-questions/tests/user-questions.spec.ts` 和 `node --test integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`。真实验收时先在自主模式提问，确认问题只出现在工程会话；再切到受限模式，确认主控收到精确问题、错误工程或错误 ID 不能回答、答案只回到原工程子 Agent。
 
 ### 工程 Agent 状态域
 
-RedPCB Host 的完整工程编排能力通过 base profile 的 `ctx.storageDomain` 打开 `rededa_project_agents` domain，不再把工程所有权、全局交互模式、实例阶段或受限问题写进 Session 对话日志。domain 使用版本 1 和严格 zod schema；reopen 时非法记录或不兼容版本会阻止工程编排能力激活。恢复出的工程记录默认不可操作，宿主必须重新核对工程 ID、所属子 Agent、主控、设计路径和工作区路径；运行状态视图只返回这些身份、任务/实例阶段、等待标记与失败代码，不返回任务正文、问题正文、选项、工具参数或 transcript。仓库本地 bundle 用 `defaultInteractionMode: autonomous` 指定没有持久 controller 记录时的默认模式，非法模式会在加载时失败。
+RedPCB Host 的完整工程编排能力通过 base profile 的 `ctx.storageDomain` 打开 `rededa_project_agents` domain，不再把工程所有权、全局交互模式、实例阶段或受限问题写进 Session 对话日志。domain 使用版本 1 和严格 zod schema；reopen 时非法记录或不兼容版本会阻止工程编排能力激活。恢复出的工程记录默认不可操作，子 Agent 只保留 `rededa_project_instance` 以重新核对工程 ID、所属子 Agent、主控、设计路径和工作区路径；通过后才恢复 skill、问题路由、绑定和直接写入。运行状态视图只返回这些身份、任务/实例阶段、等待标记与失败代码，不返回任务正文、问题正文、选项、工具参数或 transcript。仓库本地 bundle 用 `defaultInteractionMode: autonomous` 指定没有持久 controller 记录时的默认模式，非法模式会在加载时失败。
 
 上游升级后恢复 [project-state.js](integrations/redpcb-host/project-state.js)、[bundle 文件与依赖清单](integrations/redpcb-host/package.json)中的 `project-state.js`/`project-instance-tool.js`/`zod`、[Host 生命周期装配](integrations/redpcb-host/index.js)中的 `storageDomain` 注入和关闭 disposer，以及 [bundle patch](integrations/redpcb-host/cordis.patch.yml)中的 `defaultInteractionMode`。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/project-tool.test.mjs`；测试必须覆盖真实 `DomainFacility` 的双生命周期 reopen、非法介质拒绝、并发首个所有者竞争、状态脱敏、恢复后身份复核、子 Agent 独占启动和卸载关闭。若 domain 打不开，只读 `pcb_current_design` 可继续存在，但 `rededa_project` 不应出现。
 
@@ -180,9 +180,9 @@ RedPCB Host 的完整工程编排能力通过 base profile 的 `ctx.storageDomai
 
 ### 主控结构化监控
 
-主控通过 `rededa_project_status` 查看所属持久工程，只接收工程/子 Agent 身份、设计路径、Agent 活跃状态、所有权状态、任务/实例/绑定阶段、等待标记和失败码。工具不会返回任务正文、问题或答案、工具参数和 transcript，也不会启动、重建或修复工程。`stale` 表示持久工程已不在主控目录，`conflict` 表示同名目录项不再指向精确工程，`unverified` 表示 Host 恢复后尚未完成身份复核；三者都必须人工核对，不能通过创建第二实例自动处理。主控的通用 `send_message` 与 `interrupt_agent` 只允许指向目录中唯一匹配的直属工程子 Agent。
+主控通过 `rededa_project_status` 查看所属持久工程，只接收工程/子 Agent 身份、设计路径、Agent 活跃状态、所有权状态、任务/实例/绑定阶段、等待标记和失败码。每轮子 Agent 激活开始记为 `working`，正常结束、主控中断和异常结束分别记为 `completed`、`interrupted`、`failed`；受限问题等待期间保持 `waiting`。工具不会返回任务正文、问题或答案、工具参数和 transcript，也不会启动、重建或修复工程。`stale` 表示持久工程已不在主控目录，`conflict` 表示同名目录项不再指向精确工程，`unverified` 表示 Host 恢复后尚未完成身份复核；三者都必须人工核对，不能通过创建第二实例自动处理。主控的通用 `send_message` 与 `interrupt_agent` 只允许指向目录中唯一匹配的直属工程子 Agent。当前没有显式关闭并释放持久工程所有权的工具；关闭编辑器不会删除记录或允许其他子 Agent 接管。
 
-升级时保留 [project-status-tool.js](integrations/redpcb-host/project-status-tool.js)、[business-policy.js](integrations/redpcb-host/business-policy.js)中的状态定义检查和相邻 Agent 目标检查，并确认 [package.json](integrations/redpcb-host/package.json)不再打包 `action-handoff.js`、`controller-approval.js`、`write-proposals.js`。运行 `node --test integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`，再创建两个测试工程，确认主控能区分运行与未运行子 Agent、绑定失败与实例失败，且输出不含任务原文或工程师对话。
+升级时保留 [project-status-tool.js](integrations/redpcb-host/project-status-tool.js)、[business-policy.js](integrations/redpcb-host/business-policy.js)中的状态定义检查和相邻 Agent 目标检查，并确认 [package.json](integrations/redpcb-host/package.json)不再打包 `action-handoff.js`、`controller-approval.js`、`write-proposals.js`。运行 `node --test integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`，再创建两个测试工程，确认主控能区分运行与未运行子 Agent、绑定失败与实例失败，且输出不含任务原文或工程师对话。仓库的 [RedEDA 无密钥 Session 场景](snapshots/session/rededa-project-agent/snapshot.yml)还必须覆盖一次子 Agent 启动、自主提问、受限问题转发、匹配答案回送和脱敏状态；在任一支持平台运行 `pnpm run test:snapshot snapshots/session/headless.snapshot.ts -t rededa-project-agent`。
 
 受管 PCB 工程师从主控收到完整工程任务后，用 `rededa_list_skills` 查看全部已启用领域 skill，再用 `rededa_read_skill` 按需读取任意列出的正文。读取一个 skill 不会缩减后续可读目录或编辑器工具；主控不再调用 `rededa_assign_action`。升级后运行[skill 目录测试](integrations/redpcb-host/tests/skill-catalog.test.mjs)与[旧动作回归](integrations/redpcb-host/tests/action-handoff.test.mjs)，再验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)只派发完整任务。用户答好可以形成保存任务，但工具结果仍必须由原工程师回报和核验。
 

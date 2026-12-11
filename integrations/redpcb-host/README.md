@@ -6,15 +6,17 @@
 
 ## 工程 Agent 持久状态
 
-完整工程编排能力依赖 base profile 提供的 `ctx.storageDomain`。插件激活时打开具名、版本化的 `rededa_project_agents` domain；其中的 controller 与 project 记录均由 zod schema 在 reopen 时校验，不写入 Session 对话日志。该服务保存全局交互模式、工程与所属子 Agent/主控身份、任务和实例阶段以及受限问题；进程重启后，已有工程记录先标为 `unverified`，只有工程、子 Agent、主控、设计路径和工作区路径全部匹配才恢复操作。状态视图只包含身份、阶段、等待标记和失败代码，不包含任务正文、问题正文、选项、工具参数或 transcript。
+完整工程编排能力依赖 base profile 提供的 `ctx.storageDomain`。插件激活时打开具名、版本化的 `rededa_project_agents` domain；其中的 controller 与 project 记录均由 zod schema 在 reopen 时校验，不写入 Session 对话日志。该服务保存全局交互模式、工程与所属子 Agent/主控身份、任务和实例阶段以及受限问题；进程重启后，已有工程记录先标为 `unverified`，此时子 Agent 只能看到用于重新核验的 `rededa_project_instance`，工程、子 Agent、主控、设计路径和工作区路径全部匹配后才恢复 skill、提问和编辑器能力。状态视图只包含身份、阶段、等待标记和失败代码，不包含任务正文、问题正文、选项、工具参数或 transcript。
 
 `defaultInteractionMode` 只决定尚无持久 controller 记录时的默认值，可设为 `autonomous` 或 `restricted`；仓库本地 patch 明确使用 `autonomous`。非法配置在插件加载时失败。domain 无法打开、版本不兼容或记录不符合 schema 时，工程编排工具不会注册；精简 profile 中已有的只读 `pcb_current_design` 仍可独立加载。
 
-工程子 Agent 只通过 `rededa_ask_user` 提问，两种模式下其他工程工具和权限完全相同。`autonomous` 直接用该子 Agent 的 `ctx.userQuestions` scope 等待用户回答，不通知主控。`restricted` 先持久化唯一问题 ID，再把原问题、说明、选项和多选设置作为 `rededa_restricted_question` 发给所属主控，并立即向子 Agent 返回 `pending`；主控在自己的 `ask_user_question` 中原样询问，然后用 `rededa_answer_question` 把匹配 ID 的答案送回同一工程子 Agent。只有所属主控可回答。`rededa_set_interaction_mode` 只影响后来提出的问题；已等待的问题仍按原路由完成。受管子 Agent 不能调用通用 `ask_user_question`，避免绕过模式。
+工程子 Agent 只通过 `rededa_ask_user` 提问，两种模式下其他工程工具和权限完全相同。`autonomous` 直接用该子 Agent 的 `ctx.userQuestions` scope 等待用户回答，不通知主控。`restricted` 先持久化唯一问题 ID，再把原问题、说明、选项和多选设置作为 `rededa_restricted_question` 发给所属主控，并立即向子 Agent 返回 `pending`；主控在自己的 `ask_user_question` 中原样询问，然后用 `rededa_answer_question` 把匹配 ID 的答案送回同一工程子 Agent。问题和答案都按持久 ID 幂等处理：消息发送失败时，同一问题或同一答案可重试且不更换 ID；若答案已落盘但回送失败，子 Agent 再次提出同一问题可直接取得该答案。投递采用至少一次语义，接收方必须按问题 ID 去重。只有所属主控可回答。`rededa_set_interaction_mode` 只影响后来提出的问题；已等待的问题仍按原路由完成。受管子 Agent 不能调用通用 `ask_user_question`，避免绕过模式。
 
-主控用 `rededa_project_status` 查看自己所有持久工程。每项只包含工程/子 Agent 身份、设计路径、Agent `running`/`inactive`、所有权 `verified`/`unverified`/`stale`/`conflict`、任务阶段、实例阶段、绑定阶段、等待标记和失败码；不包含任务正文、问题正文、答案、工具参数或 transcript。目录缺失、同名冲突和恢复后未核验状态只会被报告，状态工具不启动软件、不创建替代子 Agent，也不修复所有权。通用 `send_message` 和 `interrupt_agent` 只允许主控指向其持久目录中唯一匹配的直属工程子 Agent；工程子 Agent 仍只能向 `lead` 回报。
+主控用 `rededa_project_status` 查看自己所有持久工程。每项只包含工程/子 Agent 身份、设计路径、Agent `running`/`inactive`、所有权 `verified`/`unverified`/`stale`/`conflict`、任务阶段、实例阶段、绑定阶段、等待标记和失败码；不包含任务正文、问题正文、答案、工具参数或 transcript。每次子 Agent 运行开始时任务阶段变为 `working`，正常结束、主控中断或异常结束分别落为 `completed`、`interrupted` 或 `failed`；等待受限答案时保持 `waiting`。目录缺失、同名冲突和恢复后未核验状态只会被报告，状态工具不启动软件、不创建替代子 Agent，也不修复所有权。通用 `send_message` 和 `interrupt_agent` 只允许主控指向其持久目录中唯一匹配的直属工程子 Agent；工程子 Agent 仍只能向 `lead` 回报。
 
-升级后确认 [project-state.js](project-state.js)、[interaction-router.js](interaction-router.js)和 [project-status-tool.js](project-status-tool.js)仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。旧 `action-handoff.js`、`controller-approval.js` 和 `write-proposals.js` 不应继续打包或注册。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、模式路由、状态脱敏、所有权冲突、受限相邻 Agent 控制及 domain 生命周期释放。
+当前没有显式的“关闭工程并释放持久所有权”工具。关闭编辑器只会让实例或绑定变为不可用，不会删除工程记录、改变所属主控或允许另一子 Agent 接管；需要彻底关闭或迁移时必须由后续专用恢复/关闭能力处理，不能手工复制记录或创建替代工程 Agent。
+
+升级后确认 [project-state.js](project-state.js)、[interaction-router.js](interaction-router.js)和 [project-status-tool.js](project-status-tool.js)仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。旧 `action-handoff.js`、`controller-approval.js` 和 `write-proposals.js` 不应继续打包或注册。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、首轮身份识别、失败投递重试、任务终态、状态脱敏、所有权冲突、受限相邻 Agent 控制及 domain 生命周期释放。
 
 ## 工程会话的设计 MCP 绑定
 
