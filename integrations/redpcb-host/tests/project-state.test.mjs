@@ -228,6 +228,29 @@ test('concurrent first assignments serialize before checking ownership', async (
   assert.equal(state.project(assignment.projectId).controllerSessionId, assignment.controllerSessionId)
 })
 
+test('reassignment resets task state and launch claiming is atomic with later assignments', async () => {
+  const { domain } = memoryDomain()
+  const state = createProjectState(domain, { now: (() => { let value = 30; return () => value++ })() })
+  await state.assign(assignment)
+  await state.setTaskPhase(assignment.projectId, 'completed')
+  await state.assign({ ...assignment, assignment: { ...assignment.assignment, objective: 'Inspect the return paths.' } })
+  assert.equal(state.status(assignment.projectId).taskPhase, 'assigned')
+  assert.equal(await state.beginLaunch({
+    projectId: assignment.projectId,
+    childSessionId: assignment.childSessionId,
+    controllerSessionId: assignment.controllerSessionId,
+    designPath: assignment.designPath,
+    workspacePath: assignment.workspacePath,
+    action: assignment.assignment.action,
+  }), true)
+  assert.equal(state.status(assignment.projectId).taskPhase, 'working')
+  assert.equal(state.status(assignment.projectId).instancePhase, 'launching')
+  await assert.rejects(
+    state.assign({ ...assignment, assignment: { ...assignment.assignment, objective: 'A newer assignment.' } }),
+    error => error instanceof ProjectStateError && error.code === 'PROJECT_BUSY',
+  )
+})
+
 test('operational status omits task and question text while retaining actionable failure state', async () => {
   const { domain } = memoryDomain()
   const state = createProjectState(domain, { now: () => 40 })

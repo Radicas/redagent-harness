@@ -90,28 +90,29 @@
 - 修改：`integrations/redpcb-host/project-agent.js`
 - 修改：`integrations/redpcb-host/project-tool.js`
 - 新建：`integrations/redpcb-host/project-instance-tool.js`
+- 修改：`integrations/redpcb-host/business-policy.js`
 - 修改：`integrations/redpcb-host/index.js`
 - 修改：`integrations/redpcb-host/tests/project-agent.test.mjs`
-- 修改：`integrations/redpcb-host/tests/project-tool.test.mjs`
+- 修改：`integrations/redpcb-host/project-tool.test.mjs`
 - 新建：`integrations/redpcb-host/tests/project-instance-tool.test.mjs`
 
-- [ ] **步骤 1：先写失败的所有权测试**
+- [x] **步骤 1：先写失败的所有权测试**
 
 断言 `rededa_project` 验证请求、创建或恢复持久子 agent、记录任务，并且不调用启动器或窗口预留。断言新任务提示要求子 agent 调用仅子 agent 可用的启动工具，而不是空闲等待。
 
-- [ ] **步骤 2：先写失败的子 agent 启动测试**
+- [x] **步骤 2：先写失败的子 agent 启动测试**
 
 断言仅子 agent 可用的工具会在原生操作前拒绝主控、无关子 agent、错误设计 hash、错误目录、不支持的平台和不足的沙箱模式。断言有效受管子 agent 会预留、启动、核验精确文档、等待绑定，并记录 `launching`、`ready` 或结构化失败；结果未知时不能自动重试。
 
-- [ ] **步骤 3：运行三个聚焦文件并确认 RED**
+- [x] **步骤 3：运行三个聚焦文件并确认 RED**
 
-运行：`node --test integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-tool.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs`
+运行：`node --test integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/project-tool.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs`
 
-- [ ] **步骤 4：实现子 agent 所有的启动路径**
+- [x] **步骤 4：实现子 agent 所有的启动路径**
 
 把 `launch`、窗口预留、精确文件检查和绑定就绪等待从主控工具移动到 `rededa_project_instance`。工具接收任务中的 action 和 path，但只有在 `rededaDesignIdentity(path).id === exec.agent.id` 且派生目录与子 agent 工作区一致时才信任它们。旧普通 Session 不再被静默接管。
 
-- [ ] **步骤 5：确认 GREEN 并提交**
+- [x] **步骤 5：确认 GREEN 并提交**
 
 提交信息：`feat(rededa): move project launch to owning child`
 

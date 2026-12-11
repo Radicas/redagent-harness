@@ -13,9 +13,12 @@ description: "RedEDA 工程宿主现在要求持久工程 Agent 状态，并且�
 
 该 bundle 还新增 `defaultInteractionMode`，只接受 `autonomous` 和 `restricted`。宿主核对工程 ID、子 Agent 会话 ID、主控会话 ID、设计路径和工作区路径全部一致前，恢复出的工程记录不可写。已有的主控启动会话或独立设计会话不会被静默接管为受管工程 Agent。
 
+`rededa_project` 不再由主控预留窗口或启动 RedEDA。它持久化完整任务，创建或恢复精确的持久工程子 Agent，并返回 `status: "assigned"`。子 Agent 必须调用自己的私有工具 `rededa_project_instance`；该工具在记录 `ready` 前核对所有权、工作区、sandbox、文件状态、实际启动文档和 MCP 绑定。无法确认的原生结果会记录为 `unknown`，启动工具拒绝自动重试。
+
 ## 迁移
 
 1. 保留标准 base 存储行（`storage`、一个后端，例如 `storage-json`，以及 `storage-domain`），并把它们放在 `redagent-redpcb-host` 之前；也可以提供等效的 `ctx.storageDomain` 服务。
-2. 重新安装或更新本地 bundle，确认 `integrations/redpcb-host/package.json` 包含 `project-state.js` 和 `zod`，并在 bundle patch 中恢复 `defaultInteractionMode: autonomous` 或 `defaultInteractionMode: restricted`。
-3. 使用原来的 `DSH_HOME` 和 profile 重启 RedAgent。不要把已有的主控启动会话或独立设计会话复用为受管工程 Agent；工程 Agent 工作流可用后，为该工程创建新的受管任务。
-4. 运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/project-tool.test.mjs`。确认 domain 能跨宿主生命周期 reopen，非法状态会拒绝编排，恢复后的所有权需要精确身份核验，并且卸载 bundle 会关闭 domain。
+2. 重新安装或更新本地 bundle，确认 `integrations/redpcb-host/package.json` 包含 `project-state.js`、`project-instance-tool.js` 和 `zod`，并在 bundle patch 中恢复 `defaultInteractionMode: autonomous` 或 `defaultInteractionMode: restricted`。
+3. 使用原来的 `DSH_HOME` 和 profile 重启 RedAgent。不要把已有的主控启动会话或独立设计会话复用为受管工程 Agent。通过 `rededa_project` 提交完整任务，再确认返回的子 Agent 调用 `rededa_project_instance` 并到达 `ready`；只有 `assigned` 只表示派发成功。
+4. 启动状态为 `unknown` 时，先检查编辑器和目标文件，再使用恢复控制。不要再次调用启动工具，也不要为同一工程创建替代子 Agent。
+5. 运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/project-tool.test.mjs`。确认持久恢复、精确身份核验、仅主控可派发、仅子 Agent 可启动、结构化失败状态，以及未知结果拒绝重试。

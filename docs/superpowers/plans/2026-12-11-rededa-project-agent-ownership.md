@@ -90,28 +90,29 @@ Run the focused test, then commit with: `feat(rededa): persist project ownership
 - Modify: `integrations/redpcb-host/project-agent.js`
 - Modify: `integrations/redpcb-host/project-tool.js`
 - Create: `integrations/redpcb-host/project-instance-tool.js`
+- Modify: `integrations/redpcb-host/business-policy.js`
 - Modify: `integrations/redpcb-host/index.js`
 - Modify: `integrations/redpcb-host/tests/project-agent.test.mjs`
 - Modify: `integrations/redpcb-host/project-tool.test.mjs`
 - Create: `integrations/redpcb-host/tests/project-instance-tool.test.mjs`
 
-- [ ] **Step 1: Write failing ownership tests**
+- [x] **Step 1: Write failing ownership tests**
 
 Assert that `rededa_project` validates the request, creates or resumes the durable child, records the assignment, and performs no launcher or reservation call. Assert that fresh handoff text instructs the child to call the child-only launch tool and does not tell it to wait idle.
 
-- [ ] **Step 2: Write failing child-launch tests**
+- [x] **Step 2: Write failing child-launch tests**
 
 Assert that the child-only tool rejects controllers, unrelated children, wrong design hashes, wrong directories, unsupported platforms, and insufficient sandbox mode before native work. Assert that a valid managed child reserves, launches, verifies the exact document, waits for binding, and records `launching`, `ready`, or a structured failure without automatically retrying an unknown outcome.
 
-- [ ] **Step 3: Run the three focused files and verify RED**
+- [x] **Step 3: Run the three focused files and verify RED**
 
-Run: `node --test integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-tool.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs`
+Run: `node --test integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/project-tool.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs`
 
-- [ ] **Step 4: Implement the child-owned launch path**
+- [x] **Step 4: Implement the child-owned launch path**
 
 Move `launch`, reservation, exact-file checks, and binding readiness from the controller tool to `rededa_project_instance`. The tool accepts the assigned action and path but trusts them only after `rededaDesignIdentity(path).id === exec.agent.id` and the derived directory matches the child workspace. Reject legacy ordinary Sessions instead of silently adopting them.
 
-- [ ] **Step 5: Verify GREEN and commit**
+- [x] **Step 5: Verify GREEN and commit**
 
 Commit message: `feat(rededa): move project launch to owning child`
 

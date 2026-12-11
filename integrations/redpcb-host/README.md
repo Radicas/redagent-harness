@@ -51,19 +51,23 @@
 
 ## 在普通主控对话中创建或打开工程
 
-Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在当前工作目录新建名为 demo 的 PCB」或「打开 `D:\Boards\demo.rpcb`」。可提交完整路径，也可给文件名和可选目录。目录必须已存在；省略目录时使用这段主控会话的实际工作目录，无同名子目录。新建只启动一次 RedPCB：目标路径不存在时，编辑器直接在该路径生成空白板；宿主等文件写盘非空后才报告就绪，并用文件创建时间排除启动期间同名文件被占用的误报。创建遇到已有目标会拒绝，不能改用空文件占位、直接覆盖或未经用户选择切换到打开模式。
+Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在当前工作目录新建名为 demo 的 PCB」或「打开 `D:\Boards\demo.rpcb`」。可提交完整路径，也可给文件名和可选目录；省略目录时使用主控会话的实际工作目录。主控只解析路径、保存完整任务背景并创建或恢复唯一的持久工程子 Agent，不执行文件存在性检查、窗口预留或原生启动。返回 `status: "assigned"` 表示任务已交给子 Agent，不表示编辑器或 MCP 已就绪。
+
+新建子 Agent 的首条任务要求它先调用仅受管工程子 Agent 可见的 `rededa_project_instance`，随后立即开始完整工程任务，不等待用户到侧窗重复描述。该工具重新推导设计 hash，要求它等于调用子 Agent 的 ID，并核对所属主控、持久任务、子 Agent 工作区、Windows 平台和 `danger-full-access` sandbox；通过后才检查目录和文件、预留精确设计窗口、启动或复用 RedPCB、核验实际文档并等待 MCP 绑定。实例阶段依次记录 `launching`、`binding`、`ready` 或结构化失败。启动调用已经发出但结果无法确认时记录 `unknown`，同一工具拒绝再次启动；必须先检查编辑器和目标文件，再使用后续恢复控制。
+
+打开要求目标是已有普通文件；新建要求目标尚不存在，并由 RedPCB 在目标路径直接生成空白板。创建遇到已有目标会拒绝，不能改用空文件占位、直接覆盖或未经用户选择切换到打开模式。宿主等文件写盘非空后才进入绑定阶段，并用实际返回路径排除启动到错误文档。
 
 启动器先按完整设计路径复用已经打开的目标，不根据前台窗口选择工程。目标未打开时，它核验 `RedEDA.exe` 的 `HomeIpcResponder` 是否仍由该 HOME 进程监听：服务已就绪就直接复用，HOME 正在启动就等待，HOME 未运行才启动一次并等待服务就绪，然后再启动 RedPCB。残留的 `RedIpcnetRegistry.exe`、旧日志端口或其他 RedEDA 软件窗口都不单独算 HOME 就绪；启动器不会关闭、重启或接管用户已经打开的其他软件。HOME 未能在时限内形成经过进程路径核验的 IPC 监听时，返回 `home_start_failed`、`home_not_ready` 或 `home_observation_failed`，并且不启动 RedPCB。
 
-同目录的两块板可以在一条主控消息中指定两个不同名称，例如「在当前目录创建 `board_a` 和 `board_b`」。工具用 `names: ["board_a", "board_b"]` 接收这一批请求，分别核验两个文件和各自的工程子会话；部分成功时返回 `partial` 和逐项结果。不要重新创建已经成功的文件。
+同目录的两块板可以在一条主控消息中指定两个不同名称，例如「在当前目录创建 `board_a` 和 `board_b`」。工具用 `names: ["board_a", "board_b"]` 接收这一批请求，分别创建两个持久工程子 Agent；部分派发成功时返回 `partial` 和逐项结果。不要重新派发已经成功的工程。
 
-主控的权限预设决定是否逐次确认。**RedEDA 逐次确认**（`rededa-confirm`）组合原生 GUI 启动所需的完全访问和交互审批，每次开板与写入都等待用户确认；内置 Full access 的审批策略为 `never`，本插件把该预设当作该会话的常驻授权，开板与写入不再询问。本 bundle 已把 `defaultPreset` 设为 `rededa-confirm`，新会话默认就带交互审批；旧会话仍是旧预设，需要 `/permission rededa-confirm` 或新建会话。受管工程师的 `never` 来自委派，不获得常驻授权，其写入仍须主控 `rededa_approve_write` 逐次放行。需确认的设计调用等待原主控收到提案通知，主控用 `rededa_approve_write` 在自己的回合展示宿主记录的工程、操作和参数。用户批准才放行原调用，提案等待最多五分钟；拒绝、过期、取消、替换工程师或更换绑定均不授予写入。不要重发写命令。独立设计侧窗仍在自己的会话申请审批。插件不切换现有会话权限。侧窗和其他子 Agent 不提供这个主控工具。若编辑器已启动而 Agent 交接失败，保留设计文件，先看工具报告的阶段，再用「打开」重试，不要再次新建。工程会话就绪不等于 MCP 已就绪，需由 `pcb_current_design()` 独立核验。
+`rededa_project` 派发本身不启动原生程序，也不申请一次性开板批准。**RedEDA 逐次确认**（`rededa-confirm`）仍为委派子 Agent 提供启动原生 GUI 所需的 `danger-full-access` sandbox，并保留当前工程写入审批；内置 Full access 的审批策略为 `never`。本 bundle 已把 `defaultPreset` 设为 `rededa-confirm`；旧会话仍是旧预设，需要 `/permission rededa-confirm` 或新建会话。受管工程师的设计写入仍须主控 `rededa_approve_write` 逐次放行；拒绝、过期、取消、替换工程师或更换绑定均不授予写入。不要重发写命令。独立设计侧窗仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance`，即使缓存了定义也会在任何原生操作前被拒绝。
 
-**首版限制：** 本机 RedEDA 3.0 R3 的原生新建在非 ASCII 路径出现了标题已显示但没有落盘的情况。因此新建需要现有本地目录、支持硬链接的卷，且完整路径只含可打印 ASCII 字符；打开已存在的设计不受 ASCII 限制，仍需匹配实际编辑器标题。新设计返回 `mode: child` 时，子会话与侧窗共用稳定 ID，主控可用返回的 `agentName` 再次投递。旧版已有的独立会话返回 `mode: legacy`，保留历史，不宣称已经转成子 Agent。已有子会话归原主控，其他主控不能接管；宿主重启后需先打开原主控再继续向冷态工程子 Agent 发送消息。
+**首版限制：** 本机 RedEDA 3.0 R3 的原生新建在非 ASCII 路径出现了标题已显示但没有落盘的情况。因此新建需要现有本地目录、支持硬链接的卷，且完整路径只含可打印 ASCII 字符；打开已存在的设计不受 ASCII 限制，仍需匹配实际编辑器标题。子会话与侧窗共用稳定 ID，已有子会话归原主控，其他主控不能接管；宿主重启后需先打开原主控，再向冷态工程子 Agent 投递完整任务。旧版主控启动的工程会话和独立设计会话返回 `legacy_session_requires_migration`，不会被静默改造成受管子 Agent；迁移必须通过主控重新创建工程任务。
 
 ## 在独立 RedAgent 中启用
 
-1. 确认打开的是 **RedAgent 的 3081 实例**，不是日常 DSH 的 3080。在该实例的插件管理器中把绝对目录 `C:\Repos\redAgent\integrations\redpcb-host` 作为本地 bundle 安装并启用；如果通过管理工具操作，使用 `plugin_manager` 的 `install_bundle`。该包无安装脚本、无额外运行时包依赖。`application: applied` 表示生效，其他状态按 `nextStep` 操作。
+1. 确认打开的是 **RedAgent 的 3081 实例**，不是日常 DSH 的 3080。在该实例的插件管理器中把绝对目录 `C:\Repos\redAgent\integrations\redpcb-host` 作为本地 bundle 安装并启用；如果通过管理工具操作，使用 `plugin_manager` 的 `install_bundle`。该包无安装脚本，并声明固定版本的 `zod` 运行时依赖。`application: applied` 表示生效，其他状态按 `nextStep` 操作。
 2. 如果界面隐藏了插件管理入口，可停止 RedAgent Web（不停止 PCB 编辑器），从本仓库根目录在独立 PowerShell 中使用受支持的 profile 安装命令，然后用原参数启动 RedAgent：
 
    ```powershell
@@ -81,7 +85,7 @@ Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在�
 本仓库已安装依赖并完成构建后，在根目录执行：
 
 ```powershell
-node --test integrations/redpcb-host/registration.test.mjs integrations/redpcb-host/identity.test.mjs integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs integrations/redpcb-host/tests/min-loop.test.mjs integrations/redpcb-host/tests/adapter.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/bound-registration.test.mjs integrations/redpcb-host/tests/handoff.test.mjs
+node --test integrations/redpcb-host/registration.test.mjs integrations/redpcb-host/identity.test.mjs integrations/redpcb-host/project-tool.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs integrations/redpcb-host/tests/min-loop.test.mjs integrations/redpcb-host/tests/adapter.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/bound-registration.test.mjs integrations/redpcb-host/tests/handoff.test.mjs
 ```
 
 注册测试使用真实 Cordis、Native 工具注册及执行管线，在内存中提供 Agent 注册表与检查器；适配器测试单独验证本机服务的查找与核验。均不代替运行中的 PCB 侧窗验收。Host 的查询需要 Windows、PowerShell 7 及可用的本地 RedPCB MCP；更换软件实例或端口后会重新核验。批准一次写入不授权后续操作。

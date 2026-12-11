@@ -31,7 +31,7 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     await ctx.plugin(native)
     const safePcb = 'mcp__pcb__inspect'
     const readSkill = 'rededa_read_skill'
-    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_approve_write', 'send_message', 'ask_user_question', readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
+    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_approve_write', 'send_message', 'ask_user_question', readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
       name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'object' }, render: () => [{ type: 'text', text: 'ok' }] },
       execute: async () => { calls.push(name); return {} },
     }]))
@@ -53,6 +53,9 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     for (const n of dangerous) for (const a of [root, child, other, undefined]) assert.equal(await run(a, n), false, n)
     assert.equal(await run(root, 'rededa_project'), true)
     assert.equal(await run(child, 'rededa_project'), false)
+    assert.equal(await run(root, 'rededa_project_instance'), false)
+    assert.equal(await run(child, 'rededa_project_instance'), true)
+    assert.equal(await run(other, 'rededa_project_instance'), false)
     assert.equal(await run(root, 'rededa_approve_write'), true)
     assert.equal(await run(child, 'rededa_approve_write'), false)
     assert.equal(await run(child, safePcb), true)

@@ -3,21 +3,40 @@ import assert from 'node:assert/strict'
 import { attachProject, isProjectChild } from '../project-agent.js'
 import { rededaDesignIdentity } from '../identity.mjs'
 
-const path = 'C:/board/5.rpcb'
-const { id } = await rededaDesignIdentity(path)
+const designPath = 'C:/board/5.rpcb'
+const { id } = await rededaDesignIdentity(designPath)
+const assignment = {
+  action: 'open',
+  originalRequest: 'Open the board and inspect its power tree.',
+  objective: 'Inspect the power tree.',
+  background: 'Keep the existing placement.',
+  acceptance: 'Leave the verified design open.',
+}
 
 function fixture() {
   const root = { id: 'control', session: { id: 'control', header: {} } }
   const other = { id: 'other', session: { id: 'other', header: {} } }
   const byId = new Map([[root.id, root], [other.id, other]])
-  const headers = new Map(), catalog = [], attachments = [], starts = []
+  const headers = new Map(), catalog = [], attachments = [], starts = [], assignments = [], sequence = []
   let descriptor
+  const projectState = {
+    async assign(value) { sequence.push('assign'); assignments.push(value); return value },
+    async setTaskPhase() {},
+    async setInstance() {},
+  }
   const ctx = {
-    agents: { get: id => byId.get(id) }, sessions: { get: id => byId.get(id)?.session },
-    sessionPersistence: { stat: async id => headers.get(id) },
-    workspaceRegistry: { archivedSessionIds: [], create: async path => ({ id: path, attachSession: async id => attachments.push(id) }) },
+    agents: { get: childId => byId.get(childId) }, sessions: { get: childId => byId.get(childId)?.session },
+    sessionPersistence: { stat: async childId => headers.get(childId) },
+    workspaceRegistry: { archivedSessionIds: [], create: async path => ({ id: path, attachSession: async childId => attachments.push(childId) }) },
     sessionProjections: { snapshot: session => ({ values: session === root.session ? { subagentCatalog: catalog } : { subagent: descriptor } }) },
-    subagents: { resolveMaxDepth: () => 1, rootOf: () => root, startActivation: async spec => {
+    subagents: { resolveMaxDepth: () => 1, rootOf: () => root, sendMessage: async (parent, childId, content) => {
+      assert.equal(parent, root)
+      assert.equal(childId, id)
+      assert.match(content[0].text, /rededa_project_instance/u)
+      sequence.push('send')
+      return 'message-one'
+    }, startActivation: async spec => {
+      sequence.push('start')
       starts.push(spec)
       const child = { id: spec.childId, session: { id: spec.childId, isOwnSeq: seq => seq === 1,
         header: { origin: 'subagent', delegationDepth: 1, isSeeded: false, parentSession: spec.parent.id, cwd: spec.cwd } } }
@@ -28,42 +47,66 @@ function fixture() {
       return { childId: child.id, result: Promise.resolve() }
     } },
   }
-  const attach = (agent = root) => attachProject({ ctx, agent, designPath: path, signal: new AbortController().signal })
-  return { ctx, root, other, starts, attachments, headers, catalog, byId, attach }
+  const attach = (agent = root) => attachProject({
+    ctx, agent, designPath, signal: new AbortController().signal, assignment, projectState,
+  })
+  return { ctx, root, other, starts, attachments, headers, catalog, byId, assignments, sequence, attach }
 }
 
-test('fresh handoff records exactly one child, with a parent-message target matching its side window', async () => {
+test('fresh assignment is durable before activation and tells the child to launch and start work', async () => {
   const f = fixture()
   const first = await f.attach()
+  assert.equal(first.status, 'assigned')
   assert.equal(first.sessionId, id)
   assert.equal(first.action, 'created')
   assert.equal(first.parentSessionId, f.root.id)
   assert.equal(first.workspaceId, 'C:/board')
+  assert.deepEqual(f.sequence, ['assign', 'start'])
+  assert.deepEqual(f.assignments, [{
+    projectId: id,
+    childSessionId: id,
+    controllerSessionId: f.root.id,
+    designPath,
+    workspacePath: 'C:/board',
+    assignment,
+  }])
+  const handoff = f.starts[0].prompt[0].text
+  assert.match(handoff, /rededa_project_instance/u)
+  assert.match(handoff, /Open the board and inspect its power tree\./u)
+  assert.doesNotMatch(handoff, /wait for the user|wait idle/iu)
   assert.equal(f.starts[0].childId, id)
   assert.equal(f.starts[0].name, first.agentName)
   assert.equal(f.starts[0].provider, 'spawn')
   const child = f.byId.get(id)
   assert.equal(isProjectChild(f.ctx, child), true)
   assert.equal(isProjectChild(f.ctx, { ...child }), false)
-  assert.equal((await f.attach(f.other)).reason, 'parent_conflict')
-  f.byId.delete(id)
-  assert.equal((await f.attach()).action, 'restored')
-  assert.equal(f.starts.length, 1)
-  f.catalog.length = 0
-  assert.equal((await f.attach()).reason, 'identity_conflict')
-  f.byId.set(id, child)
-  assert.equal(isProjectChild(f.ctx, child), false)
 })
 
-test('legacy ordinary session is reused without reparenting; a bad cwd, archive, or side origin is never adopted', async () => {
+test('only the original controller can resume the durable project child', async () => {
   const f = fixture()
-  f.headers.set(id, {header:{ cwd: 'c:\\BOARD' }})
-  assert.equal((await f.attach()).mode, 'legacy')
-  f.headers.set(id, {header:{ cwd:'D:/elsewhere' }})
+  await f.attach()
+  assert.equal((await f.attach(f.other)).reason, 'parent_conflict')
+  f.byId.delete(id)
+  const restored = await f.attach()
+  assert.equal(restored.action, 'restored')
+  assert.equal(restored.messageId, 'message-one')
+  assert.equal(f.starts.length, 1)
+  assert.equal(f.assignments.length, 2)
+  assert.deepEqual(f.sequence, ['assign', 'start', 'assign', 'send'])
+  f.catalog.length = 0
+  assert.equal((await f.attach()).reason, 'identity_conflict')
+})
+
+test('legacy ordinary sessions require explicit migration and are never adopted', async () => {
+  const f = fixture()
+  f.headers.set(id, { header: { cwd: 'c:\\BOARD' } })
+  assert.equal((await f.attach()).reason, 'legacy_session_requires_migration')
+  f.headers.set(id, { header: { cwd: 'D:/elsewhere' } })
   assert.equal((await f.attach()).reason, 'directory_conflict')
-  f.headers.set(id, {header:{ origin:'side', cwd:'C:/board' }})
+  f.headers.set(id, { header: { origin: 'side', cwd: 'C:/board' } })
   assert.equal((await f.attach()).reason, 'identity_conflict')
   f.ctx.workspaceRegistry.archivedSessionIds.push(id)
   assert.equal((await f.attach()).reason, 'archived')
   assert.equal(f.starts.length, 0)
+  assert.equal(f.assignments.length, 0)
 })

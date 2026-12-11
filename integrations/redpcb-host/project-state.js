@@ -36,6 +36,7 @@ const assignmentIdentity = z.object({
 }).strict()
 
 const ownershipIdentity = assignmentIdentity.omit({ assignment: true })
+const launchIdentity = ownershipIdentity.extend({ action: z.enum(['create', 'open']) }).strict()
 
 const healthyInstance = z.object({
   phase: z.enum(['not-started', 'launching', 'binding', 'ready', 'disconnected', 'closing', 'closed']),
@@ -211,10 +212,19 @@ export function createProjectState(domain, options = {}) {
         if (current !== undefined && !sameOwnership(current, assignment)) {
           throw new ProjectStateError('OWNERSHIP_CONFLICT', `RedEDA project ${assignment.projectId} already has another owner or design identity`)
         }
+        if (current?.pendingQuestion !== undefined) {
+          throw new ProjectStateError('QUESTION_PENDING', `RedEDA project ${assignment.projectId} still has a restricted question`)
+        }
+        if (current?.taskPhase === 'closed' || ['closing', 'closed'].includes(current?.instance.phase)) {
+          throw new ProjectStateError('PROJECT_CLOSED', `RedEDA project ${assignment.projectId} is closed`)
+        }
+        if (['launching', 'binding'].includes(current?.instance.phase)) {
+          throw new ProjectStateError('PROJECT_BUSY', `RedEDA project ${assignment.projectId} is changing instance state`)
+        }
         const updatedAt = time()
         const next = current === undefined
           ? { ...assignment, taskPhase: 'assigned', instance: { phase: 'not-started' }, assignedAt: updatedAt, updatedAt }
-          : { ...current, assignment: assignment.assignment, updatedAt }
+          : { ...current, assignment: assignment.assignment, taskPhase: 'assigned', updatedAt }
         projectRecord.parse(next)
         await projects.put(assignment.projectId, next)
         verifiedProjects.add(assignment.projectId)
@@ -250,6 +260,37 @@ export function createProjectState(domain, options = {}) {
       return await enqueue(async () => {
         requireOperableProject(projectId)
         return await projects.update(projectId, project => ({ ...project, instance, updatedAt: time() }))
+      })
+    },
+
+    async beginLaunch(input) {
+      const candidate = launchIdentity.parse(input)
+      return await enqueue(async () => {
+        const current = requireOperableProject(candidate.projectId)
+        if (!sameOwnership(current, candidate) || current.assignment.action !== candidate.action) return false
+        if (current.pendingQuestion !== undefined) {
+          throw new ProjectStateError('QUESTION_PENDING', `RedEDA project ${candidate.projectId} is waiting for a restricted answer`)
+        }
+        if (current.taskPhase === 'closed' || ['closing', 'closed'].includes(current.instance.phase)) {
+          throw new ProjectStateError('PROJECT_CLOSED', `RedEDA project ${candidate.projectId} is closed`)
+        }
+        if (current.instance.phase === 'unknown') {
+          throw new ProjectStateError('OUTCOME_UNKNOWN', `RedEDA project ${candidate.projectId} has an unknown native outcome`)
+        }
+        if (['launching', 'binding'].includes(current.instance.phase)) {
+          throw new ProjectStateError('PROJECT_BUSY', `RedEDA project ${candidate.projectId} is changing instance state`)
+        }
+        if (!['not-started', 'failed', 'disconnected'].includes(current.instance.phase)) {
+          throw new ProjectStateError('INSTANCE_ALREADY_ACTIVE', `RedEDA project ${candidate.projectId} already has an active instance`)
+        }
+        const updatedAt = time()
+        await projects.update(candidate.projectId, project => ({
+          ...project,
+          taskPhase: 'working',
+          instance: { phase: 'launching' },
+          updatedAt,
+        }))
+        return true
       })
     },
 

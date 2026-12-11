@@ -1,5 +1,5 @@
-# Native editor launch needs full access. The built-in Full access preset never asks, and the plugin
-# treats that preset as the session's standing authorization for design writes.
+# The project child needs a full-access sandbox for the native editor. Controller approval policy
+# still governs design writes until the project-wide capability migration is complete.
 - id: permission
   name: '@deepseek-ai/dsh-permission-presets'
   config:
@@ -12,8 +12,8 @@
         approval: ask
         name: RedEDA 逐次确认
         description: 打开或新建工程及修改设计时使用一次性审批。
-    # New sessions start able to ask per action. Choosing Full access instead authorizes this session's
-    # launches and writes without a prompt.
+    # New controller sessions can answer design-write approvals; delegated project children inherit
+    # the full-access sandbox needed by their child-only editor launch tool.
     defaultPreset: rededa-confirm
 - id: user-questions
   config:

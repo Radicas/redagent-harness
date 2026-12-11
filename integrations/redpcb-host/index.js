@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { inspectBoundDesign } from './adapter.js'
 import { registerDesignTool } from './tool.js'
 import { registerProjectTool } from './project-tool.js'
+import { registerProjectInstanceTool } from './project-instance-tool.js'
 import { launchRedPcb } from './launcher.js'
 import { attachProject, isProjectChild } from './project-agent.js'
 import { reserveProjectWindow } from './reservation.js'
@@ -109,6 +110,13 @@ export function apply(ctx, config = {}) {
     })
     handoffs.register(inner, checkChild)
     registerControllerApproval(inner, proposals)
-    registerProjectTool(inner, { launch: launchRedPcb, attach: attachProject, reserve: reserveProjectWindow, projectState })
+    registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }) })
+    registerProjectInstanceTool(inner, {
+      projectState,
+      isManagedChild: agent => isProjectChild(inner, agent),
+      launch: launchRedPcb,
+      reserve: reserveProjectWindow,
+      awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),
+    })
   })
 }

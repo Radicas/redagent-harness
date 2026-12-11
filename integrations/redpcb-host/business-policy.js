@@ -28,6 +28,7 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     if (!root && !engineer) return denied
     if (name === 'ask_user_question') return
     if ((name === 'rededa_project' || name === 'rededa_approve_write' || name === 'rededa_assign_action') && root) return
+    if (engineer && name === 'rededa_project_instance' && isManagedChild(agent)) return
     if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__') && definition && isBoundDefinition(agent, definition))) return
     if (engineer && name === 'rededa_read_skill' && definition && isBusinessDefinition(agent, definition)) return
     if (name === 'send_message') {
