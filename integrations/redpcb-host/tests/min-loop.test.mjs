@@ -1,11 +1,11 @@
 /** Run with `node --test integrations/redpcb-host/tests/min-loop.test.mjs`. */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createActionHandoffs } from '../action-handoff.js'
 import { actionAllowsCapability, actionSkills, loadBusinessActions } from '../business-actions.js'
 import { capabilitySkills, loadBusinessCapabilities, parseBusinessCapabilities } from '../business-capabilities.js'
 import { pcbAdapter } from '../adapters/pcb.js'
 import { createBindings } from '../binding.js'
+import { registerSkillCatalog } from '../skill-catalog.js'
 
 const source = 'fixture capabilities'
 const row = (tool, skills, extra = {}) => ({ tool, skills, ...extra })
@@ -65,32 +65,18 @@ test('every catalogued action ships a body and the loop resolves only atomic dep
   for (const skill of actionSkills(loop)) assert.equal(actions.get(skill)?.kind, 'skill')
 })
 
-test('the controller assigns the loop action and its body reaches the engineer', async () => {
-  const id = `rededa-${'a'.repeat(64)}`, name = `pcb-${'a'.repeat(24)}`
-  const parent = { id: 'main', session: { id: 'main', header: {} } }
-  const child = { id, session: { id, header: { origin: 'subagent', parentSession: 'main' } } }
-  const catalog = [{ id, name, label: `RedPCB project ${id}`, mode: 'continuable' }]
-  const agents = new Map([[parent.id, parent]])
+test('the development loop is discoverable and readable by the project child', async () => {
+  const child = { id: `rededa-${'a'.repeat(64)}` }
   let provider
-  let message
-  const ctx = {
-    agents: { get: key => agents.get(key) },
-    tools: { include: value => { provider = value } },
-    sessionProjections: { snapshot: () => ({ values: { subagentCatalog: catalog } }) },
-    workspaceRegistry: { archivedSessionIds: [] },
-    subagents: { sendMessage: async (_parent, _target, blocks) => { message = blocks; return 'msg' } },
-    effect: mount => mount(),
-    on: () => () => {},
+  const ctx = { tools: { include: value => { provider = value } }, effect: mount => mount() }
+  registerSkillCatalog(ctx, { actions: loadBusinessActions({ includeDevelopment: true }), isManagedChild: agent => agent === child })
+  const listed = await provider.get('rededa_list_skills', child).execute({}, { agent: child })
+  for (const action of ['pcb-min-loop', 'draw-rectangle-outline', 'import-netlist', 'export-gerber', 'save-pcb', 'exit-pcb']) {
+    assert.ok(listed.skills.some(skill => skill.id === action), action)
   }
-  const handoffs = createActionHandoffs(ctx, loadBusinessActions({ includeDevelopment: true }))
-  handoffs.register(ctx, agent => agent === child)
-  const definition = provider.get('rededa_assign_action', parent)
-  const actions = definition.parameters.properties.action.enum
-  for (const action of ['pcb-min-loop', 'draw-rectangle-outline', 'import-netlist', 'export-gerber', 'save-pcb', 'exit-pcb']) assert.ok(actions.includes(action), action)
-  const execution = { agent: parent, signal: new AbortController().signal }
-  assert.equal((await definition.execute({ agent: name, action: 'pcb-min-loop', task: '跑最小闭环' }, execution)).status, 'assigned')
-  assert.ok(message[2].text.includes('# PCB 编辑链路最小闭环'))
-  assert.ok(!message[2].text.includes('design_copper_rect_cc_create_v1'))
+  const body = await provider.get('rededa_read_skill', child).execute({ skill: 'pcb-min-loop' }, { agent: child })
+  assert.ok(body.content.includes('# PCB 编辑链路最小闭环'))
+  assert.ok(!body.content.includes('design_copper_rect_cc_create_v1'))
 })
 
 function stubAdapter(tools) {
@@ -112,14 +98,13 @@ function stubAdapter(tools) {
 
 const calls = []
 
-async function mounted(action, signal = new AbortController().signal) {
+async function mounted({ direct = false, signal = new AbortController().signal } = {}) {
   calls.length = 0
   const adapter = stubAdapter(['design_copper_rect_cc_create_v1', 'configure_plc_ntl_comps', 'export_gerber', 'ecad_file_save_v1',
     'inspect_silkscreen_check', 'design_copper_merge_check_v1', 'pdf_set'])
   let asked = 0
   const bindings = createBindings({ adapters: { match: () => adapter }, capabilities: loadBusinessCapabilities(),
-    actions: loadBusinessActions({ includeDevelopment: true }),
-    actionScope: () => action, authorize: async () => { asked += 1; return true } })
+    directWrites: () => direct, authorize: async () => { asked += 1; return true } })
   bindings.ensure('board', signal)
   for (let attempt = 0; attempt < 100 && bindings.ensure('board').status !== 'ready'; attempt += 1) {
     await new Promise(done => setTimeout(done, 5))
@@ -128,8 +113,8 @@ async function mounted(action, signal = new AbortController().signal) {
   return { bindings, asked: () => asked }
 }
 
-test('an assigned loop exposes its declared tools plus the curated queries', async () => {
-  const { bindings } = await mounted({ action: 'pcb-min-loop', signal: new AbortController().signal })
+test('the project binding exposes every compatible package-declared tool', async () => {
+  const { bindings } = await mounted()
   const names = bindings.ensure('board').definitions.map(tool => tool.name).sort()
   for (const name of ['mcp__pcb__design_copper_rect_cc_create_v1', 'mcp__pcb__configure_plc_ntl_comps',
     'mcp__pcb__export_gerber', 'mcp__pcb__ecad_file_save_v1', 'mcp__pcb__inspect_silkscreen_check',
@@ -137,16 +122,23 @@ test('an assigned loop exposes its declared tools plus the curated queries', asy
   assert.equal(names.length, 7)
 })
 
-test('another action never receives the loop-only tools', async () => {
-  const { bindings } = await mounted({ action: 'save-pcb', signal: new AbortController().signal })
-  const names = bindings.ensure('board').definitions.map(tool => tool.name)
-  assert.ok(names.includes('mcp__pcb__ecad_file_save_v1'))
-  assert.ok(!names.includes('mcp__pcb__export_gerber'))
-  assert.ok(!names.includes('mcp__pcb__configure_plc_ntl_comps'))
+test('reading a skill does not narrow the complete project binding', async () => {
+  const child = { id: 'board' }
+  let provider
+  const ctx = { tools: { include: value => { provider = value } }, effect: mount => mount() }
+  registerSkillCatalog(ctx, { actions: loadBusinessActions({ includeDevelopment: true }), isManagedChild: agent => agent === child })
+  const { bindings } = await mounted()
+  const before = bindings.ensure('board').definitions.map(tool => tool.name)
+  await provider.get('rededa_read_skill', child).execute({ skill: 'save-pcb' }, { agent: child })
+  const after = bindings.ensure('board').definitions.map(tool => tool.name)
+  assert.deepEqual(after, before)
+  assert.ok(after.includes('mcp__pcb__ecad_file_save_v1'))
+  assert.ok(after.includes('mcp__pcb__export_gerber'))
+  assert.ok(after.includes('mcp__pcb__configure_plc_ntl_comps'))
 })
 
-test('configuration-only declarations run without an approval while design writes still ask', async () => {
-  const { bindings, asked } = await mounted({ action: 'pcb-min-loop', signal: new AbortController().signal })
+test('configuration-only calls remain free and managed project writes need no approval', async () => {
+  const { bindings, asked } = await mounted({ direct: true })
   const definitions = bindings.ensure('board').definitions
   const byName = name => definitions.find(tool => tool.name === name)
   const exec = { agent: { session: { id: 'board' } }, signal: new AbortController().signal }
@@ -155,8 +147,8 @@ test('configuration-only declarations run without an approval while design write
   assert.equal((await byName('mcp__pcb__inspect_silkscreen_check').execute({}, exec)).status, 'ok')
   assert.equal(asked(), 0)
   assert.equal((await byName('mcp__pcb__export_gerber').execute({ output: 'C:/out' }, exec)).status, 'ok')
-  assert.equal(asked(), 1)
+  assert.equal(asked(), 0)
   // The in-place save keeps its exact-arguments rule before the approval.
   assert.equal((await byName('mcp__pcb__ecad_file_save_v1').execute({ path: 'C:/other.rpcb' }, exec)).reason, 'in_place_only')
-  assert.equal(asked(), 1)
+  assert.equal(asked(), 0)
 })

@@ -30,8 +30,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     await ctx.plugin(Tools)
     await ctx.plugin(native)
     const safePcb = 'mcp__pcb__inspect'
-    const readSkill = 'rededa_read_skill'
-    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_approve_write', 'send_message', 'ask_user_question', readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
+    const readSkill = 'rededa_read_skill', listSkills = 'rededa_list_skills'
+    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'ask_user_question', listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
       name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'object' }, render: () => [{ type: 'text', text: 'ok' }] },
       execute: async () => { calls.push(name); return {} },
     }]))
@@ -39,7 +39,7 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     await provider
     const fiber = ctx.plugin({ inject: ['tools', 'agents'], apply(inner) { registerBusinessPolicy(inner, {
       isBoundDefinition: (agent, d) => agent === child && d === definitions.get(safePcb),
-      isBusinessDefinition: (agent, d) => agent === child && d === definitions.get(readSkill),
+      isBusinessDefinition: (agent, d) => agent === child && [definitions.get(listSkills), definitions.get(readSkill)].includes(d),
       isManagedChild: agent => agent === child,
       projectCatalog: agent => agent === root ? catalog : [],
     }) } })
@@ -56,6 +56,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(root, 'rededa_project_instance'), false)
     assert.equal(await run(child, 'rededa_project_instance'), true)
     assert.equal(await run(other, 'rededa_project_instance'), false)
+    assert.equal(await run(root, 'rededa_assign_action'), false)
+    assert.equal(await run(child, 'rededa_assign_action'), false)
     assert.equal(await run(root, 'rededa_approve_write'), true)
     assert.equal(await run(child, 'rededa_approve_write'), false)
     assert.equal(await run(child, safePcb), true)
@@ -63,6 +65,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(child, 'mcp__pcb__foreign'), false)
     assert.equal(await run(child, readSkill), true)
     assert.equal(await run(root, readSkill), false)
+    assert.equal(await run(child, listSkills), true)
+    assert.equal(await run(root, listSkills), false)
     assert.equal(await run(root, 'send_message', { agent: name, message: 'draw' }), true)
     assert.equal(await run(root, 'send_message', { agent: other.id }), false)
     assert.equal(await run(child, 'send_message', { agent: 'lead' }), true)

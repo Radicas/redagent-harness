@@ -1,10 +1,9 @@
 /** Profile-local Host plugin for RedPCB project launch, read-only design inspection, and the design-bound MCP connection. */
-import { createActionHandoffs } from './action-handoff.js'
 import { loadBusinessActions } from './business-actions.js'
 import { loadBusinessCapabilities } from './business-capabilities.js'
 import { registerBusinessPolicy } from './business-policy.js'
 import { createWriteProposals } from './write-proposals.js'
-import { registerControllerApproval, requestDelegatedWrite } from './controller-approval.js'
+import { registerControllerApproval } from './controller-approval.js'
 import { approveOnce } from './approval.js'
 import { readFileSync } from 'node:fs'
 import { inspectBoundDesign } from './adapter.js'
@@ -20,6 +19,7 @@ import { createBindings, waitForBinding } from './binding.js'
 import { registerMcpTools } from './mcp-tools.js'
 import { registerBindingPrompt } from './prompt.js'
 import { openProjectState } from './project-state.js'
+import { registerSkillCatalog } from './skill-catalog.js'
 
 export const name = 'redagent-redpcb-host'
 export const inject = ['tools', 'agents']
@@ -39,26 +39,15 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => proposals.clear(), 'rededa: withdraw pending write proposals')
   const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
-  const handoffs = createActionHandoffs(ctx, actions, {
-    awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),
-  })
+  const skillCatalog = registerSkillCatalog(ctx, { actions, isManagedChild: agent => checkChild(agent) })
   const bindings = createBindings({
     adapters: createAdapterRegistry([pcbAdapter]),
     allowWrites: config.exposeWrites === true,
     capabilities,
-    actions,
-    actionScope: id => {
-      const agent = ctx.agents.get(id)
-      const header = agent?.session?.header
-      return header && header.origin === undefined && header.parentSession === undefined ? undefined : handoffs.get(agent) ?? null
-    },
     onSessionClosed: session => proposals.disposeGeneration(session),
     ownsSession: (agent, id) => bindingId(agent) === id,
-    authorize: (exec, name, reason, details) => {
-      if (exec.agent.session.header.origin !== 'subagent') return approveOnce(ctx, exec, name, reason)
-      const parent = controllerOf(exec.agent)
-      return parent !== undefined && requestDelegatedWrite(ctx, proposals, parent, exec, name, details)
-    },
+    directWrites: agent => checkChild(agent),
+    authorize: (exec, name, reason) => approveOnce(ctx, exec, name, reason),
     tools: Array.isArray(config.exposeTools) ? config.exposeTools : undefined,
   })
   const bindingId = agent => {
@@ -74,7 +63,7 @@ export function apply(ctx, config = {}) {
   registerBusinessPolicy(ctx, {
     isManagedChild: agent => checkChild(agent),
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
-    isBusinessDefinition: (agent, definition) => handoffs.isDefinition(agent, definition),
+    isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
   })
   registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkChild(agent))
   registerMcpTools(ctx, { bindings, projectSessionId })
@@ -96,7 +85,6 @@ export function apply(ctx, config = {}) {
   ctx.on('agent/created', ({ agent }) => {
     const id = agent?.session?.id
     agent.ctx?.effect?.(() => () => {
-      handoffs.disposeAgent(agent)
       proposals.disposeAgent(agent)
       if (typeof id === 'string' && projectSessionPattern.test(id)) bindings.dispose(id)
     }, 'redpcb: release approvals and design bindings with their Agent')
@@ -108,7 +96,6 @@ export function apply(ctx, config = {}) {
       checkChild = agent => isProjectChild(inner, agent)
       return () => { checkChild = () => false }
     })
-    handoffs.register(inner, checkChild)
     registerControllerApproval(inner, proposals)
     registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }) })
     registerProjectInstanceTool(inner, {

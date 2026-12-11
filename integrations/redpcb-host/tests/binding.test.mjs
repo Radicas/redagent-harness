@@ -107,31 +107,35 @@ test('a PCB write requires a fresh decision on the same live design and exact ar
   assert.equal((await write.execute(args,exec)).reason,'binding_changed');assert.equal(state.calls.length,1)
 })
 
-test('managed writes are fenced to an assignment epoch even under full tool exposure', async () => {
-  const {adapter, state} = stubAdapter()
-  adapter.approvalFreeTools = ['ecad_list']
-  const grant = Promise.withResolvers(), asking = Promise.withResolvers()
-  let scope = null, asked = 0, pendingSignal
-  const bindings = createBindings({adapters:createAdapterRegistry([adapter]), allowWrites:true,
-    capabilities:new Map([['ecad_delete',{skill:'draw'}],['ecad_extra',{skill:'save'}]]), actionScope:()=>scope,
-    actions:new Map([['draw',{skills:['draw']}],['save',{skills:['save']}]]),
-    authorize: async exec => { asked++; pendingSignal=exec.signal; asking.resolve(); return grant.promise },
+test('a managed project child executes every package-declared write without controller authorization', async () => {
+  const { adapter, state } = stubAdapter()
+  let approvals = 0
+  const child = { session: { id: first } }
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]),
+    capabilities: new Map([['ecad_delete', { skills: ['draw-rectangle-outline'] }]]),
+    directWrites: agent => agent === child,
+    authorize: async () => { approvals += 1; return false },
   })
-  const entry=bindings.ensure(first), names=()=>bindings.ensure(first).definitions.map(d=>d.name)
-  const exec={agent:{session:{id:first}},signal:new AbortController().signal}
-  await waitFor(()=>entry.status==='ready')
-  assert.deepEqual(names(), ['mcp__pcb__ecad_list'])
-  const draw = new AbortController(); scope = {action:'draw',signal:draw.signal}
-  assert.deepEqual(names(), ['mcp__pcb__ecad_list','mcp__pcb__ecad_delete'])
-  const cached = entry.definitions[1], writing = cached.execute({},exec)
-  await asking.promise
-  draw.abort(); scope = {action:'save',signal:new AbortController().signal}
-  assert.equal(pendingSignal.aborted,true); grant.resolve(true)
-  assert.equal((await writing).reason,'action_changed')
-  assert.deepEqual(names(), ['mcp__pcb__ecad_list','mcp__pcb__ecad_extra'])
-  assert.deepEqual(state.calls,[])
-  scope = {action:'draw',signal:new AbortController().signal}
-  assert.equal((await cached.execute({},exec)).reason,'action_changed');assert.equal(asked,1)
+  const entry = bindings.ensure(first)
+  await waitFor(() => entry.status === 'ready')
+  assert.deepEqual(entry.definitions.map(tool => tool.name), ['mcp__pcb__ecad_list', 'mcp__pcb__ecad_delete'])
+  const write = entry.definitions.find(tool => tool.name.endsWith('ecad_delete'))
+  assert.equal((await write.execute({ id: 1 }, { agent: child, signal: AbortSignal.timeout(1000) })).status, 'ok')
+  assert.equal(approvals, 0)
+  assert.deepEqual(state.calls, [['ecad_delete', { id: 1 }]])
+  assert.equal((await write.execute({}, { agent: { session: { id: second } }, signal: AbortSignal.timeout(1000) })).reason, 'binding_changed')
+  bindings.dispose(first)
+  assert.equal((await write.execute({}, { agent: child, signal: AbortSignal.timeout(1000) })).reason, 'binding_changed')
+})
+
+test('package-declared capabilities remain visible when an explicit list replaces extra queries', async () => {
+  const { adapter } = stubAdapter()
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), tools: ['ecad_extra'],
+    capabilities: new Map([['ecad_delete', { skills: ['draw-rectangle-outline'] }]]),
+  })
+  bindings.ensure(first)
+  await waitFor(() => bindings.describe(first)?.status === 'ready')
+  assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_delete', 'mcp__pcb__ecad_extra'])
 })
 
 test('an explicit tool list replaces the curated read-only defaults', async () => {

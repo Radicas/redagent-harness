@@ -1,5 +1,4 @@
 /** One design-bound MCP session per engineering conversation: opened on demand, re-verified per call, closed with its Agent. */
-import { actionAllowsCapability } from './business-actions.js'
 import { compatibleCapability } from './business-capabilities.js'
 
 const ATTEMPT_TIMEOUT_MS = 60_000
@@ -12,23 +11,24 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  * Track one adapter-backed MCP session per engineering conversation.
  * @param adapters - registry resolving the product adapter for a Session id.
  * @param allowWrites - expose every discovered tool, including mutating ones.
- * @param tools - exact raw tool names to expose; omission uses the adapter's curated read-only defaults.
+ * @param tools - additional raw tool names to expose; package-declared capabilities are always included, and omission also uses the adapter's curated read-only defaults.
  * @param capabilities - editor tools assigned to atomic business skills.
- * @param actions - enabled business actions with resolved atomic skill dependencies.
+ * @param directWrites - identifies managed project children whose package-declared writes need no controller approval.
  * @param timeoutMs - budget for one discover, connect, verify, and list attempt.
  * @param retryDelayMs - quiet period before a failed binding retries.
  * @param now - clock used for the retry delay.
  * @returns idempotent `ensure`, `dispose`, and detached `describe` operations.
  */
-export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), actions = new Map(), authorize, onSessionClosed, actionScope = () => undefined, ownsSession = (agent, id) => agent?.session?.id === id, timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
+export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), authorize, directWrites = () => false, onSessionClosed, ownsSession = (agent, id) => agent?.session?.id === id, timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
   const entries = new Map()
   const exposureFor = adapter => {
+    const declared = tool => capabilities.has(tool.rawName)
     if (allowWrites) return () => true
-    if (tools !== undefined) return tool => tools.includes(tool.rawName)
+    if (tools !== undefined) return tool => declared(tool) || tools.includes(tool.rawName)
     // Without an explicit policy, only the product's curated read-only tools reach the model.
     // Curation is authoritative: several RedPCB read-only tools carry no annotation at all.
     const defaults = adapter.defaultTools ?? []
-    return tool => defaults.includes(tool.rawName) || capabilities.has(tool.rawName)
+    return tool => defaults.includes(tool.rawName) || declared(tool)
   }
 
   function ensure(sessionId, signal) {
@@ -37,7 +37,6 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       entry = { sessionId, status: 'idle', reason: undefined, designPath: undefined, tools: [], definitions: [], session: undefined, retryAt: 0, disposing: false }
       entries.set(sessionId, entry)
     }
-    if (entry.status === 'ready' && entry.scope !== actionScope(sessionId)) refresh(entry, adapters.match(sessionId))
     if (entry.status === 'ready' || entry.status === 'connecting' || entry.disposing || now() < entry.retryAt) return entry
     entry.status = 'connecting'
     entry.reason = undefined
@@ -78,17 +77,11 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
   }
 
   function refresh(entry, adapter) {
-    const scope = actionScope(entry.sessionId)
-    const action = actions.get(scope?.action)
-    entry.scope = scope
-    entry.definitions = entry.tools.filter(exposureFor(adapter)).filter(tool => {
-      const cap = capabilities.get(tool.rawName)
-      if (scope !== undefined && (cap ? !actionAllowsCapability(action, cap) : !adapter.approvalFreeTools?.includes(tool.rawName))) return false
-      return compatibleCapability(cap, tool)
-    }).map(tool => definition(entry, adapter, tool, scope))
+    entry.definitions = entry.tools.filter(exposureFor(adapter)).filter(tool => compatibleCapability(capabilities.get(tool.rawName), tool))
+      .map(tool => definition(entry, adapter, tool))
   }
 
-  function definition(entry, adapter, tool, scope) {
+  function definition(entry, adapter, tool) {
     const capability = capabilities.get(tool.rawName)
     return {
       name: `mcp__${adapter.kind}__${tool.rawName}`,
@@ -99,7 +92,6 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       async execute(args, exec) {
         const current = () => entries.get(entry.sessionId) === entry && entry.status === 'ready' && entry.tools.includes(tool) && ownsSession(exec.agent, entry.sessionId)
         if (!current()) return { status: 'unavailable', reason: 'binding_changed' }
-        if (scope !== actionScope(entry.sessionId) || scope?.signal.aborted) return { status: 'unavailable', reason: 'action_changed' }
         // Only host-curated queries are exempt. Remote readOnlyHint is not permission to skip an approval.
         if (capability?.arguments === 'empty-object' && (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length > 0)) return { status: 'unavailable', reason: 'in_place_only' }
         if (!capability && (adapter.approvalFreeTools ?? adapter.defaultTools)?.includes(tool.rawName)) return call(entry, tool.rawName, args, exec.signal)
@@ -107,11 +99,12 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
         if (capability?.approval === 'free') return call(entry, tool.rawName, args, exec.signal)
         const approvedArgs = structuredClone(args)
         const reason = `工程：${entry.designPath}\n操作：${tool.rawName}\n本次参数：${JSON.stringify(approvedArgs)}\n仅批准本次调用。`
-        const operation = scope?.signal ? { ...exec, signal: AbortSignal.any([exec.signal, scope.signal]) } : exec
-        if (!await authorize?.(operation, `mcp__${adapter.kind}__${tool.rawName}`, reason, { generation: entry.session, designPath: entry.designPath, args: approvedArgs })) return { status: 'unavailable', reason: 'not_approved' }
+        if (!directWrites(exec.agent)
+          && !await authorize?.(exec, `mcp__${adapter.kind}__${tool.rawName}`, reason, { generation: entry.session, designPath: entry.designPath, args: approvedArgs })) {
+          return { status: 'unavailable', reason: 'not_approved' }
+        }
         if (!current() || exec.signal?.aborted) return { status: 'unavailable', reason: 'binding_changed' }
-        if (scope !== actionScope(entry.sessionId) || operation.signal.aborted) return { status: 'unavailable', reason: 'action_changed' }
-        const result = await call(entry, tool.rawName, approvedArgs, operation.signal)
+        const result = await call(entry, tool.rawName, approvedArgs, exec.signal)
         if (result.status === 'ok' && capability?.verification === 'editor-reply-only') return { ...result,
           verification: { designPath: entry.designPath, evidence: 'editor_reply', independentDiskCheck: false }, guidance: capability.report }
         return result.status === 'unavailable' || result.status === 'cancelled' ? { ...result, outcome: 'unknown', nextStep: '先核验设计，不要自动重发写请求。' } : result
@@ -158,16 +151,13 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
   function describe(sessionId) {
     const entry = entries.get(sessionId)
     if (entry === undefined) return undefined
-    const scope = actionScope(sessionId)
-    const action = actions.get(scope?.action)
     return {
       status: entry.status,
       reason: entry.reason,
       designPath: entry.designPath,
       tools: entry.definitions.map(tool => tool.name),
       totalTools: entry.tools.length,
-      ...(scope !== undefined ? { activeAction: scope?.action ?? null } : {}),
-      capabilities: [...capabilities.values()].filter(spec => spec.label && (scope === undefined || actionAllowsCapability(action, spec))).map(spec => {
+      capabilities: [...capabilities.values()].filter(spec => spec.label).map(spec => {
         const offered = entry.tools.find(tool => tool.rawName === spec.tool)
         const enabled = entry.definitions.some(tool => tool.name === `mcp__${adapters.match(sessionId)?.kind}__${spec.tool}`)
         const availability = entry.status !== 'ready' ? 'binding_not_ready' : !offered ? 'not_offered' : !compatibleCapability(spec, offered) ? 'incompatible_schema' : enabled ? 'available' : 'excluded_by_policy'

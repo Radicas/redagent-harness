@@ -128,23 +128,23 @@
 - 修改：`integrations/redpcb-host/tests/business-policy.test.mjs`
 - 修改：`integrations/redpcb-host/tests/action-handoff.test.mjs`
 
-- [ ] **步骤 1：先写失败的目录与能力测试**
+- [x] **步骤 1：先写失败的目录与能力测试**
 
 断言两种交互模式下，每个受管子 agent 都获得相同的 `rededa_list_skills`、`rededa_read_skill`、RedEDA 查询、启动和绑定编辑器定义。已启用目录包含全部产品动作，仅在配置允许时包含开发动作。读取一个正文不能缩窄后续工具。
 
-- [ ] **步骤 2：先写失败的“无主控审批”测试**
+- [x] **步骤 2：先写失败的“无主控审批”测试**
 
 断言包声明的写操作可由受管子 agent 直接执行，不需要 `rededa_approve_write`、委派写提案或动作派发。保留绑定变化、设计身份、取消和未知结果保护。
 
-- [ ] **步骤 3：运行聚焦 Host 测试并确认 RED**
+- [x] **步骤 3：运行聚焦 Host 测试并确认 RED**
 
 运行：`node --test integrations/redpcb-host/tests/skill-catalog.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs`
 
-- [ ] **步骤 4：实现完整的工程范围能力**
+- [x] **步骤 4：实现完整的工程范围能力**
 
 用目录列举和按需正文读取替换动作范围交接。删除 `actionScope` 过滤和受管工程子 agent 的逐次主控写审批。主控仍不能调用启动或编辑器工具，无关 Host 工具仍被拒绝。
 
-- [ ] **步骤 5：确认 GREEN 并提交**
+- [x] **步骤 5：确认 GREEN 并提交**
 
 提交信息：`feat(rededa): give project agents full domain capabilities`
 

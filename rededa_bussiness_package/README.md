@@ -26,7 +26,7 @@ RedPCB 编辑器及其 MCP
 
 1. 读 [AGENTS.md](AGENTS.md)，判断当前会话是受管主控、已绑定工程师还是纯目录阅读环境。
 2. 用户提出 PCB 任务时，读 [redpcb/README.md](redpcb/README.md)并从 [动作目录](redpcb/catalog.json)选择最接近的动作。
-3. 受管主控使用 `rededa_project` 准备工程，再用 `rededa_assign_action` 把完整目标交给工程师；写入提案由 `rededa_approve_write` 放行。
+3. 受管主控使用 `rededa_project` 创建或打开工程并一次交付完整目标；工程子 Agent 自行列出和读取 skill，并直接调用本工程已声明的编辑器能力。
 4. 工程师先核验设计绑定，再读动作正文和所需原子 Skill。不要把目录中所有 Skill 一次性塞入上下文。
 5. 当前环境缺少宿主或编辑器工具时，列出缺失项并停止执行；不要花时间从仓库源码反推未知启动方式。
 

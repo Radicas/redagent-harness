@@ -1,6 +1,6 @@
 # RedPCB 工程核验（可选 Host 插件）
 
-`pcb_current_design()` 仅在 PCB 工程侧窗的 Agent 会话里声明。它返回 MCP 核验后的 `designName` 和 `designPath`，或带原因的 `unavailable`；不修改设计。工程身份来自执行中的 Agent 和宿主会话，不接受会话 ID、路径、PID 或地址参数。普通主对话、未绑定的通用子 Agent 和无 Agent 的调用不能借用此工具。主控创建的正式工程子 Agent 需同时匹配真实主控及其持久子会话目录。专用宿主另有业务执行白名单：主控可澄清、发起工程操作或向已登记的工程师投递；工程侧窗只能澄清、调用本设计能力，受管子会话可向主控回报。终端、直接文件操作和任意委派等工具不能通过普通工具调度执行。此配置不用于日常开发 DSH。受管工程师随动作交接获得动作正文；组合动作再通过受限的 `rededa_read_skill` 按需读取本动作依赖的原子技能，不加载整个业务包。不要单独复制插件目录部署：主控正文、动作目录、技能正文和能力声明均相对仓库定位，读取失败、依赖无效或正文为空会使插件加载失败。编辑规则后重启独立 RedAgent；不需要启动 PCB 或调用全局 skill 工具。
+`pcb_current_design()` 仅在 PCB 工程侧窗的 Agent 会话里声明。它返回 MCP 核验后的 `designName` 和 `designPath`，或带原因的 `unavailable`；不修改设计。工程身份来自执行中的 Agent 和宿主会话，不接受会话 ID、路径、PID 或地址参数。普通主对话、未绑定的通用子 Agent 和无 Agent 的调用不能借用此工具。主控创建的正式工程子 Agent 需同时匹配真实主控及其持久子会话目录。专用宿主另有业务执行白名单：主控可澄清和发起工程任务；工程子 Agent 可启动自己的实例、读取完整的已启用领域 skill 目录、调用本设计能力并向主控回报。终端、直接文件操作和任意委派等工具不能通过普通工具调度执行。此配置不用于日常开发 DSH。工程子 Agent 用 `rededa_list_skills` 发现目录，再用 `rededa_read_skill` 按需读取正文；读取某一个 skill 不会缩减后续目录或编辑器能力。不要单独复制插件目录部署：主控正文、动作目录、技能正文和能力声明均相对仓库定位，读取失败、依赖无效或正文为空会使插件加载失败。编辑规则后重启独立 RedAgent；不需要启动 PCB 或调用全局 skill 工具。
 
 业务动作由[动作目录](../../rededa_bussiness_package/redpcb/catalog.json)登记入口、类型、生命周期和依赖；[能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)只把编辑器工具归给原子技能。宿主根据动作依赖自动形成工具并集，不在能力声明中重复组合动作名。正式动作默认加载；开发场景只有 `includeDevelopmentActions: true` 时可见。仓库本地 bundle 显式打开该开关，因此 `pcb-min-loop` 可用于[一次性测试工程的编辑链路冒烟](../../rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)；未打开该开关的产品配置不暴露该动作，也不注入主控的开发场景说明。该场景不判断制造就绪或可交付。
 
@@ -18,16 +18,16 @@
 
 会话开场即获得一段绑定说明：当前设计路径、连接状态（连接中 / 已核验 / 不可用及原因）、可用工具名，并要求不要向用户询问路径、MCP 服务、端口或工具选择。编辑器关闭后连接与工具随之撤下；会话销毁时释放连接；编辑器重启换端口后下一次需要工具时重新发现并重新核验。
 
-默认候选是精选的查询/检查工具，以及[业务包能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)中的业务工具。声明用 `skills` 列出一个工具服务的原子技能；当前动作从[动作目录](../../rededa_bussiness_package/redpcb/catalog.json)解析这些依赖。只读查询与配置会话类调用（`approval: "free"`，不改变设计）免审批，改设计的调用逐次审批。工程会话只获得当前编辑器实际提供、符合业务参数约束且未被配置排除的工具。保存声明限定空对象参数；返回编辑器回执与绑定路径，不提供独立文件内容验证。设计核验、就绪检查、对象查询及按名查找免确认；绘制、导入、放置、变换、挖洞、导出、保存、退出以及其他未进入免审批名单的调用必须在执行前逐次批准。审批显示目标工程及实际参数，拒绝、取消、审批不可用或绑定变更均不放行。需要其他工具时可以在专用 profile 显式指定：
+默认候选是精选的查询/检查工具，以及[业务包能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)中的全部业务工具。能力声明用 `skills` 记录每个工具所属的原子技能；工具是否可见不再取决于当前动作或最近读取的 skill。工程会话只获得当前编辑器实际提供且符合业务参数约束的声明能力。受管工程子 Agent 直接执行这些能力，不创建写入提案，也不回到主控逐次审批；每次调用仍重新核对工程绑定、取消状态和返回结果，绑定变化或结果未知时不会假定成功。保存声明限定空对象参数；返回编辑器回执与绑定路径，不提供独立文件内容验证。手动打开的旧独立工程会话不是受管子 Agent，仍使用自身会话的审批策略。需要额外的、业务包未声明的工具时可以在专用 profile 显式指定：
 
 ```yaml
 - id: redagent-redpcb-host
   config:
-    exposeTools: ['ecad_objects_children_v1', 'get_ipc2581_properties']  # 覆盖默认集合，只暴露列出的工具名（不带 mcp__pcb__ 前缀）
+    exposeTools: ['ecad_objects_children_v1', 'get_ipc2581_properties']  # 在声明能力之外追加工具名（不带 mcp__pcb__ 前缀）
     # 不设置 exposeWrites: true；全量暴露不是本试点的前提。
 ```
 
-显式 `exposeTools` 替换默认候选，但不授予执行权限。主控打开或新建也要批准；会话预设为「完全权限」时由该预设直接放行，不再逐次确认。拒绝不自动重试；写请求已发出但响应未知时先核验设计，不假定没有写入。
+显式 `exposeTools` 替换适配器的默认查询集合，但不能隐藏业务包声明的能力，也不把额外工具变成业务能力。主控打开或新建不调用这些编辑器工具。旧独立会话的拒绝不自动重试；任何写请求已经发出但响应未知时都先核验设计，不假定没有写入。
 
 ### 双设计隔离验收
 
@@ -45,9 +45,9 @@
 
 ## 主控规则
 
-使用仓库本地链接安装时，插件加载[主控业务规则](../../rededa_bussiness_package/主控Agent/skill.md)，并通过系统提示自动提供给普通根会话。子会话和独立 PCB 设计会话不注入该段。开启开发动作时，主控额外获得[开发场景规则](../../rededa_bussiness_package/主控Agent/development.md)。受管工程师先收到动作正文；组合动作可调用 `rededa_read_skill`，但只能读取当前动作依赖的原子技能。切换动作或撤销交接后，旧读取定义和旧编辑工具一并失效。
+使用仓库本地链接安装时，插件加载[主控业务规则](../../rededa_bussiness_package/主控Agent/skill.md)，并通过系统提示自动提供给普通根会话。子会话和独立 PCB 设计会话不注入该段。开启开发动作时，主控额外获得[开发场景规则](../../rededa_bussiness_package/主控Agent/development.md)。受管工程师在完整任务交付后可调用 `rededa_list_skills` 查看全部已启用产品 skill，并用 `rededa_read_skill` 按需读取任意列出的正文；仓库开发配置还会列出 `pcb-min-loop`，产品配置不会。skill 读取只提供指令，不改变其工具权限。
 
-受管工程师切换业务时，原主控用 `rededa_assign_action` 指定已登记的工程师、业务包动作和任务说明。绘制未保存不等于授权保存；用户同意后主控向同一工程会话交接 `save-pcb`，无需重建工程。动作决定本次可用的业务工具，不代替逐次审批。交接会先等待宿主核验该设计的 MCP 绑定（编辑器启动后可能还需数十秒才应答），就绪后才把任务投给工程师，避免其首步因工具未出现而报告「未绑定」；超时未就绪返回 `binding_not_ready`，不投递任务。验收时分别检查未答复、拒绝保存、批准保存三条路径；批准时只调用一次原地保存，不另存、不关闭。
+主控不再用 `rededa_assign_action` 选择每一步动作，也不使用 `rededa_approve_write` 放行工程写入。它通过 `rededa_project` 一次交付完整目标，由同一工程子 Agent 自行选择、组合和切换 skill。用户后来确认保存时，主控把“原地保存、不另存、不关闭、报告回执”作为后续任务发给原工程师，无需重建工程。验收时检查完整任务只派发一次、主控没有 `mcp__pcb__*` 工具、子 Agent 能读取完整目录并直接执行声明能力，同时仍能在绑定变化、取消或未知结果时停止。
 
 ## 在普通主控对话中创建或打开工程
 
@@ -61,7 +61,7 @@ Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在�
 
 同目录的两块板可以在一条主控消息中指定两个不同名称，例如「在当前目录创建 `board_a` 和 `board_b`」。工具用 `names: ["board_a", "board_b"]` 接收这一批请求，分别创建两个持久工程子 Agent；部分派发成功时返回 `partial` 和逐项结果。不要重新派发已经成功的工程。
 
-`rededa_project` 派发本身不启动原生程序，也不申请一次性开板批准。**RedEDA 逐次确认**（`rededa-confirm`）仍为委派子 Agent 提供启动原生 GUI 所需的 `danger-full-access` sandbox，并保留当前工程写入审批；内置 Full access 的审批策略为 `never`。本 bundle 已把 `defaultPreset` 设为 `rededa-confirm`；旧会话仍是旧预设，需要 `/permission rededa-confirm` 或新建会话。受管工程师的设计写入仍须主控 `rededa_approve_write` 逐次放行；拒绝、过期、取消、替换工程师或更换绑定均不授予写入。不要重发写命令。独立设计侧窗仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance`，即使缓存了定义也会在任何原生操作前被拒绝。
+`rededa_project` 派发本身不启动原生程序。**RedEDA 逐次确认**（`rededa-confirm`）为委派子 Agent 提供启动原生 GUI 和调用声明设计能力所需的 `danger-full-access` sandbox；子 Agent 对这些能力不再逐次申请主控批准。内置 Full access 的审批策略同样为 `never`。本 bundle 已把 `defaultPreset` 设为 `rededa-confirm`；旧主控会话仍是旧预设，需要 `/permission rededa-confirm` 或新建会话。独立设计侧窗不是受管工程子 Agent，仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance` 或绑定编辑器工具，即使缓存了定义也会在任何原生操作前被拒绝。
 
 **首版限制：** 本机 RedEDA 3.0 R3 的原生新建在非 ASCII 路径出现了标题已显示但没有落盘的情况。因此新建需要现有本地目录、支持硬链接的卷，且完整路径只含可打印 ASCII 字符；打开已存在的设计不受 ASCII 限制，仍需匹配实际编辑器标题。子会话与侧窗共用稳定 ID，已有子会话归原主控，其他主控不能接管；宿主重启后需先打开原主控，再向冷态工程子 Agent 投递完整任务。旧版主控启动的工程会话和独立设计会话返回 `legacy_session_requires_migration`，不会被静默改造成受管子 Agent；迁移必须通过主控重新创建工程任务。
 
@@ -85,7 +85,7 @@ Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在�
 本仓库已安装依赖并完成构建后，在根目录执行：
 
 ```powershell
-node --test integrations/redpcb-host/registration.test.mjs integrations/redpcb-host/identity.test.mjs integrations/redpcb-host/project-tool.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs integrations/redpcb-host/tests/min-loop.test.mjs integrations/redpcb-host/tests/adapter.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/bound-registration.test.mjs integrations/redpcb-host/tests/handoff.test.mjs
+node --test integrations/redpcb-host/registration.test.mjs integrations/redpcb-host/identity.test.mjs integrations/redpcb-host/project-tool.test.mjs integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs integrations/redpcb-host/tests/skill-catalog.test.mjs integrations/redpcb-host/tests/min-loop.test.mjs integrations/redpcb-host/tests/adapter.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/bound-registration.test.mjs integrations/redpcb-host/tests/handoff.test.mjs integrations/redpcb-host/tests/delegated-approval.test.mjs
 ```
 
-注册测试使用真实 Cordis、Native 工具注册及执行管线，在内存中提供 Agent 注册表与检查器；适配器测试单独验证本机服务的查找与核验。均不代替运行中的 PCB 侧窗验收。Host 的查询需要 Windows、PowerShell 7 及可用的本地 RedPCB MCP；更换软件实例或端口后会重新核验。批准一次写入不授权后续操作。
+注册测试使用真实 Cordis、Native 工具注册及执行管线，在内存中提供 Agent 注册表与检查器；适配器测试单独验证本机服务的查找与核验。均不代替运行中的 PCB 侧窗验收。Host 的查询需要 Windows、PowerShell 7 及可用的本地 RedPCB MCP；更换软件实例或端口后会重新核验。受管工程子 Agent 的直接写入只适用于业务包声明且与当前 MCP schema 兼容的能力，不扩大到未声明工具或其他会话。

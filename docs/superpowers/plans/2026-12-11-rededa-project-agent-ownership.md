@@ -128,23 +128,23 @@ Commit message: `feat(rededa): move project launch to owning child`
 - Modify: `integrations/redpcb-host/tests/business-policy.test.mjs`
 - Modify: `integrations/redpcb-host/tests/action-handoff.test.mjs`
 
-- [ ] **Step 1: Write failing catalog and capability tests**
+- [x] **Step 1: Write failing catalog and capability tests**
 
 Assert that every managed child receives the same `rededa_list_skills`, `rededa_read_skill`, RedEDA query, launch, and bound editor definitions in both interaction modes. The enabled catalog includes all product actions and includes development actions only when configured. Reading one body does not narrow later tools.
 
-- [ ] **Step 2: Write failing no-controller-approval tests**
+- [x] **Step 2: Write failing no-controller-approval tests**
 
 Assert that a package-declared write runs from the managed child without `rededa_approve_write`, a delegated write proposal, or an action assignment. Retain binding-change, design-identity, cancellation, and unknown-outcome protections.
 
-- [ ] **Step 3: Run the focused host tests and verify RED**
+- [x] **Step 3: Run the focused host tests and verify RED**
 
 Run: `node --test integrations/redpcb-host/tests/skill-catalog.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/action-handoff.test.mjs`
 
-- [ ] **Step 4: Implement full project-scoped capability access**
+- [x] **Step 4: Implement full project-scoped capability access**
 
 Replace action-scoped handoffs with catalog listing and on-demand body reads. Remove `actionScope` filtering and per-write controller authorization for managed project children. Keep the controller unable to call launch or editor tools and keep unrelated host tools denied.
 
-- [ ] **Step 5: Verify GREEN and commit**
+- [x] **Step 5: Verify GREEN and commit**
 
 Commit message: `feat(rededa): give project agents full domain capabilities`
 

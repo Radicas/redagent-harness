@@ -1,5 +1,5 @@
-# The project child needs a full-access sandbox for the native editor. Controller approval policy
-# still governs design writes until the project-wide capability migration is complete.
+# The project child needs a full-access sandbox for the native editor and directly executes
+# package-declared design capabilities. Legacy standalone design sessions keep their own approval flow.
 - id: permission
   name: '@deepseek-ai/dsh-permission-presets'
   config:
@@ -12,8 +12,8 @@
         approval: ask
         name: RedEDA 逐次确认
         description: 打开或新建工程及修改设计时使用一次性审批。
-    # New controller sessions can answer design-write approvals; delegated project children inherit
-    # the full-access sandbox needed by their child-only editor launch tool.
+    # Delegated project children inherit the full-access sandbox needed by their child-only editor
+    # launch and design tools. This preset still governs controller and legacy standalone operations.
     defaultPreset: rededa-confirm
 - id: user-questions
   config:

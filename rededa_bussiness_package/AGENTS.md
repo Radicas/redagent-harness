@@ -11,7 +11,7 @@
 
 ## 判断当前运行环境
 
-- 有 `rededa_project`、`rededa_assign_action` 和 `rededa_approve_write`：这是受管主控环境。按 [主控规则](主控Agent/skill.md)创建或打开工程、派发动作和审批写入。
+- 主控有 `rededa_project`，受管工程子 Agent 有工程实例、skill 目录和绑定编辑器工具：这是受管环境。按 [主控规则](主控Agent/skill.md)一次派发完整任务，由工程子 Agent 自行选择 skill 并执行。
 - 有 `pcb_current_design` 或 `mcp__pcb__*`，但没有主控工具：这是已绑定或单点直连的 PCB 工程环境。先核验绑定设计，再按原子 Skill 执行，并在结果中说明本次没有经过主控编排。
 - 两类工具都没有：当前只能阅读业务包，不能声称已经启动或执行 RedEDA。若处于完整源码仓，按 [README 的启动说明](README.md#在源码仓中启动)准备宿主；若只有本目录，报告缺少 RedAgent Host、RedPCB 编辑器或编辑器 MCP 中的哪一项。
 

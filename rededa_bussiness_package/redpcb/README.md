@@ -8,8 +8,8 @@ RedPCB 业务包让 Agent 在一个已经核验绑定的 PCB 设计中执行受�
 
 | 当前可见能力 | 当前角色 | 该怎么做 |
 |---|---|---|
-| `rededa_project`、`rededa_assign_action`、`rededa_approve_write` | RedAgent 主控 | 准备工程、选择动作、交给绑定工程师并处理写入审批 |
-| `pcb_current_design`、`rededa_read_skill`、`mcp__pcb__*` | 受管或已绑定工程师 | 核验设计，读取当前动作及依赖，执行并回报证据 |
+| `rededa_project` | RedAgent 主控 | 准备工程并把完整任务交给唯一的工程子 Agent |
+| `rededa_project_instance`、`rededa_list_skills`、`rededa_read_skill`、`pcb_current_design`、`mcp__pcb__*` | 受管工程子 Agent | 启动并核验自己的工程，按需读取完整领域 skill 集，执行并回报证据 |
 | 只有编辑器 MCP 工具 | 单点直连工程师 | 按原子 Skill 执行，在汇报中说明未经过主控编排与审批链 |
 | 上述工具均没有 | 纯目录阅读 | 返回业务说明或缺失项；不能声称已启动、已绑定或已执行 |
 
@@ -29,7 +29,7 @@ RedPCB 业务包让 Agent 在一个已经核验绑定的 PCB 设计中执行受�
 1. 确认这是开发期编辑链路冒烟，目标是可丢弃测试工程。若用户指的是制造交付闭环，当前场景不适用。
 2. 检查 Host 的动作列表是否真的包含 `pcb-min-loop`。目录中存在正文不等于当前产品 Host 已启用开发动作。
 3. 主控按 [开发场景说明](../主控Agent/development.md)一次收齐测试板、网表、导出目录、板框、计数、目标器件、移动与旋转参数、铜皮和空洞参数。
-4. 主控新建测试板，再用 `rededa_assign_action` 派发 `pcb-min-loop`。工程师读取 [场景正文](bussiness/最小闭环实验/SKILL.md)，并通过 `rededa_read_skill` 按需读取其依赖。
+4. 主控通过 `rededa_project` 新建测试板并一次交付 `pcb-min-loop` 的完整输入。工程师用 `rededa_list_skills` 找到开发场景，读取[场景正文](bussiness/最小闭环实验/SKILL.md)，再按需读取其原子 skill。
 5. 每次写入按 Host 审批；工程师最终报告第 0 至 17 步证据、跨步骤判据、真实导出路径、保存回执和退出结果。
 
 如果动作未暴露、Host 不存在、编辑器未绑定或 MCP 未就绪，应直接报告缺失层和安全的下一步。不要先研究整个 RedAgent 仓库，也不要从前台窗口、日志中的旧端口或类似工具名猜一个替代连接。

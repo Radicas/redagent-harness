@@ -9,7 +9,7 @@ const rawName = 'ecad_file_save_v1'
 const schema = { type: 'object', properties: {}, additionalProperties: false }
 for (const [state, present, inputSchema, policy, message] of [
   ['not_offered', false, schema, undefined, '当前编辑器未提供'],
-  ['excluded_by_policy', true, schema, [], '当前宿主策略未开放'],
+  ['available_with_empty_extra_list', true, schema, [], '可用'],
   ['incompatible_schema', true, { type: 'object', properties: { path: { type: 'string' } } }, undefined, '参数与业务包不匹配'],
   ['available', true, schema, undefined, '可用'],
 ]) test(`save availability: ${state}`, async () => {
@@ -24,10 +24,12 @@ for (const [state, present, inputSchema, policy, message] of [
   const prompt = () => section.text({session:exec.agent.session})
   assert.match(prompt(), /绑定未就绪/)
   await setImmediate()
-  assert.equal(bindings.describe('board').capabilities[0].availability,state)
+  const expectedAvailability = state === 'available_with_empty_extra_list' ? 'available' : state
+  assert.equal(bindings.describe('board').capabilities[0].availability, expectedAvailability)
   assert.ok(prompt().includes(`${rawName}): ${message}`))
-  assert.equal(entry.definitions.length, state==='available'?1:0)
-  if (state==='available') {
+  const available = state === 'available' || state === 'available_with_empty_extra_list'
+  assert.equal(entry.definitions.length, available ? 1 : 0)
+  if (available) {
     assert.equal((await entry.definitions[0].execute({path:'C:/other.rpcb'},exec)).reason,'in_place_only')
     assert.equal(approvals,0);assert.equal(calls,0)
     const failed=await entry.definitions[0].execute({},exec)
