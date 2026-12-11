@@ -17,7 +17,8 @@ export function handoffEntry(entries, name) {
  * @param ctx - dedicated RedAgent host plugin context with live agents and tools.
  * @param options - checkers for host-owned definitions, managed-child identity, and durable child catalog reads.
  */
-export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefinition = () => false, isInteractionDefinition = () => false, isManagedChild, projectCatalog = agent =>
+export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefinition = () => false, isInteractionDefinition = () => false,
+  isStatusDefinition = () => false, isManagedChild, projectCatalog = agent =>
   ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog }) {
   ctx.tools.guard(({ agent, name, arguments: args, definition }) => {
     if (!agent?.session?.header || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id) return denied
@@ -27,9 +28,10 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     const engineer = design && (h.origin === undefined && h.parentSession === undefined || isManagedChild(agent))
     if (!root && !engineer) return denied
     if (name === 'ask_user_question' && !isManagedChild(agent)) return
-    if ((name === 'rededa_project' || name === 'rededa_approve_write') && root) return
+    if (name === 'rededa_project' && root) return
     if (root && (name === 'rededa_set_interaction_mode' || name === 'rededa_answer_question')
       && definition && isInteractionDefinition(agent, definition)) return
+    if (root && name === 'rededa_project_status' && definition && isStatusDefinition(agent, definition)) return
     if (engineer && name === 'rededa_project_instance' && isManagedChild(agent)) return
     if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__') && definition && isBoundDefinition(agent, definition))) return
     if (engineer && (name === 'rededa_list_skills' || name === 'rededa_read_skill') && definition && isBusinessDefinition(agent, definition)) return
@@ -38,6 +40,7 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
       if (root && handoffEntry(projectCatalog(agent), args?.agent)) return
       if (engineer && h.origin === 'subagent' && args?.agent === 'lead') return
     }
+    if (name === 'interrupt_agent' && root && handoffEntry(projectCatalog(agent), args?.agent)) return
     return denied
   })
 }

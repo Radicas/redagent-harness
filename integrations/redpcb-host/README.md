@@ -12,7 +12,9 @@
 
 工程子 Agent 只通过 `rededa_ask_user` 提问，两种模式下其他工程工具和权限完全相同。`autonomous` 直接用该子 Agent 的 `ctx.userQuestions` scope 等待用户回答，不通知主控。`restricted` 先持久化唯一问题 ID，再把原问题、说明、选项和多选设置作为 `rededa_restricted_question` 发给所属主控，并立即向子 Agent 返回 `pending`；主控在自己的 `ask_user_question` 中原样询问，然后用 `rededa_answer_question` 把匹配 ID 的答案送回同一工程子 Agent。只有所属主控可回答。`rededa_set_interaction_mode` 只影响后来提出的问题；已等待的问题仍按原路由完成。受管子 Agent 不能调用通用 `ask_user_question`，避免绕过模式。
 
-升级后确认 [project-state.js](project-state.js)和 [interaction-router.js](interaction-router.js)仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、模式路由、问题所有权、并发冲突、非法介质拒绝、恢复后身份复核及 domain 生命周期释放。
+主控用 `rededa_project_status` 查看自己所有持久工程。每项只包含工程/子 Agent 身份、设计路径、Agent `running`/`inactive`、所有权 `verified`/`unverified`/`stale`/`conflict`、任务阶段、实例阶段、绑定阶段、等待标记和失败码；不包含任务正文、问题正文、答案、工具参数或 transcript。目录缺失、同名冲突和恢复后未核验状态只会被报告，状态工具不启动软件、不创建替代子 Agent，也不修复所有权。通用 `send_message` 和 `interrupt_agent` 只允许主控指向其持久目录中唯一匹配的直属工程子 Agent；工程子 Agent 仍只能向 `lead` 回报。
+
+升级后确认 [project-state.js](project-state.js)、[interaction-router.js](interaction-router.js)和 [project-status-tool.js](project-status-tool.js)仍在 bundle 的 `files` 清单中，`package.json` 仍携带固定版本的 `zod`，且 [cordis.patch.yml](cordis.patch.yml) 保留 `defaultInteractionMode`。旧 `action-handoff.js`、`controller-approval.js` 和 `write-proposals.js` 不应继续打包或注册。运行 `node --test integrations/redpcb-host/tests/project-state.test.mjs integrations/redpcb-host/tests/interaction-router.test.mjs integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/project-tool.test.mjs`，核对跨 Host 生命周期恢复、模式路由、状态脱敏、所有权冲突、受限相邻 Agent 控制及 domain 生命周期释放。
 
 ## 工程会话的设计 MCP 绑定
 

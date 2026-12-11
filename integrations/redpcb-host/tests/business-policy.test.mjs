@@ -31,8 +31,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     await ctx.plugin(native)
     const safePcb = 'mcp__pcb__inspect'
     const readSkill = 'rededa_read_skill', listSkills = 'rededa_list_skills'
-    const askProject = 'rededa_ask_user', setMode = 'rededa_set_interaction_mode', answerProject = 'rededa_answer_question'
-    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'ask_user_question', askProject, setMode, answerProject, listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
+    const askProject = 'rededa_ask_user', setMode = 'rededa_set_interaction_mode', answerProject = 'rededa_answer_question', projectStatus = 'rededa_project_status'
+    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'interrupt_agent', 'ask_user_question', askProject, setMode, answerProject, projectStatus, listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
       name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'object' }, render: () => [{ type: 'text', text: 'ok' }] },
       execute: async () => { calls.push(name); return {} },
     }]))
@@ -43,6 +43,7 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
       isBusinessDefinition: (agent, d) => agent === child && [definitions.get(listSkills), definitions.get(readSkill)].includes(d),
       isInteractionDefinition: (agent, d) => (agent === child && d === definitions.get(askProject))
         || (agent === root && [definitions.get(setMode), definitions.get(answerProject)].includes(d)),
+      isStatusDefinition: (agent, d) => agent === root && d === definitions.get(projectStatus),
       isManagedChild: agent => agent === child,
       projectCatalog: agent => agent === root ? catalog : [],
     }) } })
@@ -61,7 +62,7 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(other, 'rededa_project_instance'), false)
     assert.equal(await run(root, 'rededa_assign_action'), false)
     assert.equal(await run(child, 'rededa_assign_action'), false)
-    assert.equal(await run(root, 'rededa_approve_write'), true)
+    assert.equal(await run(root, 'rededa_approve_write'), false)
     assert.equal(await run(child, 'rededa_approve_write'), false)
     assert.equal(await run(child, safePcb), true)
     assert.equal(await run(root, safePcb), false)
@@ -76,10 +77,15 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(child, setMode), false)
     assert.equal(await run(root, answerProject), true)
     assert.equal(await run(child, answerProject), false)
+    assert.equal(await run(root, projectStatus), true)
+    assert.equal(await run(child, projectStatus), false)
     assert.equal(await run(root, 'send_message', { agent: name, message: 'draw' }), true)
     assert.equal(await run(root, 'send_message', { agent: other.id }), false)
     assert.equal(await run(child, 'send_message', { agent: 'lead' }), true)
     assert.equal(await run(child, 'send_message', { agent: other.id }), false)
+    assert.equal(await run(root, 'interrupt_agent', { agent: name }), true)
+    assert.equal(await run(root, 'interrupt_agent', { agent: other.id }), false)
+    assert.equal(await run(child, 'interrupt_agent', { agent: name }), false)
     assert.equal(await run(other, 'ask_user_question'), false)
     assert.equal(await run({ ...root }, 'ask_user_question'), false)
     assert.equal(await run(root, 'ask_user_question'), true)

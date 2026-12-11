@@ -191,19 +191,19 @@ Commit message: `feat(rededa): route project questions by global mode`
 - Remove or stop exporting: `integrations/redpcb-host/write-proposals.js`
 - Modify obsolete tests under: `integrations/redpcb-host/tests/`
 
-- [ ] **Step 1: Write failing monitoring tests**
+- [x] **Step 1: Write failing monitoring tests**
 
 Assert that the controller can list each owned child with agent lifecycle, assignment state, instance/binding state, waiting state, and failure code, but no task text, question text, tool arguments, or transcript content. Assert that stale or conflicting ownership is reported rather than repaired by launching a second instance.
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `node --test integrations/redpcb-host/tests/project-status-tool.test.mjs`
 
-- [ ] **Step 3: Implement status-only supervision**
+- [x] **Step 3: Implement status-only supervision**
 
 Read the domain service's operational view and binding descriptions. Keep generic adjacent-agent messaging and interruption available only for catalogued owned children. Remove the old `rededa_assign_action` and `rededa_approve_write` registrations and their runtime stores.
 
-- [ ] **Step 4: Verify GREEN and commit**
+- [x] **Step 4: Verify GREEN and commit**
 
 Commit message: `feat(rededa): add project supervision status`
 

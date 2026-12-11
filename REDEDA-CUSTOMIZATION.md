@@ -178,6 +178,12 @@ RedPCB Host 的完整工程编排能力通过 base profile 的 `ctx.storageDomai
 
 上游升级后恢复 [project-agent.js](integrations/redpcb-host/project-agent.js)、[project-tool.js](integrations/redpcb-host/project-tool.js)、[project-instance-tool.js](integrations/redpcb-host/project-instance-tool.js)、[index.js](integrations/redpcb-host/index.js)中的装配和 [business-policy.js](integrations/redpcb-host/business-policy.js)中的执行允许项。确认 package `files` 包含 `project-instance-tool.js`。运行 `node --test integrations/redpcb-host/tests/project-agent.test.mjs integrations/redpcb-host/tests/project-instance-tool.test.mjs integrations/redpcb-host/project-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`，再用一个全新工程验证主控只返回 `assigned`、工程子 Agent 自己启动并到达 `ready`。已有主控启动会话或独立设计会话必须通过主控重新创建受管任务；返回 `legacy_session_requires_migration` 时不要接管、改父会话或复用旧实例。
 
+### 主控结构化监控
+
+主控通过 `rededa_project_status` 查看所属持久工程，只接收工程/子 Agent 身份、设计路径、Agent 活跃状态、所有权状态、任务/实例/绑定阶段、等待标记和失败码。工具不会返回任务正文、问题或答案、工具参数和 transcript，也不会启动、重建或修复工程。`stale` 表示持久工程已不在主控目录，`conflict` 表示同名目录项不再指向精确工程，`unverified` 表示 Host 恢复后尚未完成身份复核；三者都必须人工核对，不能通过创建第二实例自动处理。主控的通用 `send_message` 与 `interrupt_agent` 只允许指向目录中唯一匹配的直属工程子 Agent。
+
+升级时保留 [project-status-tool.js](integrations/redpcb-host/project-status-tool.js)、[business-policy.js](integrations/redpcb-host/business-policy.js)中的状态定义检查和相邻 Agent 目标检查，并确认 [package.json](integrations/redpcb-host/package.json)不再打包 `action-handoff.js`、`controller-approval.js`、`write-proposals.js`。运行 `node --test integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`，再创建两个测试工程，确认主控能区分运行与未运行子 Agent、绑定失败与实例失败，且输出不含任务原文或工程师对话。
+
 受管 PCB 工程师从主控收到完整工程任务后，用 `rededa_list_skills` 查看全部已启用领域 skill，再用 `rededa_read_skill` 按需读取任意列出的正文。读取一个 skill 不会缩减后续可读目录或编辑器工具；主控不再调用 `rededa_assign_action`。升级后运行[skill 目录测试](integrations/redpcb-host/tests/skill-catalog.test.mjs)与[旧动作回归](integrations/redpcb-host/tests/action-handoff.test.mjs)，再验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)只派发完整任务。用户答好可以形成保存任务，但工具结果仍必须由原工程师回报和核验。
 
 ### 矩形板框业务规则
@@ -311,7 +317,7 @@ bash scripts/rededa-audit.sh
 | 最小闭环（2026-12-09） | 能力声明改用 `skills` 数组并覆盖闭环工具、新增 `skills/pcb-min-loop/SKILL.md`、主控规则增加闭环派发段、配置型调用免审批、bundle 默认预设改 `rededa-confirm`；新增 `tests/min-loop.test.mjs` |
 | 业务目录与开发场景（2026-12-10） | 新增 `redpcb/catalog.json` 与动作依赖解析；最小闭环迁入 `bussiness/最小闭环实验` 并改为一次性测试工程的编辑链路冒烟；能力声明只保留原子技能；组合动作通过 `rededa_read_skill` 按需读取依赖；产品配置默认隐藏 development 场景 |
 | 完全权限授权（2026-12-10） | 内置「完全权限」改为常驻授权：[approval.js](integrations/redpcb-host/approval.js) 的 `standingGrant` 对根会话直接放行开板与写入，委派子会话的 `never` 仍拒绝；`not_approved` 增加 `nextStep`；主控规则、README、`cordis.patch.yml` 注释同步；单测覆盖根会话放行与子会话拒绝 |
-| 侧窗体验修复（2026-12-10） | 侧窗吸附编辑器框外、无空间时移屏幕外不覆盖（[window-core.ps1](scripts/rededa-companion/window-core.ps1) `Get-DockedPosition`）；保留用户调整的侧窗尺寸；取消抢焦点（删 `FocusCompanion`）修任务栏闪烁与中文输入法；设计就绪即创建侧窗不等聚焦；页面 `translate="no"` 抑制 Edge 翻译提示；[action-handoff.js](integrations/redpcb-host/action-handoff.js) 交接前 `waitForBinding` 等 MCP 核验，避免工程师首步报「未绑定」 |
+| 侧窗体验修复（2026-12-10） | 侧窗吸附编辑器框外、无空间时移屏幕外不覆盖（[window-core.ps1](scripts/rededa-companion/window-core.ps1) `Get-DockedPosition`）；保留用户调整的侧窗尺寸；取消抢焦点（删 `FocusCompanion`）修任务栏闪烁与中文输入法；设计就绪即创建侧窗不等聚焦；页面 `translate="no"` 抑制 Edge 翻译提示；当时的动作交接会等待 MCP 核验，该旧交接模块现已由持久工程子 Agent 流程取代 |
 | 侧窗身份与启动修复（2026-12-10） | 窗口身份改按专属来宾进程 `CompanionWindow`（删零宽标题标记 `BoundWindow`），修直接开编辑器的独立会话对话后闪退；来宾窗口启动经 CDP 停屏幕外，修创建时桌面闪现黑色大窗 |
 | HOME 冷启动修复（2026-12-11） | [launcher.js](integrations/redpcb-host/launcher.js) 在启动 RedPCB 前复用、等待或补启动 HOME；[launcher.ps1](integrations/redpcb-host/launcher.ps1)用最新 `HomeIpcResponder` 端口、监听 PID 与 `RedEDA.exe` 完整路径共同核验服务，避免把残留注册进程或旧端口当成 HOME 就绪；不干扰其他已打开软件。 |
 

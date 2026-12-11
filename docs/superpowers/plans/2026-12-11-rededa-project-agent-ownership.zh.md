@@ -191,19 +191,19 @@
 - 删除或停止导出：`integrations/redpcb-host/write-proposals.js`
 - 修改：`integrations/redpcb-host/tests/` 下的过时测试
 
-- [ ] **步骤 1：先写失败的监控测试**
+- [x] **步骤 1：先写失败的监控测试**
 
 断言主控可列出每个所属子 agent 的生命周期、任务状态、实例／绑定状态、等待状态和失败代码，但看不到任务正文、问题正文、工具参数或 transcript。断言陈旧或冲突的所有权只会被报告，不能通过启动第二个实例自动修复。
 
-- [ ] **步骤 2：运行聚焦测试并确认 RED**
+- [x] **步骤 2：运行聚焦测试并确认 RED**
 
 运行：`node --test integrations/redpcb-host/tests/project-status-tool.test.mjs`
 
-- [ ] **步骤 3：实现只含状态的监控**
+- [x] **步骤 3：实现只含状态的监控**
 
 读取 domain 服务的 operational view 和绑定描述。通用相邻 agent 消息与中断能力仅允许作用于目录中所属的子 agent。删除旧 `rededa_assign_action`、`rededa_approve_write` 注册及其运行时存储。
 
-- [ ] **步骤 4：确认 GREEN 并提交**
+- [x] **步骤 4：确认 GREEN 并提交**
 
 提交信息：`feat(rededa): add project supervision status`
 
