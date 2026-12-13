@@ -4,17 +4,18 @@
   name: '@deepseek-ai/dsh-permission-presets'
   config:
     presets:
-      read-only: { sandbox: read-only, approval: ask }
-      workspace-write: { sandbox: workspace-write, approval: ask }
-      danger-full-access: { sandbox: danger-full-access, approval: never }
-      rededa-confirm:
+      # An older session with matching knobs but no recognized preset derives the first match.
+      rededa-restricted:
         sandbox: danger-full-access
         approval: ask
-        name: RedEDA 逐次确认
-        description: 主控和旧独立设计会话执行有副作用操作时逐次确认；受管工程子 Agent 直接执行声明能力。
-    # Delegated project children inherit the full-access sandbox needed by their child-only editor
-    # launch and design tools. This preset still governs controller and legacy standalone operations.
-    defaultPreset: rededa-confirm
+        name: 受限模式
+        description: 工程师直接执行常规操作，需要确认时由主控询问。
+      rededa-autonomous:
+        sandbox: danger-full-access
+        approval: ask
+        name: 自主模式
+        description: 工程师直接向用户提问；主控可使用 PowerShell。
+    defaultPreset: rededa-restricted
 - id: user-questions
   config:
     allowDelegated: true
@@ -22,6 +23,6 @@
     - id: redagent-redpcb-host
       name: redagent-redpcb-host
       config:
-        defaultInteractionMode: autonomous
+        defaultInteractionMode: restricted
         # This repository-local RedAgent bundle is the development host. Product hosts omit this flag.
         includeDevelopmentActions: true

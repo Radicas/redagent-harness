@@ -111,6 +111,22 @@ describe('PermissionSelect', () => {
     expect(select).not.toHaveBeenCalled()
   })
 
+  it('offers only the configured RedAgent modes even for a legacy session selection', async () => {
+    const options = [
+      { value: 'rededa-restricted', name: '受限模式' },
+      { value: 'rededa-autonomous', name: '自主模式' },
+    ]
+    const { select } = setup({
+      selection: { currentValue: 'custom' },
+      catalog: { defaultPreset: 'rededa-restricted', defaultOptions: options, options },
+    })
+    fireEvent.click(trigger())
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['受限模式', '自主模式'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '自主模式' }))
+    expect(select).toHaveBeenCalledExactlyOnceWith('rededa-autonomous')
+    await act(async () => {})
+  })
+
   it('closes an open menu on an outside pointer', () => {
     setup()
     fireEvent.click(trigger())

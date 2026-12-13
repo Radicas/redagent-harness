@@ -198,7 +198,7 @@ export function createProjectState(domain, options = {}) {
   return {
     mode(controllerSessionId) {
       identity.parse(controllerSessionId)
-      return controllers.get(controllerSessionId)?.mode ?? defaultMode
+      return controllers.get(controllerSessionId)?.mode ?? options.initialMode?.(controllerSessionId) ?? defaultMode
     },
 
     async setMode(controllerSessionId, mode) {

@@ -1,5 +1,5 @@
 /** Register only for live PCB companion Agents; never accept routing data from tool arguments. */
-export function registerDesignTool(ctx, inspectBoundDesign, isProjectChild = () => false) {
+export function registerDesignTool(ctx, inspectBoundDesign, isProjectChild = () => false, authorizeLocal, bindingState) {
   const sessionId = agent => {
     if (!agent || typeof agent.id !== 'string' || !/^rededa-[a-f0-9]{64}$/.test(agent.id)) return undefined
     if (ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id) return undefined
@@ -28,11 +28,18 @@ export function registerDesignTool(ctx, inspectBoundDesign, isProjectChild = () 
       if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length) {
         return { status: 'unavailable', reason: 'invalid_arguments' }
       }
-      return inspectBoundDesign(id, exec.signal)
+      if (bindingState) {
+        const info = bindingState(id)
+        if (info?.status !== 'ready') return {status:'unavailable',reason:info?.reason ?? info?.status ?? 'unbound'}
+      }
+      const permitted = await authorizeLocal?.(exec, definition.name, {})
+      if (typeof permitted !== 'function' || !permitted() || sessionId(exec.agent) !== id) return {status:'unavailable',reason:'not_approved'}
+      return inspectBoundDesign(id, exec.signal, permitted)
     },
   }
   ctx.effect(() => ctx.tools.include({
     get: (name, scope) => name === definition.name && sessionId(scope) ? definition : undefined,
     getAll: scope => sessionId(scope) ? [definition] : [],
   }), 'redpcb: offer verified design inspection to companion sessions')
+  return definition
 }

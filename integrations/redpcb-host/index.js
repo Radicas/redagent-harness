@@ -2,9 +2,10 @@
 import { loadBusinessActions } from './business-actions.js'
 import { loadBusinessCapabilities } from './business-capabilities.js'
 import { registerBusinessPolicy } from './business-policy.js'
-import { approveOnce } from './approval.js'
+import { approveOnce, rededaMode, registerModeSelection } from './approval.js'
+import { createEngineerAuthorization } from './engineer-authorization.js'
+import { fileOperationScope, supportsEngineerFileTool } from './engineer-files.js'
 import { readFileSync } from 'node:fs'
-import { inspectBoundDesign } from './adapter.js'
 import { registerDesignTool } from './tool.js'
 import { registerProjectTool } from './project-tool.js'
 import { registerProjectInstanceTool } from './project-instance-tool.js'
@@ -37,6 +38,7 @@ export function apply(ctx, config = {}) {
   let checkVerifiedChild = () => false
   let interactionDefinitionCheck = () => false
   let statusDefinitionCheck = () => false
+  let authorizeExternal = () => false
   const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
   const skillCatalog = registerSkillCatalog(ctx, { actions, isManagedChild: agent => checkVerifiedChild(agent) })
@@ -46,7 +48,11 @@ export function apply(ctx, config = {}) {
     capabilities,
     ownsSession: (agent, id) => bindingId(agent) === id,
     directWrites: agent => checkVerifiedChild(agent),
-    authorize: (exec, name, reason) => approveOnce(ctx, exec, name, reason),
+    fileOperationScope,
+    supportsTool: supportsEngineerFileTool,
+    authorize: (exec, name, reason, details) => details.external && checkVerifiedChild(exec.agent)
+      ? authorizeExternal(exec, name, details)
+      : approveOnce(ctx, exec, name, reason),
     tools: Array.isArray(config.exposeTools) ? config.exposeTools : undefined,
   })
   const bindingId = agent => {
@@ -62,13 +68,32 @@ export function apply(ctx, config = {}) {
 
   registerBusinessPolicy(ctx, {
     isManagedChild: agent => checkAssignedChild(agent),
-    isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
+    isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined
+      && (definition === designDefinition || bindings.ensure(agent.id).definitions.includes(definition)),
     isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
     isInteractionDefinition: (agent, definition) => interactionDefinitionCheck(agent, definition),
     isStatusDefinition: (agent, definition) => statusDefinitionCheck(agent, definition),
     projectCatalog,
   })
-  registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkVerifiedChild(agent))
+  const designDefinition = registerDesignTool(ctx, async (id, signal, live) => {
+    const { designPath } = bindings.describe(id)
+    const session = bindings.currentSession(id)
+    if (!session || !live()) return { status: 'unavailable', reason: 'binding_changed' }
+    try {
+      const reply = await session.call('ecad_design_inspect_v1', {}, signal, live)
+      const design = reply?.structuredContent?.design
+      const filename = designPath.split(/[\\/]/u).pop().toLowerCase()
+      if (!live() || reply?.isError || design?.open !== true || typeof design.name !== 'string'
+        || ![filename, filename.slice(0, -5)].includes(design.name.toLowerCase())) return { status: 'unavailable', reason: 'mismatch' }
+      return { status: 'verified', designPath, designName: design.name }
+    } catch {
+      return { status: 'unavailable', reason: signal.aborted ? 'aborted' : 'disconnected' }
+    }
+  }, (_ctx, agent) => checkVerifiedChild(agent), exec => {
+    const id = bindingId(exec.agent)
+    const session = bindings.currentSession(id)
+    return () => !!session && !exec.signal.aborted && bindingId(exec.agent) === id && bindings.currentSession(id) === session
+  }, id => bindings.ensure(id))
   registerMcpTools(ctx, { bindings, projectSessionId })
   ctx.inject(['systemPrompt'], inner => {
     const source = new URL('../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url)
@@ -92,7 +117,23 @@ export function apply(ctx, config = {}) {
     }, 'redpcb: release design bindings with their Agent')
   })
   ctx.inject(['workspaceRegistry', 'sessionPersistence', 'sessions', 'sessionProjections', 'subagents', 'userQuestions', 'workingDirectory', 'sandboxPolicy', 'storageDomain'], async inner => {
-    const projectState = await openProjectState(inner, { defaultMode: defaultInteractionMode })
+    const projectState = await openProjectState(inner, {
+      defaultMode: defaultInteractionMode,
+      initialMode: id => {
+        const controller = inner.agents.get(id)
+        const preset = controller && rededaMode(inner, controller.session)
+        return preset?.slice('rededa-'.length)
+      },
+    })
+    registerModeSelection(inner, projectState)
+    inner.effect(() => {
+      authorizeExternal = createEngineerAuthorization(inner, {
+        controllerOf: agent => checkVerifiedChild(agent) ? inner.agents.get(agent.session.header.parentSession) : undefined,
+        current: (agent, details) => checkVerifiedChild(agent) && bindings.currentSession(agent.id) === details.generation,
+        modeOf: parent => projectState.mode(parent.id),
+      })
+      return () => { authorizeExternal = () => false }
+    })
     inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     inner.effect(() => {
       checkAssignedChild = agent => isAssignedProjectChild(inner, projectState, agent)

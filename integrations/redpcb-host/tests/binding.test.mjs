@@ -55,7 +55,7 @@ function stubAdapter() {
 
 test('each conversation exposes only its own read-only design tools and releases them with the Agent', async () => {
   const { adapter, state } = stubAdapter()
-  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]) })
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), authorize:()=>true })
   const entry = bindings.ensure(first)
   assert.equal(entry.status, 'connecting')
   await waitFor(() => bindings.describe(first)?.status === 'ready')
@@ -75,12 +75,12 @@ test('each conversation exposes only its own read-only design tools and releases
   assert.equal(bindings.describe(first), undefined)
 })
 
-test('an explicit policy can expose mutating tools', async () => {
+test('broad exposure cannot expand the executable operation set', async () => {
   const { adapter } = stubAdapter()
   const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), allowWrites: true })
   bindings.ensure(first)
   await waitFor(() => bindings.describe(first)?.status === 'ready')
-  assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_list', 'mcp__pcb__ecad_delete', 'mcp__pcb__ecad_extra'])
+  assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_list'])
 })
 
 test('a PCB write requires a fresh decision on the same live design and exact arguments', async () => {
@@ -88,8 +88,8 @@ test('a PCB write requires a fresh decision on the same live design and exact ar
   let allow = false
   let whileWaiting = () => {}
   const asks = []
-  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), capabilities: new Map([['ecad_delete', { tool: 'ecad_delete' }]]),
-    authorize: async (exec, name, reason) => { asks.push({name, reason}); whileWaiting(); return allow },
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), capabilities: new Map([['ecad_delete', { tool: 'ecad_delete',skill:'draw' }]]),
+    authorize: async (exec, name, reason, details) => { asks.push({name, reason, ...structuredClone({args:details.args,designPath:details.designPath})}); whileWaiting(); return allow },
   })
   const entry = bindings.ensure(first)
   await waitFor(() => entry.status === 'ready')
@@ -99,7 +99,8 @@ test('a PCB write requires a fresh decision on the same live design and exact ar
   assert.equal((await write.execute(args,{...exec,agent:{session:{id:second}}})).reason,'binding_changed')
   assert.equal(asks.length,0)
   assert.equal((await write.execute(args,exec)).reason,'not_approved');assert.deepEqual(state.calls,[])
-  assert.ok(asks[0].reason.includes('C:/pcb/123.rpcb'));assert.ok(asks[0].reason.includes(JSON.stringify(args)))
+  assert.equal(asks[0].designPath,'C:/pcb/123.rpcb');assert.deepEqual(asks[0].args,args)
+  assert.ok(asks[0].reason.includes(JSON.stringify(args)))
   allow=true;whileWaiting=()=>{args.width=99}
   assert.equal((await write.execute(args,exec)).status,'ok');assert.equal(state.calls[0][1].width,60)
   allow=false;assert.equal((await write.execute(args,exec)).reason,'not_approved')
@@ -128,14 +129,14 @@ test('a managed project child executes every package-declared write without cont
   assert.equal((await write.execute({}, { agent: child, signal: AbortSignal.timeout(1000) })).reason, 'binding_changed')
 })
 
-test('package-declared capabilities remain visible when an explicit list replaces extra queries', async () => {
+test('explicit tools retain declared capabilities but cannot grant unclassified operations', async () => {
   const { adapter } = stubAdapter()
   const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), tools: ['ecad_extra'],
     capabilities: new Map([['ecad_delete', { skills: ['draw-rectangle-outline'] }]]),
   })
   bindings.ensure(first)
   await waitFor(() => bindings.describe(first)?.status === 'ready')
-  assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_delete', 'mcp__pcb__ecad_extra'])
+  assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_delete'])
 })
 
 test('an explicit tool list replaces the curated read-only defaults', async () => {
@@ -143,7 +144,7 @@ test('an explicit tool list replaces the curated read-only defaults', async () =
   const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), tools: ['ecad_delete'] })
   bindings.ensure(first)
   await waitFor(() => bindings.describe(first)?.status === 'ready')
-  assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_delete'])
+  assert.deepEqual(bindings.describe(first).tools, [])
 })
 
 test('a conversation without a matching adapter reports unbound instead of guessing', async () => {
@@ -177,7 +178,7 @@ test('an unverifiable editor yields an unavailable binding, and a later attempt 
 
 test('a failed design call closes the connection and reports why', async () => {
   const { adapter, state } = stubAdapter()
-  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]) })
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), authorize:()=>true })
   const entry = bindings.ensure(first)
   await waitFor(() => bindings.describe(first)?.status === 'ready')
   const tool = entry.definitions[0]

@@ -286,7 +286,7 @@ bash scripts/rededa-audit.sh
 | 密钥 | `$DSH_HOME/.credentials.yaml`（600，`REDEDA_DEFAULT_API_KEY` 指向内网网关） |
 | 模型网关 | `http://192.168.1.137:22080/v1`，`api: openai-completions`，默认模型 `rededa-deepseek-flash-circuit` |
 | 禁用插件（8） | `llm-deepseek`、`llm-deepseek-account`、`deepseek-account`、`deepseek-auth`、`ui-settings-account`、`web-search-deepseek`、`web-deepseek-api`、`ui-account-notifications` |
-| 主题 | `ui-theme.preference: dark`；权限预设由 [RedPCB bundle patch](integrations/redpcb-host/cordis.patch.yml) 定为 `rededa-confirm`（新会话逐次确认）；用户选「完全权限」即本会话常驻授权 |
+| 主题 | `ui-theme.preference: dark`；权限预设由 [RedPCB bundle patch](integrations/redpcb-host/cordis.patch.yml) 提供，默认为 `rededa-restricted`（受限模式），可选 `rededa-autonomous`（自主模式） |
 | 端口 | 3081（3080 留给日常 npx 实例） |
 | 启停 | `/Users/radica/.dsh-redagent/start.sh` / `stop.sh`（`start_new_session` 脱离父 shell） |
 | 工具链 | Node `~/.local/node-v24.23.0`（仓库要求 ≥ 24.22.3）、pnpm 11.28.5 |

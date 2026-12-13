@@ -13,7 +13,7 @@ export function handoffEntry(entries, name) {
 }
 
 /**
- * Deny non-business dispatches after pre-execute policy, including jobs requested outside a model step.
+ * Enforce the controller and engineer tool permissions at dispatch, including jobs outside a model step.
  * @param ctx - dedicated RedAgent host plugin context with live agents and tools.
  * @param options - checkers for host-owned definitions, managed-child identity, and durable child catalog reads.
  */
@@ -27,13 +27,15 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     const root = !design && h.origin === undefined && h.parentSession === undefined
     const engineer = design && (h.origin === undefined && h.parentSession === undefined || isManagedChild(agent))
     if (!root && !engineer) return denied
-    if (name === 'ask_user_question' && !isManagedChild(agent)) return
+    if (name === 'ask_user_question' && (root || h.origin === undefined && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous')) return
+    if (root && (name === 'glob' || name === 'read')) return
+    if (root && name === 'pwsh' && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous') return
     if (name === 'rededa_project' && root) return
     if (root && (name === 'rededa_set_interaction_mode' || name === 'rededa_answer_question')
       && definition && isInteractionDefinition(agent, definition)) return
     if (root && name === 'rededa_project_status' && definition && isStatusDefinition(agent, definition)) return
     if (engineer && name === 'rededa_project_instance' && isManagedChild(agent)) return
-    if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__') && definition && isBoundDefinition(agent, definition))) return
+    if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__')) && definition && isBoundDefinition(agent, definition)) return
     if (engineer && (name === 'rededa_list_skills' || name === 'rededa_read_skill') && definition && isBusinessDefinition(agent, definition)) return
     if (engineer && name === 'rededa_ask_user' && definition && isInteractionDefinition(agent, definition)) return
     if (name === 'send_message') {
