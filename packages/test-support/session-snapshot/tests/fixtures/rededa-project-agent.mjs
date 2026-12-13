@@ -11,6 +11,7 @@ import { registerProjectInstanceTool } from '../../../../../integrations/redpcb-
 import { registerProjectStatusTool } from '../../../../../integrations/redpcb-host/project-status-tool.js'
 import { registerProjectTool } from '../../../../../integrations/redpcb-host/project-tool.js'
 import { openProjectState } from '../../../../../integrations/redpcb-host/project-state.js'
+import { loadBusinessActions } from '../../../../../integrations/redpcb-host/business-actions.js'
 
 export const name = 'rededa-project-agent-snapshot'
 export const inject = [
@@ -73,6 +74,7 @@ export async function apply(ctx) {
 
   registerProjectTool(ctx, {
     attach: request => attachProject({ ...request, ctx: projectContext, projectState }),
+    minLoop: loadBusinessActions({ includeDevelopment: true }).get('pcb-min-loop'),
   })
   let launched = false
   registerProjectInstanceTool(ctx, {

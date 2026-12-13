@@ -256,7 +256,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
  * of the projection. A future approval surface must keep asking without
  * `wait`/`timeout`, or it must gain its own owner-only gate; giving it a timed
  * form makes an approval answerable by a share viewer.
- * @param agent - Live root agent for the owning Session.
+ * @param agent - Exact live agent for the owning Session; delegated agents require `allowDelegated`.
  * @param callId - Continued question identity.
  * @param answer - Complete structured answer batch, one item per question of the call.
  * @returns Whether the question is still continued (`false` when this Session
@@ -271,7 +271,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 /**
  * Let one answer UI hold a live timed wait. Closing the stream releases its claim.
- * @param agent - Live root agent owning the question.
+ * @param agent - Exact live agent owning the question; delegated agents require `allowDelegated`.
  * @param callId - Foreground tool call to attach to.
  * @param signal - Remote stream cancellation, including Client disconnect.
  * @returns One Host-computed remaining duration, or no frames once the wait ended.
@@ -295,20 +295,21 @@ async askTimed( request: AskUserQuestionRequest & { agent: Agent }, callId: Tool
 /**
  * Ask the scoped answerer waterfall and wait for the user's answer.
  *
- * When a caller supplies an agent, human interaction is valid only for the
- * exact live instance of an ordinary Session. Explicit subagent origin
- * rejects delegated callers; historical ordinary forks may retain parent
- * metadata and still ask normally.
+ * When a caller supplies an agent, human interaction requires its exact live
+ * instance. Explicit subagent origin rejects delegated callers by default;
+ * `allowDelegated` permits them without relaxing request scoping or answer
+ * authorization. Historical ordinary forks may retain parent metadata and
+ * still ask normally.
  *
  * @param request Questions, owner agent, and abort signal.
  * @returns The answer chosen or typed by the human.
  * @throws {UserQuestionError} code `ASK_ABORTED` when the supplied signal
  *   is already or becomes aborted, `CALLER_NOT_LIVE` when a supplied agent
- *   is not the registry's exact live instance, `DELEGATED_CALLER` when
- *   that live agent has subagent origin, or `PROVIDER_ERROR`, keeping the
- *   original message, when an answerer fails with a value that is not a
- *   `HarnessError`; a coded `HarnessError` from an answerer keeps its `name`
- *   and `code`.
+ *   is not the registry's exact live instance, `DELEGATED_CALLER` when that
+ *   live agent has subagent origin and `allowDelegated` is false, or
+ *   `PROVIDER_ERROR`, keeping the original message, when an answerer fails
+ *   with a value that is not a `HarnessError`; a coded `HarnessError` from
+ *   an answerer keeps its `name` and `code`.
  */
 async ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>
 ```

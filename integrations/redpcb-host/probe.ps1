@@ -2,6 +2,26 @@
 param([int]$ServerPort = 0, [int]$ClientPort = 0)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+# Collect listeners and established connections together. Unknown listener formats require the typed OS table.
+function Read-LoopbackRows([string[]]$Lines) {
+    $rows = [Collections.Generic.List[object]]::new()
+    foreach ($line in $Lines) {
+        if ($line -notmatch '^\s*TCP\s+127\.0\.0\.1:') { continue }
+        if ($line -notmatch '^\s*TCP\s+127\.0\.0\.1:(\d+)\s+(\d+\.\d+\.\d+\.\d+):(\d+)\s+(\S+)\s+(\d+)\s*$') { return $null }
+        $local = [int]$Matches[1]
+        $remote = $Matches[2]
+        $peer = [int]$Matches[3]
+        $state = $Matches[4]
+        $ownerId = [int]$Matches[5]
+        if ($remote -eq '0.0.0.0' -and $peer -eq 0) {
+            if ($state -cne 'LISTENING') { return $null }
+            $state = 'Listen'
+        } elseif ($state -cne 'ESTABLISHED' -or $remote -ne '127.0.0.1') { continue }
+        $rows.Add([pscustomobject]@{LocalPort=$local;RemoteAddress=$remote;RemotePort=$peer;State=$state;OwningProcess=$ownerId})
+    }
+    return $rows
+}
+if ($MyInvocation.InvocationName -eq '.') { return }
 Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -27,7 +47,12 @@ public static class PcbDesignWindows {
 }
 '@
 # Filter by owner and exact numeric loopback binding, not by guessing ports or reading the last log entry.
-$tcp = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -ErrorAction Stop)
+$tcp = @()
+try {
+    $lines = @(& (Join-Path ([Environment]::SystemDirectory) 'netstat.exe') -ano -p tcp 2>$null)
+    if ($LASTEXITCODE -eq 0) { $tcp = @(Read-LoopbackRows $lines) }
+} catch { $tcp = @() }
+if (!$tcp) { $tcp = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -ErrorAction Stop) }
 $rows = @(foreach ($process in @(Get-Process -Name red_pcb -ErrorAction SilentlyContinue)) {
     $generation = $process.StartTime.ToUniversalTime().Ticks.ToString()
     $ports = @($tcp | Where-Object { $_.State -eq 'Listen' -and $_.OwningProcess -eq $process.Id } | ForEach-Object { [int]$_.LocalPort })

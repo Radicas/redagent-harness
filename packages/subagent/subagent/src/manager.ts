@@ -408,7 +408,9 @@ export class SubagentManager {
             parent,
             cwd,
             seed,
-            meta: childSessionMeta(parent, childDepth, prepared.seed !== undefined, spec.agentPreset),
+            meta: childSessionMeta(
+              parent, childDepth, prepared.seed !== undefined, spec.agentPreset, spec.workspaceFromCwd ? cwd : undefined,
+            ),
             inheritedEventCount,
             delegatedPolicies,
             descriptor,
@@ -475,7 +477,7 @@ export class SubagentManager {
     reservation: SiblingNameReservation | undefined,
     path: string | undefined,
   ): Promise<SubagentActivation> {
-    const { provider, delivery, childId: _childId, name: _name, ...request } = spec
+    const { provider, delivery, childId: _childId, name: _name, workspaceFromCwd: _workspaceFromCwd, ...request } = spec
     const parent = request.parent
     return this.trackStartup(ancestry.root, spec.signal, async (signal) => {
       let activation: Activation | undefined

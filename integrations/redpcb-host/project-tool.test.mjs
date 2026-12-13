@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { registerProjectTool, resolveProjectPath } from './project-tool.js'
 import { registerDesignTool } from './tool.js'
 import { rededaDesignIdentity } from './identity.mjs'
+import { loadBusinessActions } from './business-actions.js'
+import { prepareMinLoop } from './min-loop.js'
 import * as plugin from './index.js'
 
 const check = { action: 'create', name: 'demo' }
@@ -26,10 +31,11 @@ test('paths default to the live cwd and support an explicit directory or complet
   }
 })
 
-function mount(options = {}) {
+function mount(options = {}, preset = 'rededa-restricted') {
   let registry
   const live = new Map(), calls = [], working = { cwd }
   const ctx = {
+    get: name => name === 'permissionPresets' ? { current: () => preset } : undefined,
     agents: { get: id => live.get(id) },
     tools: { include: value => { registry = value; return () => { registry = undefined } } },
     effect: apply => apply(),
@@ -52,6 +58,45 @@ function mount(options = {}) {
   const execute = (args, current = agent, signal = new AbortController().signal) => definition().execute(args, { agent: current, signal })
   return { registry, agent, live, calls, working, execute }
 }
+
+test('only an autonomous development controller can request an isolated smoke board with just a netlist', async () => {
+  const minLoop = loadBusinessActions({ includeDevelopment: true }).get('pcb-min-loop')
+  const request = { action: minLoop.id, netlist: 'C:/input/power/netlist.txt' }
+  const production = mount({}, 'rededa-autonomous')
+  assert.equal(production.registry.get('rededa_project', production.agent).parameters.properties.netlist, undefined)
+  assert.equal((await production.execute(request)).reason, 'invalid_path_or_arguments')
+  const restricted = mount({ minLoop })
+  assert.equal((await restricted.execute(request)).reason, 'autonomous_required')
+  const development = mount({ minLoop }, 'rededa-autonomous')
+  for (const args of [{ path: 'C:/keep.rpcb' }, { netlist: '../power.net' }, { netlist: 'C:/keep.rpcb' }, { task: 'overwrite' }]) {
+    assert.equal((await development.execute({ ...request, ...args })).reason, 'invalid_path_or_arguments')
+  }
+  for (const f of [production, restricted, development]) assert.deepEqual(f.calls, [])
+})
+
+test('repeated smoke runs recognize a binary .txt by its header and keep separate empty output directories', async t => {
+  const scenario = loadBusinessActions({ includeDevelopment: true }).get('pcb-min-loop')
+  const root = await mkdtemp(join(tmpdir(), 'rededa-test-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const input = join(root, 'netlist.txt')
+  const prepare = () => prepareMinLoop(input, scenario, new AbortController().signal, root)
+  assert.equal((await prepare()).reason, 'netlist_unreadable')
+  await writeFile(input, Buffer.from([0, 1, 2]))
+  assert.equal((await prepare()).reason, 'netlist_format_unknown')
+  assert.deepEqual(await readdir(root), ['netlist.txt'])
+  await writeFile(input, 'REDEDA_MAGIC\x01\x00\x00\x00\x00*|')
+  const [one, two] = await Promise.all([prepare(), prepare()])
+  assert.notEqual(one.designPath, two.designPath)
+  for (const run of [one, two]) {
+    assert.equal(run.assignment.action, 'create')
+    assert.equal(run.assignment.background, scenario.body)
+    assert.ok(run.assignment.background.length <= 4000)
+    assert.ok(run.assignment.objective.includes(input))
+    assert.match(run.assignment.objective, /kNetlistV3Logic/u)
+    assert.deepEqual(await readdir(join(run.designPath, '..')), ['export'])
+    assert.deepEqual(await readdir(join(run.designPath, '..', 'export')), [])
+  }
+})
 
 test('only a genuine top-level controller can assign projects', async () => {
   const fixture = mount()

@@ -295,9 +295,10 @@
             "type": "string",
             "enum": [
               "create",
-              "open"
+              "open",
+              "pcb-min-loop"
             ],
-            "description": "Create a new design without overwriting, or open an existing design."
+            "description": "For 最小闭环 use pcb-min-loop with only netlist. For other designs use create or open."
           },
           "path": {
             "type": "string",
@@ -343,6 +344,10 @@
               "type": "string"
             },
             "description": "Known unresolved engineering questions, without asking for host-owned paths or tool details."
+          },
+          "netlist": {
+            "type": "string",
+            "description": "Absolute input netlist for pcb-min-loop. The host selects a fresh test board, outputs and scenario defaults."
           }
         },
         "required": [

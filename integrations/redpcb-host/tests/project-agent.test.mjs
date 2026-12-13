@@ -14,7 +14,7 @@ const assignment = {
 }
 
 function fixture() {
-  const root = { id: 'control', session: { id: 'control', header: {} } }
+  const root = { id: 'control', session: { id: 'control', header: { cwd: 'C:/RedEDA' } } }
   const other = { id: 'other', session: { id: 'other', header: {} } }
   const byId = new Map([[root.id, root], [other.id, other]])
   const headers = new Map(), catalog = [], attachments = [], starts = [], assignments = [], sequence = []
@@ -27,7 +27,10 @@ function fixture() {
   const ctx = {
     agents: { get: childId => byId.get(childId) }, sessions: { get: childId => byId.get(childId)?.session },
     sessionPersistence: { stat: async childId => headers.get(childId) },
-    workspaceRegistry: { archivedSessionIds: [], create: async path => ({ id: path, attachSession: async childId => attachments.push(childId) }) },
+    workspaceRegistry: { archivedSessionIds: [], create: async path => ({ id: path, async attachSession(childId) {
+      assert.equal(headers.get(childId).header.cwd, path)
+      attachments.push(childId)
+    } }) },
     sessionProjections: { snapshot: session => ({ values: session === root.session ? { subagentCatalog: catalog } : { subagent: descriptor } }) },
     subagents: { resolveMaxDepth: () => 1, rootOf: () => root, sendMessage: async (parent, childId, content) => {
       assert.equal(parent, root)
@@ -40,7 +43,8 @@ function fixture() {
       sequence.push('start')
       starts.push(spec)
       const child = { id: spec.childId, session: { id: spec.childId, isOwnSeq: seq => seq === 1,
-        header: { origin: 'subagent', delegationDepth: 1, isSeeded: false, parentSession: spec.parent.id, cwd: spec.cwd } } }
+        header: { origin: 'subagent', delegationDepth: 1, isSeeded: false, parentSession: spec.parent.id,
+          cwd: spec.workspaceFromCwd ? spec.cwd : spec.parent.session.header.cwd } } }
       byId.set(child.id, child)
       headers.set(child.id, { header: child.session.header })
       catalog.push({ id: child.id, mode: 'continuable', name: spec.name, label: spec.label })
@@ -62,6 +66,7 @@ test('fresh assignment is durable before activation and tells the child to launc
   assert.equal(first.action, 'created')
   assert.equal(first.parentSessionId, f.root.id)
   assert.equal(first.workspaceId, 'C:/board')
+  assert.deepEqual(f.attachments, [id])
   assert.deepEqual(f.sequence, ['assign', 'start'])
   assert.deepEqual(f.assignments, [{
     projectId: id,

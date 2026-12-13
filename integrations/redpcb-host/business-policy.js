@@ -1,6 +1,22 @@
 /** Execution allowlist for the dedicated RedAgent host; ordinary DSH hosts do not mount this bundle. */
+import { rededaMode } from './approval.js'
+
 const designId = /^rededa-[a-f0-9]{64}$/u
+const engineeringTools = new Set(['read', 'read_image', 'glob', 'grep', 'write', 'edit', 'apply_patch', 'pwsh', 'bash'])
 const denied = 'RedAgent 不允许通过这个工具或目标执行任务。请使用已绑定的工程渠道；若缺少能力，报告缺口，不要换用其他工具。'
+
+/**
+ * Resolve project access from the owning controller's permission selection, independent of question routing.
+ * @param ctx - host with the live agent registry and permission presets.
+ * @param agent - candidate engineering agent.
+ * @param isVerifiedChild - checks live assignment and verified ownership in this host.
+ * @returns whether this child may run local tools and use the full bound editor catalog.
+ */
+export function hasAutonomousAccess(ctx, agent, isVerifiedChild) {
+  if (!agent || !isVerifiedChild(agent)) return false
+  const parent = ctx.agents.get(agent.session.header.parentSession)
+  return !!parent && rededaMode(ctx, parent.session) === 'rededa-autonomous'
+}
 
 /** Resolve one canonical direct child address from the controller's persisted catalog. */
 export function handoffEntry(entries, name) {
@@ -18,8 +34,15 @@ export function handoffEntry(entries, name) {
  * @param options - checkers for host-owned definitions, managed-child identity, and durable child catalog reads.
  */
 export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefinition = () => false, isInteractionDefinition = () => false,
-  isStatusDefinition = () => false, isManagedChild, projectCatalog = agent =>
+  isStatusDefinition = () => false, isManagedChild, isVerifiedChild, projectCatalog = agent =>
   ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog }) {
+  // The dedicated host denies the generic skill loader. Its automatic catalog can require that very tool.
+  ctx.on('agent/pre-step', async (_event, next) => {
+    const decision = await next()
+    if (decision.kind === 'reject') return decision
+    const messages = decision.messages.filter(message => message.source?.kind !== 'skill-catalog')
+    return messages.length === decision.messages.length ? decision : { ...decision, messages }
+  }, { prepend: true })
   ctx.tools.guard(({ agent, name, arguments: args, definition }) => {
     if (!agent?.session?.header || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id) return denied
     const h = agent.session.header
@@ -27,9 +50,11 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     const root = !design && h.origin === undefined && h.parentSession === undefined
     const engineer = design && (h.origin === undefined && h.parentSession === undefined || isManagedChild(agent))
     if (!root && !engineer) return denied
+    if (name === 'todo_write' && (root || h.origin === 'subagent')) return
     if (name === 'ask_user_question' && (root || h.origin === undefined && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous')) return
     if (root && (name === 'glob' || name === 'read')) return
     if (root && name === 'pwsh' && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous') return
+    if (engineer && engineeringTools.has(name) && hasAutonomousAccess(ctx, agent, isVerifiedChild)) return
     if (name === 'rededa_project' && root) return
     if (root && (name === 'rededa_set_interaction_mode' || name === 'rededa_answer_question')
       && definition && isInteractionDefinition(agent, definition)) return

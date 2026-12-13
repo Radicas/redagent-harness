@@ -37,7 +37,7 @@ export function registerProjectInstanceTool(ctx, {
   const inFlight = new Set()
   const definition = {
     name: toolName,
-    description: 'Start or reuse the RedEDA editor assigned to this project Agent, verify the exact design, and wait for its project tools. Call this first with the action and path from the assignment. Never retry an outcome_unknown result.',
+    description: 'Start or reuse the assigned RedEDA editor and verify the exact design. Call this first with the original assignment action and path, including on resume. Keep create for a created project even when the file exists: a ready instance only rechecks its binding. Never retry an outcome_unknown result.',
     parameters: { type: 'object', additionalProperties: false, required: ['action', 'path'], properties: {
       action: { type: 'string', enum: ['create', 'open'] },
       path: { type: 'string', description: 'Exact design path from the host assignment.' },

@@ -1,16 +1,24 @@
 # RedPCB 工程核验（可选 Host 插件）
 
-`pcb_current_design()` 仅在 PCB 工程侧窗的 Agent 会话里声明。它返回 MCP 核验后的 `designName` 和 `designPath`，或带原因的 `unavailable`；不修改设计。工程身份来自执行中的 Agent 和宿主会话，不接受会话 ID、路径、PID 或地址参数。普通主对话、未绑定的通用子 Agent 和无 Agent 的调用不能借用此工具。主控创建的正式工程子 Agent 需同时匹配真实主控及其持久子会话目录。专用宿主另有业务执行白名单：主控可澄清和发起工程任务；工程子 Agent 可启动自己的实例、读取完整的已启用领域 skill 目录、调用本设计能力并向主控回报。终端、直接文件操作和任意委派等工具不能通过普通工具调度执行。此配置不用于日常开发 DSH。工程子 Agent 用 `rededa_list_skills` 发现目录，再用 `rededa_read_skill` 按需读取正文；读取某一个 skill 不会缩减后续目录或编辑器能力。不要单独复制插件目录部署：主控正文、动作目录、技能正文和能力声明均相对仓库定位，读取失败、依赖无效或正文为空会使插件加载失败。编辑规则后重启独立 RedAgent；不需要启动 PCB 或调用全局 skill 工具。
+`pcb_current_design()` 仅在 PCB 工程侧窗的 Agent 会话里声明。它返回 MCP 核验后的 `designName` 和 `designPath`，或带原因的 `unavailable`；不修改设计。工程身份来自执行中的 Agent 和宿主会话，不接受会话 ID、路径、PID 或地址参数。普通主对话、未绑定的通用子 Agent 和无 Agent 的调用不能借用此工具。主控创建的正式工程子 Agent 需同时匹配真实主控及其持久子会话目录。专用宿主另有业务执行白名单：主控可澄清和发起工程任务；工程子 Agent 可启动自己的实例、读取完整的已启用领域 skill 目录、调用本设计能力并向主控回报。已核验工程师的文件、终端和编辑器权限取决于所属主控的权限预设；任意委派仍被拒绝。此配置不用于日常开发 DSH。工程子 Agent 用 `rededa_list_skills` 发现目录，再用 `rededa_read_skill` 按需读取正文；读取某一个 skill 不会缩减后续目录或编辑器能力。不要单独复制插件目录部署：主控正文、动作目录、技能正文和能力声明均相对仓库定位，读取失败、依赖无效或正文为空会使插件加载失败。编辑规则后重启独立 RedAgent；不需要启动 PCB 或调用全局 skill 工具。
 
 业务动作由[动作目录](../../rededa_bussiness_package/redpcb/catalog.json)登记入口、类型、生命周期和依赖；[能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)只把编辑器工具归给原子技能。宿主根据动作依赖自动形成工具并集，不在能力声明中重复组合动作名。正式动作默认加载；开发场景只有 `includeDevelopmentActions: true` 时可见。仓库本地 bundle 显式打开该开关，因此 `pcb-min-loop` 可用于[一次性测试工程的编辑链路冒烟](../../rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)；未打开该开关的产品配置不暴露该动作，也不注入主控的开发场景说明。该场景不判断制造就绪或可交付。
 
 ## 工程 Agent 持久状态
 
+专用宿主不向模型注入通用 `skill` 工具的自动目录，避免本机编程技能要求工程师调用被策略禁用的工具。工程师仍用 `rededa_read_skill` 读取业务包。主控和受管工程师都可以用 `todo_write` 记录本会话的进度；进度记录失败不阻断独立工程操作。
+
+工程师按任务和原子技能选择等效执行方法。独立步骤无法执行时，工程师先说明原因和缺少的结果，再按当前交互模式询问是否跳过。只有用户明确同意才在原工程继续。未接入交互客户端时，工程师在会话中留下问题和选项并暂停。必须满足的前提、策略拒绝和结果未知的写入不能跳过。
+
+主控可在当前目录之外委派新工程。`workspaceFromCwd: true` 让工程子会话从创建起就归属设计所在目录，供工作区登记、侧窗和实例启动共同核验。旧会话的目录不改写；已登记在错误目录的同名设计仍返回 `directory_conflict`。
+
+开发版自主模式支持[最小闭环](../../rededa_bussiness_package/redpcb/README.md#执行最小闭环)快捷派发。每次调用在用户的 `Downloads` 下独立创建 `rededa-minloop-<随机后缀>/minloop.rpcb` 的父目录和 `export` 子目录。只有工程师启动编辑器。`assigned` 表示任务已投递；工程师结束时自动把最终报告交回主控。网表不可读、格式无法识别或未选自主模式时，派发前返回原因。
+
 完整工程编排能力依赖 base profile 提供的 `ctx.storageDomain`。插件激活时打开具名、版本化的 `rededa_project_agents` domain；其中的 controller 与 project 记录均由 zod schema 在 reopen 时校验，不写入 Session 对话日志。该服务保存全局交互模式、工程与所属子 Agent/主控身份、任务和实例阶段以及受限问题；进程重启后，已有工程记录先标为 `unverified`，此时子 Agent 只能看到用于重新核验的 `rededa_project_instance`，工程、子 Agent、主控、设计路径和工作区路径全部匹配后才恢复 skill、提问和编辑器能力。状态视图只包含身份、阶段、等待标记和失败代码，不包含任务正文、问题正文、选项、工具参数或 transcript。
 
-`defaultInteractionMode` 只决定尚无持久 controller 记录时的默认值，可设为 `autonomous` 或 `restricted`；仓库本地 patch 明确使用 `autonomous`。非法配置在插件加载时失败。domain 无法打开、版本不兼容或记录不符合 schema 时，工程编排工具不会注册；精简 profile 中已有的只读 `pcb_current_design` 仍可独立加载。
+`defaultInteractionMode` 只决定尚无持久 controller 记录时的默认值，可设为 `autonomous` 或 `restricted`；仓库本地 patch 明确使用 `restricted`。非法配置在插件加载时失败。domain 无法打开、版本不兼容或记录不符合 schema 时，工程编排工具不会注册；精简 profile 中已有的只读 `pcb_current_design` 仍可独立加载。
 
-工程子 Agent 只通过 `rededa_ask_user` 提问，两种模式下其他工程工具和权限完全相同。`autonomous` 直接用该子 Agent 的 `ctx.userQuestions` scope 等待用户回答，不通知主控。`restricted` 先持久化唯一问题 ID，再把原问题、说明、选项和多选设置作为 `rededa_restricted_question` 发给所属主控，并立即向子 Agent 返回 `pending`；主控在自己的 `ask_user_question` 中原样询问，然后用 `rededa_answer_question` 把匹配 ID 的答案送回同一工程子 Agent。问题和答案都按持久 ID 幂等处理：消息发送失败时，同一问题或同一答案可重试且不更换 ID；若答案已落盘但回送失败，子 Agent 再次提出同一问题可直接取得该答案。投递采用至少一次语义，接收方必须按问题 ID 去重。只有所属主控可回答。`rededa_set_interaction_mode` 只影响后来提出的问题；已等待的问题仍按原路由完成。受管子 Agent 不能调用通用 `ask_user_question`，避免绕过模式。
+工程子 Agent 通过 `rededa_ask_user` 提问。单独修改提问路由不会授予文件、终端或编辑器权限。`autonomous` 直接用该子 Agent 的 `ctx.userQuestions` scope 等待用户回答，不通知主控。`restricted` 先持久化唯一问题 ID，再把原问题、说明、选项和多选设置作为 `rededa_restricted_question` 发给所属主控，并立即向子 Agent 返回 `pending`；主控在自己的 `ask_user_question` 中原样询问，然后用 `rededa_answer_question` 把匹配 ID 的答案送回同一工程子 Agent。问题和答案都按持久 ID 幂等处理：消息发送失败时，同一问题或同一答案可重试且不更换 ID；若答案已落盘但回送失败，子 Agent 再次提出同一问题可直接取得该答案。投递采用至少一次语义，接收方必须按问题 ID 去重。只有所属主控可回答。`rededa_set_interaction_mode` 只影响后来提出的问题；已等待的问题仍按原路由完成。受管子 Agent 不能调用通用 `ask_user_question`，避免绕过模式。
 
 主控用 `rededa_project_status` 查看自己所有持久工程。每项只包含工程/子 Agent 身份、设计路径、Agent `running`/`inactive`、所有权 `verified`/`unverified`/`stale`/`conflict`、任务阶段、实例阶段、绑定阶段、等待标记和失败码；不包含任务正文、问题正文、答案、工具参数或 transcript。每次子 Agent 运行开始时任务阶段变为 `working`，正常结束、主控中断或异常结束分别落为 `completed`、`interrupted` 或 `failed`；等待受限答案时保持 `waiting`。目录缺失、同名冲突和恢复后未核验状态只会被报告，状态工具不启动软件、不创建替代子 Agent，也不修复所有权。通用 `send_message` 和 `interrupt_agent` 只允许主控指向其持久目录中唯一匹配的直属工程子 Agent；工程子 Agent 仍只能向 `lead` 回报。
 
@@ -20,11 +28,17 @@
 
 ## 工程会话的设计 MCP 绑定
 
+Windows 每次调用前重新读取本机连接表，核对设计、进程代际、监听端口和已连接套接字的归属。系统 `netstat` 不可用、未返回可用记录或监听行格式无法识别时，改用 `Get-NetTCPConnection`。不缓存上一次核验结果。
+
 工程子会话（以及手动打开的旧独立工程会话）由宿主按会话 ID 找到唯一编辑器实例，核验设计后建立常驻 MCP 连接。连接只属于该会话：`mcp__pcb__<工具名>` 只出现在该会话的工具列表里，主控和其他子 Agent 看不到。每次调用前宿主重新核对进程、端口与进程代际；端口被复用或编辑器被替换时调用失败并报告原因，不会落到其他设计上。
 
 会话开场即获得一段绑定说明：当前设计路径、连接状态（连接中 / 已核验 / 不可用及原因）、可用工具名，并要求不要向用户询问路径、MCP 服务、端口或工具选择。编辑器关闭后连接与工具随之撤下；会话销毁时释放连接；编辑器重启换端口后下一次需要工具时重新发现并重新核验。
 
-默认候选是精选的查询/检查工具，以及[业务包能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)中的全部业务工具。能力声明用 `skills` 记录每个工具所属的原子技能；工具是否可见不再取决于当前动作或最近读取的 skill。工程会话只获得当前编辑器实际提供且符合业务参数约束的声明能力。受管工程子 Agent 直接执行这些能力，不创建写入提案，也不回到主控逐次审批；每次调用仍重新核对工程绑定、取消状态和返回结果，绑定变化或结果未知时不会假定成功。保存声明限定空对象参数；返回编辑器回执与绑定路径，不提供独立文件内容验证。手动打开的旧独立工程会话不是受管子 Agent，仍使用自身会话的审批策略。需要额外的、业务包未声明的工具时可以在专用 profile 显式指定：
+主控选择「自主模式」（`rededa-autonomous`）后，归属已核验的工程子 Agent 可直接搜索、读写本机文件并使用宿主提供的 shell。它可使用当前绑定编辑器提供的兼容工具，包括业务包未列出的操作、外部网表导入、PDF 与器件坐标导出，无需逐项授权。新建、换板、另存不走绑定工具；原地保存仍只接受空参数，Gerber 仍写入当前设计的空 `gerber` 目录。切回受限预设后，后续调用按受限权限执行，无需重连编辑器。
+
+Gerber 导出的 `films[].subclasses[].subname` 可使用编辑器返回的 `ETCH/TOP`、`VIA CLASS/BOTTOM` 等图层全名。斜杠只分隔图层类别和子层；Film 名、文件名前后缀仍按单个文件名片段校验。
+
+受限模式和旧独立会话的默认候选是精选的查询/检查工具，以及[业务包能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)中的全部业务工具。能力声明用 `skills` 记录每个工具所属的原子技能；工具是否可见不再取决于当前动作或最近读取的 skill。工程会话只获得当前编辑器实际提供且符合业务参数约束的声明能力。受管工程子 Agent 直接执行这些能力，不创建写入提案，也不回到主控逐次审批；每次调用仍重新核对工程绑定、取消状态和返回结果，绑定变化或结果未知时不会假定成功。保存声明限定空对象参数；返回编辑器回执与绑定路径，不提供独立文件内容验证。手动打开的旧独立工程会话不是受管子 Agent，仍使用自身会话的审批策略。需要额外的、业务包未声明的工具时可以在专用 profile 显式指定：
 
 ```yaml
 - id: redagent-redpcb-host
@@ -59,7 +73,7 @@
 
 Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在当前工作目录新建名为 demo 的 PCB」或「打开 `D:\Boards\demo.rpcb`」。可提交完整路径，也可给文件名和可选目录；省略目录时使用主控会话的实际工作目录。主控只解析路径、保存完整任务背景并创建或恢复唯一的持久工程子 Agent，不执行文件存在性检查、窗口预留或原生启动。返回 `status: "assigned"` 表示任务已交给子 Agent，不表示编辑器或 MCP 已就绪。
 
-新建子 Agent 的首条任务要求它先调用仅受管工程子 Agent 可见的 `rededa_project_instance`，随后立即开始完整工程任务，不等待用户到侧窗重复描述。该工具重新推导设计 hash，要求它等于调用子 Agent 的 ID，并核对所属主控、持久任务、子 Agent 工作区、Windows 平台和 `danger-full-access` sandbox；通过后才检查目录和文件、预留精确设计窗口、启动或复用 RedPCB、核验实际文档并等待 MCP 绑定。实例阶段依次记录 `launching`、`binding`、`ready` 或结构化失败。启动调用已经发出但结果无法确认时记录 `unknown`，同一工具拒绝再次启动；必须先检查编辑器和目标文件，再使用后续恢复控制。
+新建子 Agent 的首条任务要求它先调用仅受管工程子 Agent 可见的 `rededa_project_instance`，随后立即开始完整工程任务，不等待用户到侧窗重复描述。该工具重新推导设计 hash，要求它等于调用子 Agent 的 ID，并核对所属主控、持久任务、子 Agent 工作区、Windows 平台和 `danger-full-access` sandbox；通过后才检查目录和文件、预留精确设计窗口、启动或复用 RedPCB、核验实际文档并等待 MCP 绑定。实例阶段依次记录 `launching`、`binding`、`ready` 或结构化失败。恢复会话时沿用原任务的 `action` 和路径。即使文件已存在，原分配的 `create` 也不改成 `open`；`ready` 实例只重新核验绑定。启动调用已经发出但结果无法确认时记录 `unknown`，同一工具拒绝再次启动；必须先检查编辑器和目标文件，再使用后续恢复控制。
 
 打开要求目标是已有普通文件；新建要求目标尚不存在，并由 RedPCB 在目标路径直接生成空白板。创建遇到已有目标会拒绝，不能改用空文件占位、直接覆盖或未经用户选择切换到打开模式。宿主等文件写盘非空后才进入绑定阶段，并用实际返回路径排除启动到错误文档。
 
@@ -67,7 +81,7 @@ Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在�
 
 同目录的两块板可以在一条主控消息中指定两个不同名称，例如「在当前目录创建 `board_a` 和 `board_b`」。工具用 `names: ["board_a", "board_b"]` 接收这一批请求，分别创建两个持久工程子 Agent；部分派发成功时返回 `partial` 和逐项结果。不要重新派发已经成功的工程。
 
-`rededa_project` 派发本身不启动原生程序。**RedEDA 逐次确认**（`rededa-confirm`）为委派子 Agent 提供启动原生 GUI 和调用声明设计能力所需的 `danger-full-access` sandbox；子 Agent 对这些能力不再逐次申请主控批准。内置 Full access 的审批策略同样为 `never`。本 bundle 已把 `defaultPreset` 设为 `rededa-confirm`；旧主控会话仍是旧预设，需要 `/permission rededa-confirm` 或新建会话。独立设计侧窗不是受管工程子 Agent，仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance` 或绑定编辑器工具，即使缓存了定义也会在任何原生操作前被拒绝。
+`rededa_project` 派发本身不启动原生程序。两个 RedEDA 预设均提供启动原生 GUI 所需的 `danger-full-access` sandbox；单靠该 sandbox 不会授予自主权限。默认预设为 `rededa-restricted`，在所属主控会话选择 `/permission rededa-autonomous` 可启用自主权限。独立设计侧窗不是受管工程子 Agent，仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance` 或绑定编辑器工具，即使缓存了定义也会在任何原生操作前被拒绝。
 
 **首版限制：** 本机 RedEDA 3.0 R3 的原生新建在非 ASCII 路径出现了标题已显示但没有落盘的情况。因此新建需要现有本地目录、支持硬链接的卷，且完整路径只含可打印 ASCII 字符；打开已存在的设计不受 ASCII 限制，仍需匹配实际编辑器标题。子会话与侧窗共用稳定 ID，已有子会话归原主控，其他主控不能接管；宿主重启后需先打开原主控，再向冷态工程子 Agent 投递完整任务。旧版主控启动的工程会话和独立设计会话返回 `legacy_session_requires_migration`，不会被静默改造成受管子 Agent；迁移必须通过主控重新创建工程任务。
 

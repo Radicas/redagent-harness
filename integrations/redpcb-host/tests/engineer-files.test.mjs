@@ -25,8 +25,20 @@ test('import grants identify a single real netlist; Gerber is limited to the nat
   for(const bad of [{...args,netlist_path:design},{...args,netlist_path:net+':data'},{...args,extra_path:design},{...args,netlist_path:dir+'\\..\\bad.txt'}]) assert.equal((await fileOperationScope('import_netlist',bad,design)).kind,'blocked')
   const gerber = {settings:{gerber_path:output,prefix:'',suffix:'.gbr'},films:[{film_name:'TOP',need_export:1}]}
   assert.equal((await fileOperationScope('export_gerber',gerber,design)).kind,'inside')
+  const films = ['BOTTOM', 'TOP'].map((side, index) => ({
+    film_name: side, film_index: index, need_export: 1,
+    subclasses: ['ETCH', 'PIN', 'VIA CLASS'].map(name => ({ parentname: side, subname: `${name}/${side}` })),
+  }))
+  const both = { ...gerber, films }
+  assert.equal((await fileOperationScope('export_gerber', both, design, true)).scope, output)
+  for (const subname of ['../TOP', '/TOP', 'ETCH/', 'ETCH/./TOP', 'ETCH\\TOP', 'ETCH/..']) {
+    const invalid = { ...gerber, films: [{ ...films[0], subclasses: [{ parentname: 'TOP', subname }] }] }
+    assert.equal((await fileOperationScope('export_gerber', invalid, design, true)).kind, 'blocked')
+  }
+  assert.equal((await fileOperationScope('export_gerber', { ...gerber, films: [{ film_name: 'ETCH/TOP' }] }, design, true)).kind, 'blocked')
   assert.equal((await fileOperationScope('export_gerber',{...gerber,settings:{...gerber.settings,gerber_path:dir}},design)).kind,'blocked')
   assert.equal((await fileOperationScope('export_gerber',{...gerber,films:[{film_name:'../escape'}]},design)).kind,'blocked')
   await writeFile(path.join(output,'existing.gbr'),'keep')
   assert.equal((await fileOperationScope('export_gerber',gerber,design)).kind,'blocked')
+  assert.equal((await fileOperationScope('export_gerber', both, design, true)).kind, 'blocked')
 })

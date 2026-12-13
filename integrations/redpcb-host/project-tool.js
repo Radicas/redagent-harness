@@ -1,5 +1,7 @@
 /** Controller-only parsing and assignment for RedEDA project children. */
 import { win32 as path } from 'node:path'
+import { rededaMode } from './approval.js'
+import { prepareMinLoop } from './min-loop.js'
 
 const drive = /^[a-z]:[\\/]/iu
 const reserved = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu
@@ -84,24 +86,41 @@ const properties = {
 }
 
 /** Register assignment only on a live top-level controller; native RedEDA work belongs to the child. */
-export function registerProjectTool(ctx, { attach }) {
+export function registerProjectTool(ctx, { attach, minLoop }) {
   const inFlight = new Set()
+  const inputs = minLoop ? {
+    ...properties,
+    action: { type: 'string', enum: ['create', 'open', 'pcb-min-loop'], description: 'For 最小闭环 use pcb-min-loop with only netlist. For other designs use create or open.' },
+    netlist: { type: 'string', description: 'Absolute input netlist for pcb-min-loop. The host selects a fresh test board, outputs and scenario defaults.' },
+  } : properties
   const definition = {
     name: toolName,
     description: 'Create or resume one durable RedEDA project Agent and give it the complete assignment. The project Agent, not this controller, launches and owns the editor. Use one call per user request; do not use another tool to launch RedEDA.',
-    parameters: { type: 'object', additionalProperties: false, properties, required: ['action'] },
+    parameters: { type: 'object', additionalProperties: false, properties: inputs, required: ['action'] },
     output: { schema: { type: 'object' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     presentCall: args => ({ card: 'generic', title: 'Assign RedEDA project', rawInput: args }),
     async execute(args, exec) {
       const { agent, signal } = exec
       if (!isMain(ctx, agent)) return result('validate', 'not_controller')
       const pair = args && Object.hasOwn(args, 'names')
+      const smoke = args?.action === 'pcb-min-loop'
       let paths, assignment
       try {
         const cwd = ctx.workingDirectory.get(agent.session)
         const pathKeys = ['action', 'name', 'directory', 'path']
         assignment = assignmentOf(args)
-        if (pair) {
+        if (smoke) {
+          if (!minLoop || Object.keys(args).some(key => key !== 'action' && key !== 'netlist')) invalid()
+          pathParts(args.netlist)
+          if (!drive.test(args.netlist) || args.netlist.length > 3200 || !/\.(?:net|tel|txt|asc)$/iu.test(args.netlist)) invalid()
+          if (rededaMode(ctx, agent.session) !== 'rededa-autonomous') {
+            return result('validate', 'autonomous_required', { nextStep: '请在主控选择自主模式后再执行最小闭环。' })
+          }
+          const prepared = await prepareMinLoop(path.normalize(args.netlist), minLoop, signal)
+          if (prepared.status !== 'prepared') return prepared
+          paths = [prepared.designPath]
+          assignment = prepared.assignment
+        } else if (pair) {
           const allowed = new Set(['action', 'names', 'directory', 'task', 'background', 'constraints', 'acceptance', 'unresolvedQuestions'])
           if (!Array.isArray(args.names) || args.names.length !== 2 || Object.keys(args).some(key => !allowed.has(key))) invalid()
           paths = args.names.map(name => resolveProjectPath(cwd, { action: args.action, name,
@@ -113,14 +132,14 @@ export function registerProjectTool(ctx, { attach }) {
           if (Object.keys(args).some(key => !allowed.has(key))) invalid()
           paths = [resolveProjectPath(cwd, pathArgs)]
         }
-      } catch { return result('validate', 'invalid_path_or_arguments') }
+      } catch { return result('validate', signal.aborted ? 'cancelled' : 'invalid_path_or_arguments') }
       const assign = async designPath => {
         const pathKey = designPath.toLowerCase()
         if (inFlight.has(pathKey)) return result('assign', 'project_busy', { designPath })
         inFlight.add(pathKey)
         try {
           signal.throwIfAborted()
-          const child = await attach({ ctx, agent, designPath, signal, assignment })
+          const child = await attach({ ctx, agent, designPath, signal, assignment, reportToController: smoke })
           if (child.status !== 'assigned' || child.mode !== 'child' || !child.workspaceId || !child.sessionId
             || child.parentSessionId !== agent.id) return result('assign', child.reason ?? 'assignment_not_verified', { designPath })
           return { ...child, status: 'assigned', designPath }

@@ -66,12 +66,13 @@ describe('subagent working directories', () => {
     await run.dispose()
   })
 
-  it.each(['relative', 'absolute'])('retains an explicit %s directory when a continuable child cold-resumes', async (form) => {
+  it.each(['relative', 'absolute', 'independent'])('retains an explicit %s directory when a continuable child cold-resumes', async (form) => {
     const { ctx, parent, origin, first, second } = await fixture()
     const selected = await realpath(second)
     const started = await ctx.subagents.startActivation({
       delivery: 'caller',
       provider: 'spawn', label: 'directory child',
+      ...form === 'independent' ? { workspaceFromCwd: true } : {},
       parent, cwd: form === 'absolute' ? second : 'second', prompt: [{ type: 'text', text: 'child' }],
       signal: new AbortController().signal,
     })
@@ -82,9 +83,18 @@ describe('subagent working directories', () => {
     })
     await vi.waitFor(() => { expect(ctx.agents.get(started.childId)).toBeUndefined() })
     using observed = await ctx.sessionQuery.observeSession(started.childId)
-    expect(observed.header.cwd).toBe(origin)
+    expect(observed.header.cwd).toBe(form === 'independent' ? second : origin)
     const last = observed.events.findLast(event => event.type === 'workspace-root/change')
-    expect(last?.data).toMatchObject({ cwd: selected })
+    expect(last?.data.cwd ?? observed.header.cwd).toBe(selected)
+  })
+
+  it.each([{ provider: 'fork', cwd: 'first' }, { provider: 'spawn' }])('rejects an unsupported independent workspace with $provider', async (options) => {
+    const { ctx, parent } = await fixture()
+    await expect(ctx.subagents.startActivation({
+      ...options, workspaceFromCwd: true, delivery: 'caller', label: 'independent child',
+      parent, prompt: [{ type: 'text', text: 'child' }], signal: new AbortController().signal,
+    })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' })
+    expect(ctx.agents.list()).toEqual([parent])
   })
 
   it('rolls back a local child whose setup realm has no directory service', async () => {

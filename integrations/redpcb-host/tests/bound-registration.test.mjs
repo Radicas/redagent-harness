@@ -80,6 +80,9 @@ test('the binding prompt states the design and forbids asking the user for envir
   assert.match(text, /mcp__pcb__ecad_list/u)
   assert.match(text, /Do not ask the user for the design path/u)
   assert.equal(options.text({ session: { id: 'controller' } }), '')
+  assert.doesNotMatch(text, /Autonomous access/u)
+  described.autonomous = true
+  assert.match(options.text({ session: { id: targetId, header: { origin: 'subagent' } } }), /Autonomous access: use file and shell tools/u)
 
   described = { status: 'unavailable', reason: 'ambiguous', designPath: undefined, tools: [], totalTools: 0 }
   const unavailable = options.text({ session: { id: targetId } })

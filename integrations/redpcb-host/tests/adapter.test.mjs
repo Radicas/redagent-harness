@@ -1,12 +1,36 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { createInspector } from '../adapter.js'
 import { rededaDesignIdentity } from '../identity.mjs'
 
 const designPath = 'C:/pcb/123.rpcb'
 const sessionId = (await rededaDesignIdentity(designPath)).id
+
+test('Windows probe keeps the server-side socket owner and falls back on an unrecognized listener', { skip: process.platform !== 'win32' }, async () => {
+  const source = fileURLToPath(new URL('../probe.ps1', import.meta.url))
+  const command = `. $env:REDPCB_PROBE
+$rows = @(Read-LoopbackRows @(
+  ' TCP 0.0.0.0:3010 0.0.0.0:0 LISTENING 111'
+  ' TCP 127.0.0.1:3010 0.0.0.0:0 LISTENING 123'
+  ' TCP 127.0.0.1:3010 127.0.0.1:4900 ESTABLISHED 123'
+  ' TCP 127.0.0.1:4900 127.0.0.1:3010 ESTABLISHED 444'
+  ' TCP 127.0.0.1:3010 127.0.0.1:4900 TIME_WAIT 0'
+))
+$rows.Count
+($rows | Where-Object State -eq 'Listen').OwningProcess
+($rows | Where-Object { $_.State -eq 'Established' -and $_.LocalPort -eq 3010 -and $_.RemotePort -eq 4900 }).OwningProcess
+$null -eq (Read-LoopbackRows @(' TCP 127.0.0.1:3010 0.0.0.0:0 LISTENING 123',' TCP 127.0.0.1:5000 0.0.0.0:0 UNKNOWN 123'))
+$null -eq (Read-LoopbackRows @(' TCP 127.0.0.1:3010 truncated'))`
+  const { stdout } = await promisify(execFile)('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+    env: { ...process.env, REDPCB_PROBE: source }, windowsHide: true, timeout: 15000,
+  })
+  assert.deepEqual(stdout.trim().split(/\s+/u), ['3', '123', '123', 'True', 'True'])
+})
 
 test('inspect verifies ownership before sending any RPC; a different editor receives no calls', async t => {
   const messages = []

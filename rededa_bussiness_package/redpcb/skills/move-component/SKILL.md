@@ -16,17 +16,16 @@ description: 按指定偏移量或目标坐标移动当前 PCB 中的指定器�
 
 ## 怎么做
 
-1. **获取可移动对象标识**：`find_by_name` 返回的 `component` token 可能不被移动工具接受。调用 `ecad_objects_list_v1`，按位号查询 `component` 类型的可编辑视图，再取该器件下 `symbol` 子对象的 token。查询类型应为 `component`；若填 `symbol`，结果会是 `total:0`，这表示查询类型不对，不代表器件不存在。
-2. 调用移动工具（参考：`ecad_move_by_token_v1`），传入 `symbol` token 与偏移/目标参数。
+1. 用 `design_findbyname_query_v1` 确认位号唯一、已放置，记录当前位置和单位。用 `ecad_objects_list_v1` 按 `refdes` 精确查询 `component`，设 `view: "editable"`、`editable_only: true`，取唯一、未锁定对象的 `token`。RedEDA 3.0 的移动工具会解析它关联的封装，不需要查找 `symbol` 子对象。`editable_token` 为空不影响使用可编辑器件自身的 `token`。
+2. 调用 `ecad_move_by_token_v1`，将该 `component` 的 token 放进 `tokens` 数组。`x_delta`、`y_delta` 是当前板单位下的相对位移，按板精度取整。若给出目标位置，先减去当前位置。
 
 ## 怎么知道做成了
 
-移动工具返回成功；若工具返回移动前后坐标或支持再查一次位置，核对坐标确实按预期变化后向用户汇报新位置与偏移量。明确说明未自动保存。
+单个器件应返回 `moved: 1`。按位号重新查找，核对新位置等于原位置加实际传入的偏移量，再汇报结果。明确说明未自动保存。
 
 ## 没做成或说不准时
 
-- **一次写入后旧 token 立刻失效**：`move` 成功会返回新的器件 token，拿旧 token 再操作会报 `OBJECT_TOKEN_STALE`（或 “Object token could not be resolved”）。同一器件连做多次操作时，每次都用最近一次返回的 token，不要缓存。
-- **按 `symbol` 类型查询返回 `total:0`**：改用 `component` 类型查询，再从结果中读取 `symbol` 子对象。查询结果为空不代表板上没有该器件。
-- **找不到器件或 token 类型不匹配**：停止并说明原因（例如未找到对应 `symbol`），不拿错误对象硬试。
+- **写入尝试会使旧 token 失效**：后续操作必须按位号重新枚举。
+- **找不到唯一可编辑器件或 token 类型不匹配**：停止并说明原因，不尝试移动引脚或其他对象。
 - **器件被锁定或工具拒绝移动**：按回执说明原因，不强行解锁。
 - **调用超时或结果未知**：可能已移动，**禁止自动重试**（重复相对偏移会导致位置翻倍偏离），提示用户到界面核对。

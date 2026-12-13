@@ -16,12 +16,13 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  * @param tools - additional raw tool names to expose; package-declared capabilities are always included, and omission also uses the adapter's curated read-only defaults.
  * @param capabilities - editor tools assigned to atomic business skills.
  * @param directWrites - identifies managed project children whose package-declared writes need no controller approval.
+ * @param autonomousAccess - checks the current owner's permission for this project session at discovery and dispatch.
  * @param timeoutMs - budget for one discover, connect, verify, and list attempt.
  * @param retryDelayMs - quiet period before a failed binding retries.
  * @param now - clock used for the retry delay.
  * @returns idempotent `ensure`, `dispose`, and detached `describe` operations.
  */
-export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), authorize, directWrites = () => false,
+export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), authorize, directWrites = () => false, autonomousAccess = () => false,
   supportsTool = () => true, fileOperationScope = () => undefined, onSessionClosed, ownsSession = (agent, id) => agent?.session?.id === id,
   timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
   const entries = new Map()
@@ -41,7 +42,11 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       entry = { sessionId, status: 'idle', reason: undefined, designPath: undefined, tools: [], definitions: [], session: undefined, retryAt: 0, disposing: false }
       entries.set(sessionId, entry)
     }
-    if (entry.status === 'ready' || entry.status === 'connecting' || entry.disposing || now() < entry.retryAt) return entry
+    if (entry.status === 'ready') {
+      refreshAccess(entry)
+      return entry
+    }
+    if (entry.status === 'connecting' || entry.disposing || now() < entry.retryAt) return entry
     entry.status = 'connecting'
     entry.reason = undefined
     const attempt = signal ?? AbortSignal.timeout(timeoutMs)
@@ -63,7 +68,7 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       }
       entry.session = session
       entry.tools = session.tools
-      refresh(entry, adapter)
+      refresh(entry, adapter, autonomousAccess(entry.sessionId))
       entry.status = 'ready'
       entry.reason = undefined
     } catch (error) {
@@ -80,21 +85,29 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
     entry.definitions = []
   }
 
-  function refresh(entry, adapter) {
-    entry.definitions = entry.tools.filter(exposureFor(adapter)).filter(tool => {
+  function refreshAccess(entry) {
+    const autonomous = autonomousAccess(entry.sessionId)
+    if (entry.autonomous !== autonomous) refresh(entry, adapters.match(entry.sessionId), autonomous)
+  }
+
+  function refresh(entry, adapter, autonomous) {
+    const exposed = exposureFor(adapter)
+    entry.definitions = entry.tools.filter(tool => {
       const cap = capabilities.get(tool.rawName)
       const external = adapter.externalQueries?.includes(tool.rawName)
       const query = (adapter.approvalFreeTools ?? adapter.defaultTools)?.includes(tool.rawName)
-      if (!supportsTool(tool.rawName) || !cap && !query && !external) return false
+      if (!supportsTool(tool.rawName, autonomous)) return false
+      if (!autonomous && (!exposed(tool) || !cap && !query && !external)) return false
       return compatibleCapability(external ? { arguments: 'empty-object' } : cap, tool)
-    })
-      .map(tool => definition(entry, adapter, tool))
+    }).map(tool => definition(entry, adapter, tool, autonomous))
+    entry.autonomous = autonomous
   }
 
-  function definition(entry, adapter, tool) {
+  function definition(entry, adapter, tool, autonomous) {
     const capability = capabilities.get(tool.rawName)
     const external = adapter.externalQueries?.includes(tool.rawName) === true
     const empty = external || capability?.arguments === 'empty-object'
+    const mayWrite = capability ? capability.approval !== 'free' : autonomous && !tool.readOnly && !external
     const generation = entry.session
     return {
       name: `mcp__${adapter.kind}__${tool.rawName}`,
@@ -103,15 +116,16 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       output: { schema: { type: 'object' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
       presentCall: args => ({ card: 'generic', title: `${adapter.label} ${tool.rawName}`, rawInput: args }),
       async execute(args, exec) {
-        const current = () => entries.get(entry.sessionId) === entry && entry.session === generation && entry.status === 'ready' && entry.tools.includes(tool) && ownsSession(exec.agent, entry.sessionId)
+        const current = () => entries.get(entry.sessionId) === entry && entry.session === generation && entry.status === 'ready'
+          && entry.tools.includes(tool) && ownsSession(exec.agent, entry.sessionId) && autonomousAccess(entry.sessionId) === autonomous
         if (!current()) return { status: 'unavailable', reason: 'binding_changed' }
         if (!args || typeof args !== 'object' || Array.isArray(args)) return { status: 'unavailable', reason: 'invalid_arguments' }
         if (empty && Object.keys(args).length > 0) return { status: 'unavailable', reason: 'in_place_only' }
         const approvedArgs = structuredClone(args)
-        const classify = () => fileOperationScope(tool.rawName, approvedArgs, entry.designPath)
+        const classify = () => fileOperationScope(tool.rawName, approvedArgs, entry.designPath, autonomous)
         const file = await classify()
         if (file?.kind === 'blocked') return { status: 'unavailable', reason: 'unsupported_file_operation' }
-        const needsAccess = external || file?.kind === 'outside'
+        const needsAccess = !autonomous && (external || file?.kind === 'outside')
         let authorized = true
         if (needsAccess || capability && capability.approval !== 'free' && !directWrites(exec.agent)) {
           const reason = `工程：${entry.designPath}\n操作：${tool.rawName}\n本次参数：${JSON.stringify(approvedArgs)}\n仅批准本次调用。`
@@ -129,7 +143,7 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
         const result = await call(entry, tool.rawName, approvedArgs, exec.signal, preflight)
         if (result.status === 'ok' && capability?.verification === 'editor-reply-only') return { ...result,
           verification: { designPath: entry.designPath, evidence: 'editor_reply', independentDiskCheck: false }, guidance: capability.report }
-        return capability && capability.approval !== 'free' && (result.status === 'unavailable' || result.status === 'cancelled') ? { ...result, outcome: 'unknown', nextStep: '先核验设计，不要自动重发写请求。' } : result
+        return mayWrite && (result.status === 'unavailable' || result.status === 'cancelled') ? { ...result, outcome: 'unknown', nextStep: '先核验设计，不要自动重发写请求。' } : result
       },
     }
   }
@@ -173,8 +187,10 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
   function describe(sessionId) {
     const entry = entries.get(sessionId)
     if (entry === undefined) return undefined
+    if (entry.status === 'ready') refreshAccess(entry)
     return {
       status: entry.status,
+      autonomous: entry.autonomous === true,
       reason: entry.reason,
       designPath: entry.designPath,
       tools: entry.definitions.map(tool => tool.name),

@@ -14,7 +14,7 @@ description: 在当前 PCB 上按指定 class/subclass 创建矩形对象（Rect
 - **class/subclass 要显式给**：`CONDUCTOR`（铜）/ `BOARD GEOMETRY` / `PACKAGE GEOMETRY` / `MANUFACTURING` / `KEEPOUT`。class 真名带空格，写法以本机层表为准（拿不准先用 `design_draw_line_layers_inspect_v1` 列层表，不要按字面拼）。
 - **fill 与层要匹配**：`unfilled` 只允许非导体层；导体层用 `dynamic_solid` / `dynamic_crosshatch` / `static_solid` / `static_crosshatch`。
 - **几何与单位**：`draw` 模式给两个对角点，`place` 模式给宽高；坐标为当前板单位（常见 mil，1 mm = 39.3700787 mil）。
-- **可选参数**：角部样式（直角/斜切/圆角，圆角退让不超过短边一半）、栅格（`none` 或 custom）、网络（只有导体层有意义）。
+- **可选参数**：角部样式（直角/斜切/圆角，圆角退让不超过短边一半）、栅格（`none` 或 custom）、网络（只有导体层有意义）。指定网络时先用 `design_findbyname_query_v1` 按 `object_type: "net"`、`match_mode: "exact"` 核对全名；没有精确匹配时，近似名称只用于向用户列出候选，不能自行选取。
 - **用途由对应技能判断**：板框层选择见 `draw-rectangle-outline`；合并条件见 `merge-copper`。
 
 ## 怎么做

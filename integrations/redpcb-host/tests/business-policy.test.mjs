@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { registerBusinessPolicy } from '../business-policy.js'
@@ -13,6 +16,28 @@ const { default: Tools } = await load('@deepseek-ai/dsh-tools')
 const native = await load('@deepseek-ai/dsh-tool-registry-native')
 const { executeModelToolFixture, executeDefinitionFixture } = await load('@deepseek-ai/dsh-tool-testkit')
 
+test('RedAgent omits the automatic catalog for its denied skill loader but preserves the assignment and user input', async t => {
+  const ctx = new Context()
+  t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(Projection)
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(Tools)
+  const assignment = { source: { kind: 'agent-message' }, content: [{ type: 'text', text: 'Read the board skill.' }] }
+  const user = { source: { kind: 'user' }, content: [{ type: 'text', text: 'skill-catalog' }] }
+  const catalog = { source: { kind: 'skill-catalog' }, content: [{ type: 'text', text: 'Always call skill before proceeding.' }] }
+  ctx.on('agent/pre-step', async (_event, next) => {
+    const decision = await next()
+    return decision.kind === 'reject' ? decision : { ...decision, messages: [...decision.messages, catalog] }
+  })
+  const before = () => ctx.waterfall('agent/pre-step', {}, async () => ({ kind: 'enter', messages: [user, assignment] }))
+  const policy = ctx.plugin({ inject: ['tools'], apply(inner) { registerBusinessPolicy(inner, {}) } })
+  await policy
+  assert.deepEqual((await before()).messages, [user, assignment])
+  assert.deepEqual(await ctx.waterfall('agent/pre-step', {}, async () => ({ kind: 'reject' })), { kind: 'reject' })
+  await policy.dispose()
+  assert.deepEqual((await before()).messages, [user, assignment, catalog])
+})
+
 test('RedAgent permits controller file inspection and keeps design tools on the bound engineer', async () => {
   const ctx = new Context()
   const id = `rededa-${'a'.repeat(64)}`
@@ -23,9 +48,11 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
   const agents = new Map([root, child, side, other].map(a => [a.id, a]))
   const catalog = [{ id, name, mode: 'continuable', label: `RedPCB project ${id}` }]
   const calls = []
-  const denied = ['edit', 'write', 'run_code', 'workflow', 'subagent', 'subagent_fork', 'schedule_create', 'plugin_manager', 'future_tool']
+  const denied = ['skill', 'run_code', 'workflow', 'subagent', 'subagent_fork', 'schedule_create', 'plugin_manager', 'future_tool']
+  const local = ['edit', 'write', 'apply_patch', 'read_image', 'grep', 'pwsh', 'bash']
   const inputs = { read: { file_path: 'C:/inputs/netlist.txt' }, glob: { path: 'C:/business', pattern: '**/SKILL.md' } }
   let preset = 'rededa-restricted'
+  let verified = true
   try {
     ctx.provide('agents', { get: id => agents.get(id) })
     ctx.provide('permissionPresets', { current: session => session === root.session ? preset : 'danger-full-access' })
@@ -36,7 +63,7 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
     const safePcb = 'mcp__pcb__inspect'
     const readSkill = 'rededa_read_skill', listSkills = 'rededa_list_skills'
     const askProject = 'rededa_ask_user', setMode = 'rededa_set_interaction_mode', answerProject = 'rededa_answer_question', projectStatus = 'rededa_project_status'
-    const definitions = new Map([...denied, ...Object.keys(inputs), 'pwsh', 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'interrupt_agent', 'ask_user_question', askProject, setMode, answerProject, projectStatus, listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
+    const definitions = new Map([...denied, ...local, ...Object.keys(inputs), 'todo_write', 'rededa_project', 'rededa_project_instance', 'rededa_assign_action', 'rededa_approve_write', 'send_message', 'interrupt_agent', 'ask_user_question', askProject, setMode, answerProject, projectStatus, listSkills, readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
       name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'object' }, render: () => [{ type: 'text', text: 'ok' }] },
       execute: async () => { calls.push(name); return {} },
     }]))
@@ -49,6 +76,7 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
         || (agent === root && [definitions.get(setMode), definitions.get(answerProject)].includes(d)),
       isStatusDefinition: (agent, d) => agent === root && d === definitions.get(projectStatus),
       isManagedChild: agent => agent === child,
+      isVerifiedChild: agent => verified && agent === child,
       projectCatalog: agent => agent === root ? catalog : [],
     }) } })
     await fiber
@@ -58,7 +86,9 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
       assert.equal(calls.length - before, result.isError ? 0 : 1)
       return !result.isError
     }
-    for (const n of denied) for (const a of [root, child, side, other, undefined]) assert.equal(await run(a, n), false, n)
+    for (const n of [...denied, ...local]) for (const a of [root, child, side, other, undefined]) assert.equal(await run(a, n), false, n)
+    for (const a of [root, child]) assert.equal(await run(a, 'todo_write'), true)
+    for (const a of [side, other, undefined]) assert.equal(await run(a, 'todo_write'), false)
     for (const [n, args] of Object.entries(inputs)) {
       assert.equal(await run(root, n, args), true, n)
       for (const a of [child, side, other, { ...root }, undefined]) assert.equal(await run(a, n, args), false, n)
@@ -67,10 +97,19 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
     assert.equal(await run(root, 'pwsh', command), false)
     preset = 'danger-full-access'
     assert.equal(await run(root, 'pwsh', command), false)
+    assert.equal(await run(child, 'pwsh', command), false)
     preset = 'rededa-autonomous'
     assert.equal(await run(root, 'pwsh', command), true)
-    for (const a of [child, side, other, { ...root }, undefined]) assert.equal(await run(a, 'pwsh', command), false)
+    for (const n of [...local, ...Object.keys(inputs)]) {
+      assert.equal(await run(child, n, inputs[n] ?? command), true, n)
+      for (const a of [side, other, { ...child }, undefined]) assert.equal(await run(a, n), false, n)
+    }
+    for (const n of [...denied, 'rededa_project', setMode, 'mcp__pcb__foreign']) assert.equal(await run(child, n), false, n)
+    verified = false
+    assert.equal(await run(child, 'write'), false)
+    verified = true
     preset = 'rededa-restricted'
+    assert.equal(await run(child, 'write'), false)
     assert.equal(await run(root, 'rededa_project'), true)
     assert.equal(await run(child, 'rededa_project'), false)
     assert.equal(await run(root, 'rededa_project_instance'), false)
@@ -119,13 +158,18 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
   } finally { await ctx.fiber.dispose() }
 })
 
-test('the controller can find and read the minimum-loop catalog outside its session directory', async t => {
+test('controller inspection and autonomous child file access work outside the session directory', async t => {
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
   const cwd = fileURLToPath(new URL('../', import.meta.url))
   const pkg = new URL('../../../rededa_bussiness_package/', import.meta.url)
   const root = { id: 'controller', session: { id: 'controller', header: { cwd }, isOwnSeq: () => true } }
-  ctx.provide('agents', { get: id => id === root.id ? root : undefined })
+  const id = `rededa-${'c'.repeat(64)}`
+  const child = { id, session: { id, header: { origin: 'subagent', parentSession: root.id, cwd }, isOwnSeq: () => true } }
+  const agents = new Map([[root.id, root], [id, child]])
+  let preset = 'rededa-autonomous'
+  ctx.provide('agents', { get: id => agents.get(id) })
+  ctx.provide('permissionPresets', { current: session => session === root.session ? preset : 'danger-full-access' })
   const loadFrom = (workspace, plugin) => import(pathToFileURL(createRequire(new URL(
     `../../../packages/${workspace}/package.json`, import.meta.url,
   )).resolve(`@deepseek-ai/dsh-${plugin}`)).href)
@@ -139,14 +183,24 @@ test('the controller can find and read the minimum-loop catalog outside its sess
   await ctx.plugin(await loadFrom('fs/tool-fs', 'tool-fs'))
   await ctx.plugin((await loadFrom('fs/tool-fs-search', 'subprocess-local')).default)
   await ctx.plugin(await loadFrom('fs/tool-fs-search', 'tool-fs-search'), { sampleOverCapGlobResults: true })
-  await ctx.plugin(await import('../index.js'))
+  await ctx.plugin({ inject: ['tools', 'agents'], apply(inner) {
+    registerBusinessPolicy(inner, { isManagedChild: agent => agent === child, isVerifiedChild: agent => agent === child })
+  } })
 
-  const run = async (name, args) => {
-    const result = await executeModelToolFixture(ctx, { name, arguments: args, agent: root, callId: `verify-${name}`, signal: new AbortController().signal })
+  const run = async (name, args, agent = root) => {
+    const result = await executeModelToolFixture(ctx, { name, arguments: args, agent, callId: `verify-${name}`, signal: new AbortController().signal })
     const text = result.content.map(part => part.text).join('\n')
     assert.ok(!result.isError, text)
     return text
   }
   assert.match(await run('glob', { path: fileURLToPath(pkg), pattern: '**/catalog.json' }), /catalog\.json/u)
   assert.match(await run('read', { file_path: fileURLToPath(new URL('redpcb/catalog.json', pkg)) }), /pcb-min-loop/u)
+  const dir = await mkdtemp(join(tmpdir(), 'rededa-engineer-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file_path = join(dir, 'export.txt')
+  await run('write', { file_path, content: 'board A' }, child)
+  assert.match(await run('read', { file_path }, child), /board A/u)
+  preset = 'rededa-restricted'
+  await assert.rejects(run('write', { file_path, content: 'changed' }, child), /RedAgent 不允许/u)
+  assert.equal(await readFile(file_path, 'utf8'), 'board A')
 })

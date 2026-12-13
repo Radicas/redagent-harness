@@ -16,8 +16,8 @@ description: 按指定角度旋转当前 PCB 中的指定器件。当用户要�
 
 ## 怎么做
 
-1. **获取可编辑对象标识**：用 `ecad_objects_list_v1` 按位号查询 `component` 类型，再取结果中 `symbol` 子对象的 token。旋转工具不接受 `component` token；查询类型填 `symbol` 会返回 `total:0`。
-2. 调用旋转工具（参考：`ecad_rotate_by_token_v1`），传入 `symbol` token 与角度；**枢轴点显式传器件当前位置**，不要指望省略时有个稳妥默认值（省缺时的默认枢轴未核验）。
+1. 用 `design_findbyname_query_v1` 读回唯一已放置器件的当前位置和角度。用 `ecad_objects_list_v1` 按 `refdes` 精确查询 `component`，设 `view: "editable"`、`editable_only: true`，取唯一、未锁定对象的 `token`。RedEDA 3.0 的旋转工具会解析它关联的封装，无需查找 `symbol` 子对象。
+2. 调用 `ecad_rotate_by_token_v1`，将该 `component` 的 token 放进 `tokens` 数组。`angle_deg` 为相对角度，正数逆时针、负数顺时针。原地旋转时用刚读回的器件位置作为 `origin_x`、`origin_y`，不要用移动前的坐标或包围框中心代替。
 
 ## 怎么知道做成了
 
@@ -26,6 +26,6 @@ description: 按指定角度旋转当前 PCB 中的指定器件。当用户要�
 ## 没做成或说不准时
 
 - **旋转后坐标没变**：旋转只改变 `rotation`，不改变位置。不要因此判断操作未生效或重发；再次旋转会叠加角度。
-- **旧 token 立刻失效**：`rotate` 成功返回新 token，继续用旧 token 会报 `OBJECT_TOKEN_STALE`。连续旋转时每次都用最新 token。
+- **写入尝试会使旧 token 失效**：后续操作必须按位号重新枚举。
 - **器件不存在、已锁定或工具拒绝**：停止并报告工具返回的实际原因。
 - **调用超时或结果未知**：可能已旋转，**禁止自动重试**（重复旋转会导致角度叠加错误），提示用户到界面确认当前朝向。

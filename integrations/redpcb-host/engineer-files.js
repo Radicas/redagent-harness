@@ -11,9 +11,16 @@ const identifier = value => typeof value === 'string' && /^k[A-Za-z0-9]+$/u.test
 const netEnums = new Set(['source','netlist_type','netlist_v3_type','import_mode','system_rules_input_option'])
 const netFlags = new Set(['update_locked_footprint','remove_changed_tracks','define_custom_properties','overwrite_all_logical_data','reuse_existing_device_files'])
 const segment = value => typeof value === 'string' && /^[\w .-]*$/u.test(value) && !value.includes('..') && !device.test(value)
+// RedEDA returns a layer as CLASS/SUBCLASS, e.g. VIA CLASS/TOP. Film names remain filename segments.
+function layerName(value) {
+  if (typeof value !== 'string') return false
+  const parts = value.split('/')
+  return parts.length <= 2 && parts.every(part => segment(part) && part.trim() && part.trim() !== '.')
+}
+
 function safeSubclass(sub) {
   return simple(sub) && Object.entries(sub).every(([key,value]) =>
-    Number.isFinite(value) || (['parentname','subname'].includes(key) && segment(value)))
+    Number.isFinite(value) || (key === 'parentname' && segment(value)) || (key === 'subname' && layerName(value)))
 }
 
 function safeFilm(film) {
@@ -22,13 +29,17 @@ function safeFilm(film) {
       || (key === 'subclasses' && Array.isArray(value) && value.every(safeSubclass)))
 }
 
-const unverifiable = new Set(['pdf_set','pdf_export','plctxt_set','plctxt_export','ecad_file_new_pcb_v1','ecad_file_save_as_v1'])
+const statefulExports = new Set(['pdf_set', 'pdf_export', 'plctxt_set', 'plctxt_export'])
 
-/** Whether this tool can operate without choosing a different board or using an unverifiable output path.
+/** Keep board selection with the instance owner. Stateful exports need autonomous file access.
  * @param rawName Editor capability name.
+ * @param autonomous Whether the controller granted autonomous engineering access.
  * @returns False for tools excluded regardless of their arguments.
  */
-export function supportsEngineerFileTool(rawName) { return !unverifiable.has(rawName) }
+export function supportsEngineerFileTool(rawName, autonomous = false) {
+  if (/^ecad_file_(?:new|open|save_as)(?:_|$)/u.test(rawName)) return false
+  return autonomous || !statefulExports.has(rawName)
+}
 
 async function actual(value, directory) {
   if (process.platform !== 'win32' || !local(value)) return undefined
@@ -42,11 +53,13 @@ async function actual(value, directory) {
  * @param rawName Editor capability name.
  * @param args Actual wire arguments.
  * @param designPath Host-verified current design path, not supplied by the model.
+ * @param autonomous Whether the engineer can access local files without a per-file grant.
  * @returns An exact file scope, a denial, or undefined for tools handled by the action policy.
  */
-export async function fileOperationScope(rawName,args,designPath) {
-  if (!supportsEngineerFileTool(rawName)) return blocked
+export async function fileOperationScope(rawName, args, designPath, autonomous = false) {
+  if (!supportsEngineerFileTool(rawName, autonomous)) return blocked
   if (['ecad_file_save_v1','ecad_file_exit_v1'].includes(rawName)) return empty(args) ? undefined : blocked
+  if (autonomous && rawName === 'import_netlist') return undefined
   if (rawName !== 'import_netlist' && rawName !== 'export_gerber') return undefined
   if (!simple(args) || !local(designPath)) return blocked
   try {

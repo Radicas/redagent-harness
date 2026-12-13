@@ -1,7 +1,7 @@
 /** Profile-local Host plugin for RedPCB project launch, read-only design inspection, and the design-bound MCP connection. */
 import { loadBusinessActions } from './business-actions.js'
 import { loadBusinessCapabilities } from './business-capabilities.js'
-import { registerBusinessPolicy } from './business-policy.js'
+import { hasAutonomousAccess, registerBusinessPolicy } from './business-policy.js'
 import { approveOnce, rededaMode, registerModeSelection } from './approval.js'
 import { createEngineerAuthorization } from './engineer-authorization.js'
 import { fileOperationScope, supportsEngineerFileTool } from './engineer-files.js'
@@ -48,6 +48,7 @@ export function apply(ctx, config = {}) {
     capabilities,
     ownsSession: (agent, id) => bindingId(agent) === id,
     directWrites: agent => checkVerifiedChild(agent),
+    autonomousAccess: id => hasAutonomousAccess(ctx, ctx.agents.get(id), checkVerifiedChild),
     fileOperationScope,
     supportsTool: supportsEngineerFileTool,
     authorize: (exec, name, reason, details) => details.external && checkVerifiedChild(exec.agent)
@@ -68,6 +69,7 @@ export function apply(ctx, config = {}) {
 
   registerBusinessPolicy(ctx, {
     isManagedChild: agent => checkAssignedChild(agent),
+    isVerifiedChild: agent => checkVerifiedChild(agent),
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined
       && (definition === designDefinition || bindings.ensure(agent.id).definitions.includes(definition)),
     isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
@@ -154,7 +156,7 @@ export function apply(ctx, config = {}) {
       statusDefinitionCheck = statusTool.isDefinition
       return () => { if (statusDefinitionCheck === statusTool.isDefinition) statusDefinitionCheck = () => false }
     })
-    registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }) })
+    registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }), minLoop: actions.get('pcb-min-loop') })
     registerProjectInstanceTool(inner, {
       projectState,
       isManagedChild: agent => isAssignedProjectChild(inner, projectState, agent),

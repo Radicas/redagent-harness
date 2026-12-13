@@ -278,6 +278,9 @@ export class SubagentRuntime extends TypertRemoteService {
     if (spec.childId !== undefined && provider.prepareContinuable === undefined) {
       throw new SubagentError('reserved child ids require a local backend', 'UNSUPPORTED_CAPABILITY')
     }
+    if (spec.workspaceFromCwd && (!spec.cwd || provider.prepareContinuable === undefined || provider.inheritsParentContext)) {
+      throw new SubagentError('an independent workspace requires an explicit cwd and a local provider without inherited history', 'UNSUPPORTED_CAPABILITY')
+    }
     assertSubagentMaxDepth(spec.maxDepth)
     this.assertCapabilities(provider, spec)
     const manager = this.requireManager()

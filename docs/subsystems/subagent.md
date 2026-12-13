@@ -51,6 +51,8 @@ interface SubagentActivationSpec extends Omit<SubagentStartRequest, 'label' | 's
   readonly name?: string
   /** Optional reserved identity for a local child; external backends allocate their own ids. */
   readonly childId?: SessionId
+  /** Use the explicit starting directory as the durable workspace of a fresh local child without inherited history. */
+  readonly workspaceFromCwd?: true
   /** Cancellation before publication; callers own later cancellation through dispose. */
   readonly signal: AbortSignal
   /** Parent delivery notifies the model; caller delivery only returns the result. Local children always enter the parent catalog. */

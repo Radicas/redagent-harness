@@ -89,7 +89,11 @@ export function projectHandoff({ designPath, cwd, assignment }) {
     `Workspace: ${cwd}`,
     `Required first action: call rededa_project_instance with ${JSON.stringify({ action: assignment.action, path: designPath })}.`,
     'After the tool reports ready, begin the assigned engineering work immediately with the project tools available in this conversation.',
+    'Use rededa_read_skill for engineering instructions. Progress tracking is optional. If a bookkeeping tool fails, leave it unused and continue independent engineering work. Do not spend a turn announcing each step.',
+    'When the binding reports autonomous access, use local files and shell commands directly for project inputs and outputs. Keep PCB edits on the bound editor.',
     'When user input is required, call rededa_ask_user. Do not call the generic ask_user_question tool or ask the controller by ordinary message.',
+    'Use a documented equivalent method when available within the assignment. If only an independent step is blocked, explain the failure and missing result, and ask whether to skip that step or stop. Continue on the same design only after explicit agreement. Report skipped steps separately.',
+    'A pending, cancelled or unavailable question is not consent. If there is no question provider, leave the actual question and choices in this conversation and pause. Never skip required prerequisites, override a policy denial or repeat a write with unknown outcome.',
   ]
   if (assignment.originalRequest !== undefined) lines.push(`Original request: ${assignment.originalRequest}`)
   if (assignment.objective !== undefined) lines.push(`Objective: ${assignment.objective}`)
@@ -108,7 +112,7 @@ async function markAssignmentFailure(projectState, id, code) {
 }
 
 /** Create or resume the exact durable child and deliver the full project assignment. */
-export async function attachProject({ ctx, agent, designPath, signal, assignment, projectState }) {
+export async function attachProject({ ctx, agent, designPath, signal, assignment, projectState, reportToController = false }) {
   if (!agent || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id || agent.session.header.origin || projectId(agent.id)) {
     return unavailable('not_controller')
   }
@@ -145,8 +149,8 @@ export async function attachProject({ ctx, agent, designPath, signal, assignment
   let action = 'restored'
   try {
     if (!record) {
-      const activation = await ctx.subagents.startActivation({ parent: agent, childId: id, cwd, name: nameFor(id),
-        label: projectLabel(id), provider: 'spawn', delivery: 'caller', maxDepth: Math.min(maxDepth ?? 1, 1), signal,
+      const activation = await ctx.subagents.startActivation({ parent: agent, childId: id, cwd, workspaceFromCwd: true, name: nameFor(id),
+        label: projectLabel(id), provider: 'spawn', delivery: reportToController ? 'parent' : 'caller', maxDepth: Math.min(maxDepth ?? 1, 1), signal,
         prompt: [{ type: 'text', text: projectHandoff({ designPath, cwd, assignment }) }],
       })
       void activation.result.catch(async error => {
