@@ -1,7 +1,7 @@
 /** Main-window orchestration for a named Windows PCB document. Neither the child nor the model chooses the binding. */
 import { lstat, stat } from 'node:fs/promises'
 import { win32 as path } from 'node:path'
-import { approveOnce } from './approval.js'
+import { approveOnce, rededaMode } from './approval.js'
 import { rededaDesignIdentity } from './identity.mjs'
 
 const drive = /^[a-z]:[\\/]/iu
@@ -83,8 +83,10 @@ export function registerProjectTool(ctx, { launch, attach, reserve }) {
       const action=args?.action
       if (!isMain(ctx,agent)) return result('validate','not_controller')
       // A GUI process is not confined to the Session's workspace root, even for an open-only request.
-      if (ctx.sandboxPolicy.resolve({session:agent.session}).mode !== 'danger-full-access') {
-        return result('validate','permission_required',{nextStep:'Select the RedEDA 逐次确认 or Full access permission preset in the controller conversation. Do not use another tool to launch the editor.'})
+      const mode = rededaMode(ctx, agent.session)
+      const launchAllowed = () => mode !== undefined && rededaMode(ctx, agent.session) === mode && ctx.sandboxPolicy.resolve({session:agent.session}).mode === 'danger-full-access'
+      if (!launchAllowed()) {
+        return result('validate','permission_required',{nextStep:'Select the RedEDA restricted or autonomous permission preset in the controller conversation. Do not use another tool to launch the editor.'})
       }
       if (process.platform !== 'win32') return result('validate','unsupported_platform')
       const pair = args && Object.hasOwn(args,'names')
@@ -118,11 +120,12 @@ export function registerProjectTool(ctx, { launch, attach, reserve }) {
           const reason=`${action==='create'?'新建':'打开'} RedPCB 工程并关联工程会话：${designPath}。仅限本次操作，不授权编辑或保存。`
           if (!await approveOnce(ctx,exec,toolName,reason)) return result('approval','not_approved',{designPath,
             nextStep:'The user rejected this launch or no approval answerer was available. Ask before retrying and do not launch the editor another way.'})
-          if (!isMain(ctx,agent) || ctx.sandboxPolicy.resolve({session:agent.session}).mode !== 'danger-full-access') return result('approval','permission_required',{designPath})
+          if (!isMain(ctx,agent) || !launchAllowed()) return result('approval','permission_required',{designPath})
           try { release=await reserve(identity.id) } catch { return result('reserve','reservation_unavailable',{designPath}) }
           if (typeof release !== 'function') return result('reserve','reservation_unavailable',{designPath})
           phase='launch'
           signal.throwIfAborted()
+          if (!isMain(ctx,agent) || !launchAllowed()) return result('approval','permission_required',{designPath})
           const opened=await launch({action,designPath,signal})
           if (opened.status!=='ready') {
             if (opened.reason==='already_exists') return conflict(designPath)

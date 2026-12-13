@@ -138,7 +138,7 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 | 首次打开 / 左下角 | 不弹出 DeepSeek 登录引导；左下角保留设置，不显示登录和意见反馈 | Windows 独立配置 `%USERPROFILE%\.dsh-redagent\profiles\web\cordis.patch.yml`：`ui-settings-models.config.credentialOnboarding: false`，`ui-settings-account.disabled: true`。两项不影响本地 Web 服务的访问认证。 |
 | 设置 | 导航只显示「通用设置」和「自定义 API」。后者只列出已配置的自定义接口，没有接口时直接显示创建表单；不删除内置模型配置 | `ui-settings-general` 仍允许内部 ID `models`；`ui-settings-models/src/client/index.ts` 将它注册为 `CustomApiSection`，`ModelsSection.tsx` 按 `entry.declared` 筛选。 |
 | 新会话 | 工作区和模型选择仍可见，不显示「标准模式」下拉框；默认模式不变 | `ui-conversation/src/client/skeleton/ConversationContent.tsx` 的 `heroWorkspaceRow` 不渲染 `conversation.hero.agentPreset`。 |
-| 新会话权限 | 默认选「RedEDA 逐次确认」，开板/写入走弹窗审批；用户改选内置「完全权限」时，该预设本身就是常驻授权，开板/写入直接放行、不再弹窗 | [插件 bundle patch](integrations/redpcb-host/cordis.patch.yml) 的 `permission.config.defaultPreset: rededa-confirm`；`never` 视为常驻授权的判定在 [approval.js](integrations/redpcb-host/approval.js) 的 `standingGrant`，只对无 `origin`、无 `parentSession` 的根会话生效。旧会话仍是旧预设，用 `/permission rededa-confirm` 或新建会话。 |
+| 新会话权限 | 只展示「受限模式」和「自主模式」，默认受限；独立 3081 和普通 3080 的菜单互不影响 | [插件 bundle patch](integrations/redpcb-host/cordis.patch.yml) 的 `permission.config.defaultPreset: rededa-restricted`；编辑器操作的白名单与授权见[工程工具策略](integrations/redpcb-host/README.md#工程会话的设计-mcp-绑定)。 |
 
 ### Windows 外置 PCB 聊天框
 
@@ -148,17 +148,19 @@ DSH 是「一切皆插件 + 颜色全走 token」的架构，所以我们的定�
 
 ### PCB 工程身份查询（可选 Host 插件）
 
-[RedPCB Host 插件](integrations/redpcb-host/README.md)只向 PCB 工程会话提供无参工具 `pcb_current_design()`，普通主对话不提供。宿主按调用会话的 ID 找到唯一窗口，从所属进程的 IPv4 回环监听端口发现 MCP，通过 `ecad_design_inspect_v1` 核对设计名。查询结果只证明查询时刻的身份；不开放修改、保存，也不代表整个 Agent 的其他工具都被隔离。前端与插件共用 [v1 身份算法](integrations/redpcb-host/identity.mjs)，原有工程会话无需迁移。
+[RedPCB Host 插件](integrations/redpcb-host/README.md)只向 PCB 工程会话提供无参工具 `pcb_current_design()`，普通主对话不提供。宿主按调用会话的 ID 找到唯一窗口，从所属进程的 IPv4 回环监听端口发现 MCP，通过 `ecad_design_inspect_v1` 核对设计名。查询结果只证明查询时刻的身份；不开放修改、保存，也不代表整个 Agent 的其他工具都被隔离。前端与插件共用 [v1 身份算法](integrations/redpcb-host/identity.mjs)，原有工程会话无需迁移。升级后保留 [ui-workspace 客户端构建配置](packages/client/ui-workspace/tsdown.config.ts)对该模块的定位，运行 `pnpm run build` 检查编译产物也能引用同一实现。
 
 换机或升级时只在 RedAgent 的 Web profile 安装、启用此本地 bundle，不要挂到普通 DSH 实例或全局 MCP 列表。升级后从两个真实工程侧窗分别询问「我绑定的是哪个设计？」，检查工具结果中的路径，而不是只看模型文字；窗口、进程或端口有歧义时应返回不可验证，不应选择其他设计。
 
 ### PCB 工程会话的设计 MCP 绑定
 
-工程子会话由 [RedPCB 插件](integrations/redpcb-host/README.md)在宿主侧绑定：按会话 ID 找到唯一编辑器实例，核验设计后保持 MCP 连接，把 `mcp__pcb__<工具名>` 只暴露给该会话，并在系统提示中写明设计路径、连接三态（连接中 / 已核验 / 不可用）与「不要询问环境」的要求。模型因此无需询问路径、MCP 服务或端口；编辑器关闭后工具随连接撤下。工具是否可见和是否允许执行独立判断。业务动作的入口、生命周期和依赖来自[动作目录](rededa_bussiness_package/redpcb/catalog.json)，候选接口与免审批配置调用来自只归属原子技能的[能力声明](rededa_bussiness_package/redpcb/capabilities.json)；[动作加载器](integrations/redpcb-host/business-actions.js)解析依赖闭包，[能力加载器](integrations/redpcb-host/business-capabilities.js)校验工具声明。保存按[业务规则](rededa_bussiness_package/redpcb/skills/save-pcb/SKILL.md)报告回执，不自动关闭或宣称独立落盘验证；审批与显式清单的区别见[工程工具策略](integrations/redpcb-host/README.md#工程会话的设计-mcp-绑定)。主控开板和工程写入按会话预设审批：「RedEDA 逐次确认」下逐次批准，未批准不发送；内置「完全权限」下由该预设直接放行。受管工程师的 `never` 来自委派，不获得该授权，写入仍回到原主控的 `rededa_approve_write`。仅在独立 RedAgent 启用原生工具调度与此宿主策略。升级后恢复 [business-policy.js](integrations/redpcb-host/business-policy.js) 的执行检查和 [approval.js](integrations/redpcb-host/approval.js) 的一次性确认与常驻授权判定。运行 `node --test integrations/redpcb-host/tests/business-actions.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs integrations/redpcb-host/tests/approval.test.mjs integrations/redpcb-host/tests/connection-lifecycle.test.mjs integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/project-tool.test.mjs` 核对目录解析、拒绝后零执行、完全权限不询问，及已建立连接不被建连超时取消。
+独立 RedAgent 的[权限菜单](integrations/redpcb-host/cordis.patch.yml)只有「受限模式」（默认）和「自主模式」。工程师没有通用 PowerShell 权限。升级后仅重启使用独立 profile 的 RedAgent（3081），刷新并新建主控会话；核对两项菜单，普通 DSH（3080）不应改变。旧自定义权限不会自动获得自主授权。保留[执行白名单](integrations/redpcb-host/business-policy.js)，运行 `node --test integrations/redpcb-host/tests/business-policy.test.mjs` 检查侧窗无法借用主控工具。
+
+工程子会话由 [RedPCB 插件](integrations/redpcb-host/README.md)在宿主侧绑定：按会话 ID 找到唯一编辑器实例，核验设计后保持 MCP 连接，把 `mcp__pcb__<工具名>` 只暴露给该会话，并在系统提示中写明设计路径、连接三态（连接中 / 已核验 / 不可用）与「不要询问环境」的要求。模型因此无需询问路径、MCP 服务或端口；编辑器关闭后工具随连接撤下。工具是否可见和是否允许执行独立判断。业务动作的入口、生命周期和依赖来自[动作目录](rededa_bussiness_package/redpcb/catalog.json)，候选接口与免审批配置调用来自只归属原子技能的[能力声明](rededa_bussiness_package/redpcb/capabilities.json)；[动作加载器](integrations/redpcb-host/business-actions.js)解析依赖闭包，[能力加载器](integrations/redpcb-host/business-capabilities.js)校验工具声明。保存按[业务规则](rededa_bussiness_package/redpcb/skills/save-pcb/SKILL.md)报告回执，不自动关闭或宣称独立落盘验证；审批与显式清单的区别见[工程工具策略](integrations/redpcb-host/README.md#工程会话的设计-mcp-绑定)。受限模式下，工程师调用编辑器工具前由用户在主控确认；自主模式下，工程师可直接执行当前动作对当前设计允许的操作。可申请的额外操作在原主控显示授权范围（包括自主模式），用户可选一次、本会话或拒绝；无法核验目标的操作拒绝执行。升级后恢复[授权路由](integrations/redpcb-host/engineer-authorization.js)和[文件范围检查](integrations/redpcb-host/engineer-files.js)，运行 `node --test integrations/redpcb-host/tests/engineer-authorization.test.mjs integrations/redpcb-host/tests/engineer-files.test.mjs`，用两个不同工程检查授权不会跨工程使用。
 
 升级后核对：`integrations/redpcb-host/` 下仍有 `binding.js`、`prompt.js`、`mcp-tools.js`、`adapters/{registry,pcb}.js`，且 `index.js` 仍注册 `registerMcpTools` 与 `registerBindingPrompt`。用两个真实设计验收：两侧窗分别询问可用工具与设计路径，结果各自只对应本设计；在主控会话中不应出现 `mcp__pcb__` 工具；关闭其中一个编辑器后该侧窗报告不可用原因，另一个侧窗不受影响。单测覆盖这些路径：`node --test integrations/redpcb-host/tests/binding.test.mjs integrations/redpcb-host/tests/bound-registration.test.mjs integrations/redpcb-host/tests/handoff.test.mjs`。
 
-受管工程师的写入在原主控回合审批，不修改委派策略。升级时保留 [主控审批工具](integrations/redpcb-host/controller-approval.js)、[一次性提案](integrations/redpcb-host/write-proposals.js) 及业务白名单中的 `rededa_approve_write`。主控只显示待审操作，原工程师核验同一绑定后执行；主控的批准回执不是写入成功。提案只在宿主内存保留，重启不能复用授权。用 `node --test integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/write-proposals.test.mjs` 离线核对拒绝和一次性放行。
+受限模式的编辑器操作在原主控回合审批。升级时保留 [主控审批工具](integrations/redpcb-host/controller-approval.js)、[一次性提案](integrations/redpcb-host/write-proposals.js) 及业务白名单中的 `rededa_approve_write`。主控只显示待审操作，原工程师核验同一绑定后执行；主控的批准回执不是写入成功。提案只在宿主内存保留，重启不能复用授权。用 `node --test integrations/redpcb-host/tests/delegated-approval.test.mjs integrations/redpcb-host/tests/write-proposals.test.mjs` 离线核对拒绝和一次性放行。
 
 受管 PCB 工程师的业务动作由原主控用 `rededa_assign_action` 明确交接，普通消息不能切换写工具。组合动作只把流程正文直接交给工程师；工程师用 `rededa_read_skill` 按需读取当前动作依赖的原子技能，不能读取未声明技能，动作替换后旧读取定义失效。升级后运行[动作交接测试](integrations/redpcb-host/tests/action-handoff.test.mjs)核对读取范围，再验证“画完未保存 → 主控建议保存 → 用户答好 → 原工程师原地保存”：运行[委派与保存回归](integrations/redpcb-host/tests/delegated-approval.test.mjs)，并核对[主控规则](rededa_bussiness_package/主控Agent/skill.md)中的交接要求。用户答好确定任务，不能代替写盘审批。
 
@@ -192,7 +194,7 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 ### 开发期 PCB 编辑链路冒烟
 
-仓库本地 RedAgent bundle 把 `includeDevelopmentActions` 设为 `true`，因此主控可以把开发场景 `pcb-min-loop` 派给工程师。主控必须新建可丢弃测试板并一次给全场景输入；工程师按[场景正文](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)执行第 0 步预检和后续 17 步，每次改设计的调用仍由主控 `rededa_approve_write` 逐次审批。用户可见结果是编辑链路、委派、按需技能读取、审批、导出、保存与退出的证据；即使全部通过，也不表示 PCB 已通过 DRC、完成布线或可制造。
+仓库本地 RedAgent bundle 把 `includeDevelopmentActions` 设为 `true`，因此主控可以把开发场景 `pcb-min-loop` 派给工程师。主控必须新建可丢弃测试板并一次给全场景输入；工程师按[场景正文](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)执行第 0 步预检和后续 17 步，受限模式下编辑器操作由主控 `rededa_approve_write` 逐次确认；无法限制目标的导出能力应在预检中报告，不绕过授权。用户可见结果是编辑链路、委派、按需技能读取、审批、导出、保存与退出的证据；即使全部通过，也不表示 PCB 已通过 DRC、完成布线或可制造。
 
 升级时恢复以下位置：
 
@@ -262,7 +264,7 @@ bash scripts/rededa-audit.sh
 | 密钥 | `$DSH_HOME/.credentials.yaml`（600，`REDEDA_DEFAULT_API_KEY` 指向内网网关） |
 | 模型网关 | `http://192.168.1.137:22080/v1`，`api: openai-completions`，默认模型 `rededa-deepseek-flash-circuit` |
 | 禁用插件（8） | `llm-deepseek`、`llm-deepseek-account`、`deepseek-account`、`deepseek-auth`、`ui-settings-account`、`web-search-deepseek`、`web-deepseek-api`、`ui-account-notifications` |
-| 主题 | `ui-theme.preference: dark`；权限预设由 [RedPCB bundle patch](integrations/redpcb-host/cordis.patch.yml) 定为 `rededa-confirm`（新会话逐次确认）；用户选「完全权限」即本会话常驻授权 |
+| 主题 | `ui-theme.preference: dark`；权限预设由 [RedPCB bundle patch](integrations/redpcb-host/cordis.patch.yml) 提供，默认为 `rededa-restricted`（受限模式），可选 `rededa-autonomous`（自主模式） |
 | 端口 | 3081（3080 留给日常 npx 实例） |
 | 启停 | `/Users/radica/.dsh-redagent/start.sh` / `stop.sh`（`start_new_session` 脱离父 shell） |
 | 工具链 | Node `~/.local/node-v24.23.0`（仓库要求 ≥ 24.22.3）、pnpm 11.28.5 |

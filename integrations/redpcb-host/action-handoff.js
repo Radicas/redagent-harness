@@ -8,7 +8,7 @@ const readName = 'rededa_read_skill'
 const unavailable = reason => ({ status: 'unavailable', reason })
 
 /** Assignments are installed only when their relayed user message is committed on the intended child. */
-export function createActionHandoffs(ctx, actions, { awaitBinding } = {}) {
+export function createActionHandoffs(ctx, actions, { awaitBinding, authorizeLocal } = {}) {
   const records = new Map()
   const readDefinitions = new WeakMap()
   const assignable = [...actions.values()].filter(action => action.userInvocable)
@@ -83,11 +83,13 @@ export function createActionHandoffs(ctx, actions, { awaitBinding } = {}) {
           description: 'Read one atomic RedPCB skill required by the current assigned workflow. Use the workflow reference names before calling that skill\'s editor tools.',
           parameters: { type:'object', additionalProperties:false, required:['skill'], properties:{ skill:{type:'string',enum:allowed,description:'Atomic skill required by the active workflow.'} } },
           output:{schema:{type:'object'},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
-          execute(args, exec) {
+          async execute(args, exec) {
             if (api.get(exec.agent) !== scope || scope.signal.aborted) return unavailable('action_changed')
             if (!args || !allowed.includes(args.skill)) return unavailable('invalid_skill')
             const skill = actions.get(args.skill)
             if (skill?.kind !== 'skill') return unavailable('invalid_skill')
+            const permitted = await authorizeLocal?.(exec, readName, {skill:skill.id})
+            if (typeof permitted !== 'function' || !permitted() || scope.signal.aborted || api.get(exec.agent) !== scope) return unavailable('not_approved')
             return { status:'ok', skill:skill.id, content:skill.body }
           },
         }

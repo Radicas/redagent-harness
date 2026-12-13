@@ -11,7 +11,7 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
 /**
  * Track one adapter-backed MCP session per engineering conversation.
  * @param adapters - registry resolving the product adapter for a Session id.
- * @param allowWrites - expose every discovered tool, including mutating ones.
+ * @param allowWrites - consider every discovered tool; action, host support and authorization checks still apply.
  * @param tools - exact raw tool names to expose; omission uses the adapter's curated read-only defaults.
  * @param capabilities - editor tools assigned to atomic business skills.
  * @param actions - enabled business actions with resolved atomic skill dependencies.
@@ -20,7 +20,7 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  * @param now - clock used for the retry delay.
  * @returns idempotent `ensure`, `dispose`, and detached `describe` operations.
  */
-export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), actions = new Map(), authorize, onSessionClosed, actionScope = () => undefined, ownsSession = (agent, id) => agent?.session?.id === id, timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
+export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), actions = new Map(), authorize, supportsTool = () => true, fileOperationScope = () => undefined, onSessionClosed, actionScope = () => undefined, ownsSession = (agent, id) => agent?.session?.id === id, timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
   const entries = new Map()
   const exposureFor = adapter => {
     if (allowWrites) return () => true
@@ -82,50 +82,66 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
     const action = actions.get(scope?.action)
     entry.scope = scope
     entry.definitions = entry.tools.filter(exposureFor(adapter)).filter(tool => {
+      if (!supportsTool(tool.rawName)) return false
       const cap = capabilities.get(tool.rawName)
-      if (scope !== undefined && (cap ? !actionAllowsCapability(action, cap) : !adapter.approvalFreeTools?.includes(tool.rawName))) return false
-      return compatibleCapability(cap, tool)
+      if (cap && !actionAllowsCapability(action, cap)) return false
+      const query = (adapter.approvalFreeTools ?? adapter.defaultTools)?.includes(tool.rawName)
+      const external = adapter.externalQueries?.includes(tool.rawName) && action !== undefined
+      if (!cap && !query && !external) return false
+      return compatibleCapability(external ? {arguments:'empty-object'} : cap, tool)
     }).map(tool => definition(entry, adapter, tool, scope))
   }
 
   function definition(entry, adapter, tool, scope) {
     const capability = capabilities.get(tool.rawName)
+    const external = adapter.externalQueries?.includes(tool.rawName) === true
+    const empty = external || capability?.arguments === 'empty-object'
+    const generation = entry.session
     return {
       name: `mcp__${adapter.kind}__${tool.rawName}`,
       description: tool.description || `${adapter.label} tool ${tool.rawName}.`,
-      parameters: capability?.arguments === 'empty-object' ? { type: 'object', properties: {}, additionalProperties: false } : tool.inputSchema,
+      parameters: empty ? { type: 'object', properties: {}, additionalProperties: false } : tool.inputSchema,
       output: { schema: { type: 'object' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
       presentCall: args => ({ card: 'generic', title: `${adapter.label} ${tool.rawName}`, rawInput: args }),
       async execute(args, exec) {
-        const current = () => entries.get(entry.sessionId) === entry && entry.status === 'ready' && entry.tools.includes(tool) && ownsSession(exec.agent, entry.sessionId)
+        const current = () => entries.get(entry.sessionId) === entry && entry.session === generation && entry.status === 'ready' && entry.tools.includes(tool) && ownsSession(exec.agent, entry.sessionId)
         if (!current()) return { status: 'unavailable', reason: 'binding_changed' }
         if (scope !== actionScope(entry.sessionId) || scope?.signal.aborted) return { status: 'unavailable', reason: 'action_changed' }
-        // Only host-curated queries are exempt. Remote readOnlyHint is not permission to skip an approval.
-        if (capability?.arguments === 'empty-object' && (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length > 0)) return { status: 'unavailable', reason: 'in_place_only' }
-        if (!capability && (adapter.approvalFreeTools ?? adapter.defaultTools)?.includes(tool.rawName)) return call(entry, tool.rawName, args, exec.signal)
-        // Configuration-only editor calls are declared free by the package; they never change the design.
-        if (capability?.approval === 'free') return call(entry, tool.rawName, args, exec.signal)
+        if (!args || typeof args !== 'object' || Array.isArray(args)) return { status: 'unavailable', reason: 'invalid_arguments' }
+        if (empty && Object.keys(args).length > 0) return { status: 'unavailable', reason: 'in_place_only' }
         const approvedArgs = structuredClone(args)
-        const reason = `工程：${entry.designPath}\n操作：${tool.rawName}\n本次参数：${JSON.stringify(approvedArgs)}\n仅批准本次调用。`
+        const classify = () => fileOperationScope(tool.rawName, approvedArgs, entry.designPath)
+        const file = await classify()
+        if (file?.kind === 'blocked') return { status: 'unavailable', reason: 'unsupported_file_operation' }
         const operation = scope?.signal ? { ...exec, signal: AbortSignal.any([exec.signal, scope.signal]) } : exec
-        if (!await authorize?.(operation, `mcp__${adapter.kind}__${tool.rawName}`, reason, { generation: entry.session, designPath: entry.designPath, args: approvedArgs })) return { status: 'unavailable', reason: 'not_approved' }
-        if (!current() || exec.signal?.aborted) return { status: 'unavailable', reason: 'binding_changed' }
+        const details = { generation, scope, designPath: entry.designPath, args: approvedArgs, external: external || file?.kind === 'outside', fileScope:file?.scope, fileLabel:file?.label }
+        const authorized = await authorize?.(operation, `mcp__${adapter.kind}__${tool.rawName}`, details)
+        if (!authorized) return { status: 'unavailable', reason: 'not_approved' }
+        if (file) {
+          const checked = await classify()
+          if (checked?.kind !== file.kind || checked?.scope !== file.scope) return { status:'unavailable', reason:'file_scope_changed' }
+        }
+        if (!current() || exec.signal?.aborted || typeof authorized === 'function' && !authorized()) return { status: 'unavailable', reason: 'binding_changed' }
         if (scope !== actionScope(entry.sessionId) || operation.signal.aborted) return { status: 'unavailable', reason: 'action_changed' }
-        const result = await call(entry, tool.rawName, approvedArgs, operation.signal)
+        const preflight = async () => {
+          const target = file && await classify()
+          return target?.kind === file?.kind && target?.scope === file?.scope && current() && scope === actionScope(entry.sessionId) && !operation.signal.aborted && (typeof authorized !== 'function' || authorized())
+        }
+        const result = await call(entry, tool.rawName, approvedArgs, operation.signal, preflight)
         if (result.status === 'ok' && capability?.verification === 'editor-reply-only') return { ...result,
           verification: { designPath: entry.designPath, evidence: 'editor_reply', independentDiskCheck: false }, guidance: capability.report }
-        return result.status === 'unavailable' || result.status === 'cancelled' ? { ...result, outcome: 'unknown', nextStep: '先核验设计，不要自动重发写请求。' } : result
+        return capability && capability.approval !== 'free' && (result.status === 'unavailable' || result.status === 'cancelled') ? { ...result, outcome: 'unknown', nextStep: '先核验设计，不要自动重发写请求。' } : result
       },
     }
   }
 
-  async function call(entry, rawName, args, signal) {
+  async function call(entry, rawName, args, signal, preflight) {
     if (entry.status !== 'ready' || entry.session === undefined) {
       return { status: 'unavailable', reason: entry.reason ?? 'unbound' }
     }
     const session = entry.session
     try {
-      const result = await session.call(rawName, args, signal)
+      const result = await session.call(rawName, args, signal, preflight)
       return {
         status: result?.isError === true ? 'error' : 'ok',
         content: result?.content ?? [],

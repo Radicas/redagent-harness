@@ -58,7 +58,7 @@ test('a development workflow reaches the engineer and exposes only its required 
   let provider, emit, message
   const ctx={agents:{get:key=>agents.get(key)},tools:{include:p=>{provider=p}},sessionProjections:{snapshot:()=>({values:{subagentCatalog:[{id,name,label:`RedPCB project ${id}`,mode:'continuable'}]}})}, workspaceRegistry:{archivedSessionIds:[]},
     subagents:{sendMessage:async(_parent,_target,blocks)=>{message=blocks;return'msg'}},effect:mount=>mount(),on:(_event,listener)=>{emit=listener}}
-  const router=createActionHandoffs(ctx,loadBusinessActions({includeDevelopment:true}));router.register(ctx,a=>a===child)
+  const router=createActionHandoffs(ctx,loadBusinessActions({includeDevelopment:true}),{authorizeLocal:()=>()=>true});router.register(ctx,a=>a===child)
   const assign=provider.get('rededa_assign_action',parent),exec={agent:parent,signal:new AbortController().signal}
 
   const assigned=await assign.execute({agent:name,action:'pcb-min-loop',task:'Run the disposable smoke fixture.'},exec)

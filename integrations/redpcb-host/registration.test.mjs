@@ -38,7 +38,7 @@ test('native lookup, dispatch and removal isolate verified design inspections by
         assert.ok(signal instanceof AbortSignal)
         calls.push(id)
         return { status: 'verified', designPath: 'C:/example/123.rpcb', designName: '123' }
-      })
+      }, undefined, () => () => true)
     } })
     await fiber
     const name = 'pcb_current_design'

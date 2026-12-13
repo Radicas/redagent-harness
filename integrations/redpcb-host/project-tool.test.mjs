@@ -31,7 +31,7 @@ test('paths default to the live cwd and support an explicit directory or complet
 function mount(opts = {}) {
   let registry
   const live=new Map(), working={cwd:''}, policy={mode:'danger-full-access'}, calls=[]
-  const ctx={get:()=>({request:async()=>'allowed-once'}),agents:{get:id=>live.get(id)},tools:{include:r=>{registry=r;return ()=>{registry=undefined}}},effect:fn=>fn(),workingDirectory:{get:()=>working.cwd},sandboxPolicy:{resolve:()=>policy}}
+  const ctx={get:key=>key==='permissionPresets'?{current:()=> 'rededa-restricted'}:{request:async()=>'allowed-once'},agents:{get:id=>live.get(id)},tools:{include:r=>{registry=r;return ()=>{registry=undefined}}},effect:fn=>fn(),workingDirectory:{get:()=>working.cwd},sandboxPolicy:{resolve:()=>policy}}
   const agent={id:'main',session:{id:'main',header:{}}}; live.set(agent.id,agent)
   registerProjectTool(ctx,{
     reserve:async()=>async()=>{},
@@ -55,7 +55,7 @@ test('no decision authorizes a reservation, native launch or handoff except allo
   const dir=await mkdtemp(path.join(tmpdir(),'rededa-no-grant-'));t.after(()=>rm(dir,{recursive:true,force:true}))
   const m=mount({reserve:async()=>assert.fail('reserved without approval')});m.working.cwd=dir
   for(const decision of ['rejected','cancelled','unavailable',undefined]){
-    m.ctx.get=()=>decision===undefined?undefined:{request:async req=>{assert.equal(req.agent,m.agent);assert.ok(req.reason.includes(path.join(dir,'demo.rpcb')));return decision}}
+    m.ctx.get=key=>key==='permissionPresets'?{current:()=> 'rededa-restricted'}:decision===undefined?undefined:{request:async req=>{assert.equal(req.agent,m.agent);assert.ok(req.reason.includes(path.join(dir,'demo.rpcb')));return decision}}
     assert.equal((await m.exec(check)).reason,'not_approved');assert.deepEqual(m.calls,[])
   }
 })
@@ -65,10 +65,10 @@ test('Full access stands in for the launch confirmation while a rejected ask sti
   const launched=[]
   const launch=async({designPath})=>{launched.push(designPath);await writeFile(designPath,'fixture',{flag:'wx'});return {status:'ready',designPath}}
   const granted=mount({launch});granted.working.cwd=dir
-  granted.ctx.get=()=>({overrideOf:()=> 'never',request:async()=>assert.fail('asked under Full access')})
+  granted.ctx.get=key=>key==='permissionPresets'?{current:()=> 'rededa-autonomous'}:({overrideOf:()=> 'never',request:async()=>assert.fail('asked under Full access')})
   assert.equal((await granted.exec(check)).status,'ready');assert.equal(launched.length,1);assert.deepEqual(granted.calls,['attach'])
   const rejected=mount({launch});rejected.working.cwd=dir
-  rejected.ctx.get=()=>({overrideOf:()=> 'ask',request:async()=>'rejected'})
+  rejected.ctx.get=key=>key==='permissionPresets'?{current:()=> 'rededa-restricted'}:({overrideOf:()=> 'ask',request:async()=>'rejected'})
   assert.equal((await rejected.exec({action:'create',name:'other'})).reason,'not_approved');assert.deepEqual(rejected.calls,[])
 })
 
@@ -111,7 +111,7 @@ test('native dispatch exposes launch only on the root, reserves the precise work
   const {Context}=await load('@deepseek-ai/cordis');const {default:Projection}=await load('@deepseek-ai/dsh-session-projection');const {default:SystemPrompt}=await load('@deepseek-ai/dsh-system-prompt');const {default:Tools}=await load('@deepseek-ai/dsh-tools');const native=await load('@deepseek-ai/dsh-tool-registry-native');const {executeToolFixture}=await load('@deepseek-ai/dsh-tool-testkit')
   const dir=await mkdtemp(path.join(tmpdir(),'rededa-project-registration-'));t.after(()=>rm(dir,{recursive:true,force:true})); const file=path.join(dir,'integration.rpcb');const id=(await rededaDesignIdentity(file)).id
   const ctx=new Context();t.after(()=>ctx.fiber.dispose());const root={id:'controller',session:{id:'controller',header:{}}},pcb={id,session:{id,header:{}}};const seq=[];let released=false
-  ctx.provide('approval',{request:async()=>'allowed-once'});ctx.provide('agents',{get:key=>new Map([[root.id,root],[pcb.id,pcb]]).get(key)});ctx.provide('workingDirectory',{get:s=>{assert.equal(s,root.session);return dir}});ctx.provide('sandboxPolicy',{resolve:({session})=>{assert.equal(session,root.session);return {mode:'danger-full-access'}}});
+  ctx.provide('permissionPresets',{current:()=> 'rededa-restricted'});ctx.provide('approval',{request:async()=>'allowed-once'});ctx.provide('agents',{get:key=>new Map([[root.id,root],[pcb.id,pcb]]).get(key)});ctx.provide('workingDirectory',{get:s=>{assert.equal(s,root.session);return dir}});ctx.provide('sandboxPolicy',{resolve:({session})=>{assert.equal(session,root.session);return {mode:'danger-full-access'}}});
   await ctx.plugin(Projection); await ctx.plugin(SystemPrompt,{});await ctx.plugin(Tools);await ctx.plugin(native)
   const f=ctx.plugin({inject:['tools','agents','workingDirectory','sandboxPolicy'],apply(inner){
     registerDesignTool(inner,()=>assert.fail());registerProjectTool(inner,{

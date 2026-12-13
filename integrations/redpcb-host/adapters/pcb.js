@@ -53,6 +53,7 @@ const approvalFreeTools = Object.freeze(['ecad_design_inspect_v1', 'report_tool_
 
 export const pcbAdapter = {
   approvalFreeTools,
+  externalQueries: ['pindelay_export_list_components', 'pindelay_import_list_components'],
   kind: 'pcb',
   label: 'RedPCB',
   // A design offers hundreds of tools; only this read-only, task-relevant set reaches a conversation by default.
@@ -120,7 +121,7 @@ export const pcbAdapter = {
       return {
         tools,
         /** Verify the endpoint still serves this design before every call, then forward the raw MCP call. */
-        async call(rawName, args, callSignal) {
+        async call(rawName, args, callSignal, preflight) {
           callSignal?.throwIfAborted()
           let dispatched = false, drainTimer
           const operation = pending.then(async () => {
@@ -129,7 +130,8 @@ export const pcbAdapter = {
             await endpoint.revalidate(callSignal)
             callSignal?.throwIfAborted()
             // Once sent, cancellation cannot undo an editor operation. Drain its response on the pinned socket.
-            if (closed) throw new Error('disconnected')
+            if (closed || preflight && !await preflight()) throw new Error('disconnected')
+            callSignal?.throwIfAborted()
             dispatched = true
             try {
               const response = await connection.rpc('tools/call', { name: rawName, arguments: args ?? {} }, takeId())

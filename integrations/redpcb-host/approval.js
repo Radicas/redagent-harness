@@ -1,28 +1,18 @@
-/**
- * Full access is the user's answer to these prompts: the root session they drive already chose the
- * preset that never asks. Delegation seeds the same `never` into a managed engineer, and that child
- * must keep routing writes through its controller, so only a root session carries the grant.
- */
-function standingGrant(ctx, agent) {
-  const header = agent?.session?.header
-  if (!header || header.origin !== undefined || header.parentSession !== undefined) return false
-  const approval = ctx.get('approval')
-  return typeof approval?.overrideOf === 'function' && approval.overrideOf(agent.session) === 'never'
+/** Resolve only the two RedAgent presets, never a generic approval or sandbox knob. */
+export function rededaMode(ctx, session) {
+  const mode = ctx.get('permissionPresets')?.current(session)
+  return ['rededa-restricted','rededa-autonomous'].includes(mode) ? mode : undefined
 }
 
-/**
- * Decide one design operation on the executing Agent. Full access on a root session grants it without
- * a question; every other session needs one audited `allowed-once`. A missing approval service, failed
- * audit, withdrawn request or absent answerer denies.
- */
+/** Decide a controller project launch: autonomy is a standing grant, restriction asks once. */
 export async function approveOnce(ctx, exec, toolName, reason) {
-  if (!exec.agent || exec.signal?.aborted) return false
-  if (standingGrant(ctx, exec.agent)) return true
   try {
+    const header = exec.agent?.session?.header
+    if (!header || header.origin !== undefined || header.parentSession !== undefined || exec.signal?.aborted) return false
+    const mode = rededaMode(ctx, exec.agent.session)
+    if (mode === 'rededa-autonomous') return true
+    if (mode !== 'rededa-restricted') return false
     const decision = await ctx.get('approval')?.request({ agent: exec.agent, callId: exec.callId, signal: exec.signal, toolName, reason })
-    return decision === 'allowed-once' && !exec.signal?.aborted
-  } catch (error) {
-    // An approval unavailable outside an open turn or lacking its durable audit must not authorize the operation.
-    return false
-  }
+    return decision === 'allowed-once' && !exec.signal?.aborted && rededaMode(ctx, exec.agent.session) === mode
+  } catch (error) { return false } // Missing decision service or audit leaves the editor untouched.
 }

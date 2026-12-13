@@ -13,7 +13,7 @@ export function handoffEntry(entries, name) {
 }
 
 /**
- * Deny non-business dispatches after pre-execute policy, including jobs requested outside a model step.
+ * Enforce the controller and engineer tool permissions at dispatch, including jobs outside a model step.
  * @param ctx - dedicated RedAgent host plugin context with live agents and tools.
  * @param options - checker for host-owned bound definitions, managed-child identity, and durable child catalog reads.
  */
@@ -26,9 +26,18 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     const root = !design && h.origin === undefined && h.parentSession === undefined
     const engineer = design && (h.origin === undefined && h.parentSession === undefined || isManagedChild(agent))
     if (!root && !engineer) return denied
-    if (name === 'ask_user_question') return
+    if (name === 'ask_user_question') {
+      if (root) return
+      if (h.origin !== 'subagent' && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous') return
+      return '受管工程师请通过 send_message 向主控转达问题，由主控询问用户。'
+    }
+    if (root && (name === 'glob' || name === 'read')) return
+    if (root && name === 'pwsh') {
+      if (ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous') return
+      return '仅选择「自主」模式的主控可以执行 PowerShell。查找文件请用 glob，读取文件请用 read。'
+    }
     if ((name === 'rededa_project' || name === 'rededa_approve_write' || name === 'rededa_assign_action') && root) return
-    if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__') && definition && isBoundDefinition(agent, definition))) return
+    if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__')) && definition && isBoundDefinition(agent, definition)) return
     if (engineer && name === 'rededa_read_skill' && definition && isBusinessDefinition(agent, definition)) return
     if (name === 'send_message') {
       if (root && handoffEntry(projectCatalog(agent), args?.agent)) return

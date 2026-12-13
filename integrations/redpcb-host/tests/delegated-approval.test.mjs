@@ -39,8 +39,10 @@ function* call(id, name, input) {
 }
 
 async function scenario(t, decision, initial = draw, staged = false) {
-  const editorCalls = [], prompts = [], requests = [], proposals = [], replays = new Set()
-  let ready = Promise.withResolvers(), action, parent, child, oldDecision
+  const external = decision === 'external'
+  const pinQuery = {rawName:'pindelay_import_list_components', args:{},reply:'components'}
+  const editorCalls = [], prompts = [], requests = [], proposals = [], questionOwners=[], replays = new Set()
+  let action, parent, child, oldDecision
   const eventText = m => m.content.map(b => b.text ?? '').join('\n')
   const user = text => createUserMessage({source:{kind:'user'},content:[{type:'text',text}]})
   const dir = await mkdtemp(join(tmpdir(), 'rededa-approval-'))
@@ -48,36 +50,25 @@ async function scenario(t, decision, initial = draw, staged = false) {
   t.after(async () => { await ctx.fiber.dispose(); await rm(dir, { recursive: true, force: true }) })
   t.mock.method(pcbAdapter, 'discover', async id => { assert.equal(id, childId); return { designPath: 'C:/fixtures/board.rpcb' } })
   t.mock.method(pcbAdapter, 'open', async () => {
-    setImmediate(ready.resolve)
-    return { tools: [draw,save].map(op => ({rawName:op.rawName, inputSchema:{type:'object'}})),
+    return { tools: [draw,save,pinQuery].map(op => ({rawName:op.rawName, inputSchema:{type:'object'}})),
       call: async (name, input) => {
-        const op = [draw,save].find(op => op.rawName === name)
+        const op = [draw,save,pinQuery].find(op => op.rawName === name)
         assert.ok(op)
         editorCalls.push({name,input})
         return { content: [{type:'text',text:op.reply}], ...(op === save ? {structuredContent:{saved:true}} : {}) }
-      }, close() { ready = Promise.withResolvers() } }
+      }, close() {} }
   })
   await mountAgentLoopTestDependencies(ctx, {workingDirectory: true})
   await ctx.plugin(await load('@deepseek-ai/dsh-session-persistence-jsonl'), {root: dir})
   await ctx.plugin(SessionQuery)
   await ctx.plugin((await load('@deepseek-ai/dsh-subagent')).default)
   await ctx.plugin((await load('@deepseek-ai/dsh-user-approval')).default)
+  const qresolve=createRequire(new URL('../../../packages/interaction/tool-ask-user/package.json',import.meta.url)).resolve
+  await ctx.plugin((await import(pathToFileURL(qresolve('@deepseek-ai/dsh-user-questions')).href)).default)
+  ctx.on('user-questions/request',async req=>{questionOwners.push(req.agent);return {answers:[{id:req.questions[0].id,selected:[req.questions[0].intent.always]}]}})
+  ctx.provide('permissionPresets', {current: session => {assert.equal(session.id,rootId);return (decision==='autonomous'||external)?'rededa-autonomous':'rededa-restricted'}})
   ctx.provide('workspaceRegistry', {archivedSessionIds: []})
   ctx.provide('sandboxPolicy', {overrideOf: () => undefined, resolve: () => ({mode: 'danger-full-access'})})
-  // A fresh engineer's first tool snapshot may precede editor discovery. Use a clarification
-  // as the first real tool step, then let the next step receive the current schema catalog.
-  ctx.tools.register({
-    name: 'ask_user_question', description: 'Confirm the intended operation.', parameters: {type: 'object'},
-    output: {schema: {type: 'object'}, render: () => [{type: 'text', text: 'Editor catalog available.'}]},
-    execute: async (_args, exec) => {
-      ctx.tools.getAll(exec.agent)
-      await Promise.race([ready.promise, new Promise((_, reject) => {
-        const timer = setTimeout(() => reject(Error('Mock catalog never opened')), 2000)
-        ready.promise.then(() => clearTimeout(timer))
-      })])
-      return {answer: action.prompt}
-    },
-  })
   await ctx.plugin(host)
   const control = createRequire(new URL('../../../packages/subagent/tool-subagent-control/package.json', import.meta.url)).resolve('@deepseek-ai/dsh-tool-subagent-control')
   await ctx.plugin(await import(pathToFileURL(control).href))
@@ -114,9 +105,12 @@ async function scenario(t, decision, initial = draw, staged = false) {
         if(last.role==='tool' && last.toolCallId?.startsWith('notify-')) {yield* say('Reported.');return}
         if(!action) {yield* say('No work.');return}
         const tools=req.tools.map(t=>t.name)
-        if(!tools.includes(`mcp__pcb__${action.rawName}`)) {yield* call(id,'ask_user_question',{});return}
+        if (!tools.includes(`mcp__pcb__${action.rawName}`)) {
+          // A cold engineer can take its first tool snapshot before the assigned catalog becomes visible.
+          yield* call(`catalog-${id}`,'send_message',{agent:'lead',message:'Waiting for the assigned design tools.'});return
+        }
         assert.ok(!tools.includes(`mcp__pcb__${(action===draw?save:draw).rawName}`),'unassigned tool exposed')
-        yield* call(`write-${id}`,`mcp__pcb__${action.rawName}`,action.args);return
+        yield* call(`write-${id}`,`mcp__pcb__${external?pinQuery.rawName:action.rawName}`,external?{}:action.args);return
       }
       if(last.role==='user' && last.source?.kind==='user' && (text===initial.prompt || text==='好')) {
         const op=text==='好'?save:initial
@@ -146,7 +140,7 @@ async function scenario(t, decision, initial = draw, staged = false) {
   assert.ok(events(child).some(e=>e.type==='approval/policy' && e.data.policy==='never' && e.data.source==='delegation'))
   if(decision==='legacy') {
     assert.equal(oldDecision,false);assert.deepEqual(prompts,[]);assert.deepEqual(editorCalls,[])
-    assert.deepEqual(events(child).filter(e=>e.type==='approval/decided').map(e=>e.data.outcome),['rejected']);return
+    assert.deepEqual(events(child).filter(e=>e.type==='approval/decided').map(e=>e.data.outcome),[]);return
   }
   const send=async text=>{
     const guard=setTimeout(()=>{try{ctx.subagents.interrupt(childId,{kind:'user'})}catch{/* stale worker */}},4000)
@@ -166,6 +160,15 @@ async function scenario(t, decision, initial = draw, staged = false) {
   for (const [i,op] of ops.entries()) {
     assert.ok(requests[i].text.includes(op.prompt),'business goal forwarded to the same project')
     assert.ok(requests[i].text.includes(op===save?'# 保存 PCB':'# 画矩形板框或轮廓'),'assigned skill body visible to the engineer')
+  }
+  if (external) {
+    assert.equal(questionOwners.length,1);assert.equal(questionOwners[0],parent);assert.equal(prompts.length,0);assert.equal(proposals.length,1)
+    assert.deepEqual(editorCalls,[{name:pinQuery.rawName,input:{}}]);return
+  }
+  if (decision === 'autonomous') {
+    assert.deepEqual(prompts,[]);assert.deepEqual(proposals,[])
+    assert.deepEqual(editorCalls,ops.map(op=>({name:op.rawName,input:op.args})))
+    return
   }
   for(const [index,op] of ops.entries()) {
     const req=prompts[index]
@@ -187,7 +190,7 @@ async function scenario(t, decision, initial = draw, staged = false) {
     assert.equal(receipt.verification.designPath,'C:/fixtures/board.rpcb');assert.equal(receipt.verification.independentDiskCheck,false)
   }
 }
-for (const decision of ['legacy','rejected','allowed-once']) {
+for (const decision of ['legacy','rejected','allowed-once','autonomous','external']) {
   test(`delegated engineer with never policy: ${decision}`, {timeout:10000}, async t=>scenario(t,decision))
 }
 test('rejecting a delegated save leaves the bound editor untouched', {timeout:10000}, t => scenario(t,'rejected',save))

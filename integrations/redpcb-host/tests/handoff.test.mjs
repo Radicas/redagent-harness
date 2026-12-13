@@ -39,7 +39,7 @@ test('a stated task and acceptance reach the child handoff instead of becoming a
   let attached
   const agent = { id: 'controller', session: { id: 'controller', header: {} } }
   const ctx = {
-    get: () => ({ request: async () => 'allowed-once' }),
+    get: name => name === 'permissionPresets' ? {current:()=> 'rededa-restricted'} : {request:async()=> 'allowed-once'},
     agents: { get: id => id === agent.id ? agent : undefined },
     tools: { include: provider => { registry = provider; return () => {} } },
     effect: callback => callback(),

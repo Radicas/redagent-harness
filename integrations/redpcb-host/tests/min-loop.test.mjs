@@ -145,7 +145,7 @@ test('another action never receives the loop-only tools', async () => {
   assert.ok(!names.includes('mcp__pcb__configure_plc_ntl_comps'))
 })
 
-test('configuration-only declarations run without an approval while design writes still ask', async () => {
+test('configuration, reads and writes all pass through the mode-specific authorization', async () => {
   const { bindings, asked } = await mounted({ action: 'pcb-min-loop', signal: new AbortController().signal })
   const definitions = bindings.ensure('board').definitions
   const byName = name => definitions.find(tool => tool.name === name)
@@ -153,10 +153,10 @@ test('configuration-only declarations run without an approval while design write
   assert.equal((await byName('mcp__pcb__configure_plc_ntl_comps').execute({ config: {} }, exec)).status, 'ok')
   assert.equal((await byName('mcp__pcb__pdf_set').execute({ '-o': 'C:/out/board.pdf' }, exec)).status, 'ok')
   assert.equal((await byName('mcp__pcb__inspect_silkscreen_check').execute({}, exec)).status, 'ok')
-  assert.equal(asked(), 0)
+  assert.equal(asked(), 3)
   assert.equal((await byName('mcp__pcb__export_gerber').execute({ output: 'C:/out' }, exec)).status, 'ok')
-  assert.equal(asked(), 1)
+  assert.equal(asked(), 4)
   // The in-place save keeps its exact-arguments rule before the approval.
   assert.equal((await byName('mcp__pcb__ecad_file_save_v1').execute({ path: 'C:/other.rpcb' }, exec)).reason, 'in_place_only')
-  assert.equal(asked(), 1)
+  assert.equal(asked(), 4)
 })

@@ -5,9 +5,9 @@ import { loadBusinessCapabilities } from './business-capabilities.js'
 import { registerBusinessPolicy } from './business-policy.js'
 import { createWriteProposals } from './write-proposals.js'
 import { registerControllerApproval, requestDelegatedWrite } from './controller-approval.js'
-import { approveOnce } from './approval.js'
+import { createEngineerAuthorization } from './engineer-authorization.js'
+import { fileOperationScope, supportsEngineerFileTool } from './engineer-files.js'
 import { readFileSync } from 'node:fs'
-import { inspectBoundDesign } from './adapter.js'
 import { registerDesignTool } from './tool.js'
 import { registerProjectTool } from './project-tool.js'
 import { launchRedPcb } from './launcher.js'
@@ -33,26 +33,36 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => proposals.clear(), 'rededa: withdraw pending write proposals')
   const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
+  const authorizeLocal = async (exec, name, args) => {
+    if (bindingId(exec.agent) !== exec.agent.id) return false
+    const entry = bindings.ensure(exec.agent.id, exec.signal)
+    if (entry.status !== 'ready') return false
+    const scope = actionScope(exec.agent.id)
+    const signal = scope?.signal ? AbortSignal.any([exec.signal, scope.signal]) : exec.signal
+    return authorize({...exec,signal}, name, {scope, generation:entry.session, designPath:entry.designPath, args})
+  }
   const handoffs = createActionHandoffs(ctx, actions, {
+    authorizeLocal,
     awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),
+  })
+  const actionScope = id => {
+    const agent = ctx.agents.get(id)
+    const header = agent?.session?.header
+    return header && header.origin === undefined && header.parentSession === undefined ? undefined : handoffs.get(agent) ?? null
+  }
+  const authorize = createEngineerAuthorization(ctx, { controllerOf,
+    current:(agent, details) => bindingId(agent) === agent.id && bindings.currentSession(agent.id) === details.generation
+      && details.generation !== undefined && actionScope(agent.id) === details.scope,
+    confirm:(parent, exec, tool, details) => requestDelegatedWrite(ctx, proposals, parent, exec, tool, details),
   })
   const bindings = createBindings({
     adapters: createAdapterRegistry([pcbAdapter]),
     allowWrites: config.exposeWrites === true,
     capabilities,
     actions,
-    actionScope: id => {
-      const agent = ctx.agents.get(id)
-      const header = agent?.session?.header
-      return header && header.origin === undefined && header.parentSession === undefined ? undefined : handoffs.get(agent) ?? null
-    },
+    actionScope, fileOperationScope, supportsTool:supportsEngineerFileTool, authorize,
     onSessionClosed: session => proposals.disposeGeneration(session),
     ownsSession: (agent, id) => bindingId(agent) === id,
-    authorize: (exec, name, reason, details) => {
-      if (exec.agent.session.header.origin !== 'subagent') return approveOnce(ctx, exec, name, reason)
-      const parent = controllerOf(exec.agent)
-      return parent !== undefined && requestDelegatedWrite(ctx, proposals, parent, exec, name, details)
-    },
     tools: Array.isArray(config.exposeTools) ? config.exposeTools : undefined,
   })
   const bindingId = agent => {
@@ -67,10 +77,21 @@ export function apply(ctx, config = {}) {
 
   registerBusinessPolicy(ctx, {
     isManagedChild: agent => checkChild(agent),
-    isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && bindings.ensure(agent.id).definitions.includes(definition),
+    isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined && (definition === designDefinition || bindings.ensure(agent.id).definitions.includes(definition)),
     isBusinessDefinition: (agent, definition) => handoffs.isDefinition(agent, definition),
   })
-  registerDesignTool(ctx, inspectBoundDesign, (_ctx, agent) => checkChild(agent))
+  const designDefinition = registerDesignTool(ctx, async (id, signal, live) => {
+    const info = bindings.describe(id)
+    const session = bindings.currentSession(id)
+    if (!live() || !session) return {status:'unavailable',reason:'binding_changed'}
+    try {
+      const reply = await session.call('ecad_design_inspect_v1', {}, signal, live)
+      const design = reply?.structuredContent?.design
+      const filename = info.designPath.split(/[\\/]/u).pop().toLowerCase()
+      if (!live() || reply?.isError || design?.open !== true || typeof design.name !== 'string' || ![filename,filename.slice(0,-5)].includes(design.name.toLowerCase())) return {status:'unavailable', reason:'mismatch'}
+      return {status:'verified',designPath:info.designPath,designName:design.name}
+    } catch (error) { return {status:'unavailable',reason:signal.aborted?'aborted':'disconnected'} }
+  }, (_ctx, agent) => checkChild(agent), authorizeLocal, bindings.describe)
   registerMcpTools(ctx, { bindings, projectSessionId })
   ctx.inject(['systemPrompt'], inner => {
     const source = new URL('../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url)

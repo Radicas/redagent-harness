@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { registerBusinessPolicy } from '../business-policy.js'
 
@@ -13,25 +13,29 @@ const { default: Tools } = await load('@deepseek-ai/dsh-tools')
 const native = await load('@deepseek-ai/dsh-tool-registry-native')
 const { executeModelToolFixture, executeDefinitionFixture } = await load('@deepseek-ai/dsh-tool-testkit')
 
-test('RedAgent denies side channels at dispatch but permits only the design handoff route', async () => {
+test('RedAgent permits controller file inspection and keeps design tools on the bound engineer', async () => {
   const ctx = new Context()
   const id = `rededa-${'a'.repeat(64)}`
   const name = `pcb-${'a'.repeat(24)}`
   const make = (id, header = {}) => ({ id, session: { id, header, isOwnSeq: () => true } })
   const root = make('controller'), child = make(id, { origin: 'subagent', delegationDepth: 1, parentSession: root.id, cwd: 'C:/pcb' }), other = make('helper', { origin: 'subagent' })
-  const agents = new Map([root, child, other].map(a => [a.id, a]))
+  const side = make(`rededa-${'b'.repeat(64)}`)
+  const agents = new Map([root, child, side, other].map(a => [a.id, a]))
   const catalog = [{ id, name, mode: 'continuable', label: `RedPCB project ${id}` }]
   const calls = []
-  const dangerous = ['pwsh', 'edit', 'read', 'write', 'run_code', 'workflow', 'subagent', 'subagent_fork', 'schedule_create', 'plugin_manager', 'future_tool']
+  const denied = ['edit', 'write', 'run_code', 'workflow', 'subagent', 'subagent_fork', 'schedule_create', 'plugin_manager', 'future_tool']
+  const inputs = { read: { file_path: 'C:/inputs/netlist.txt' }, glob: { path: 'C:/business', pattern: '**/SKILL.md' } }
+  let preset = 'rededa-restricted'
   try {
     ctx.provide('agents', { get: id => agents.get(id) })
+    ctx.provide('permissionPresets', { current: session => session === root.session ? preset : 'danger-full-access' })
     await ctx.plugin(Projection)
     await ctx.plugin(SystemPrompt, {})
     await ctx.plugin(Tools)
     await ctx.plugin(native)
     const safePcb = 'mcp__pcb__inspect'
     const readSkill = 'rededa_read_skill'
-    const definitions = new Map([...dangerous, 'rededa_project', 'rededa_approve_write', 'send_message', 'ask_user_question', readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
+    const definitions = new Map([...denied, ...Object.keys(inputs), 'pwsh', 'rededa_project', 'rededa_approve_write', 'send_message', 'ask_user_question', readSkill, safePcb, 'mcp__pcb__foreign'].filter(n => n !== 'run_code').map(name => [name, {
       name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'object' }, render: () => [{ type: 'text', text: 'ok' }] },
       execute: async () => { calls.push(name); return {} },
     }]))
@@ -50,7 +54,19 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
       assert.equal(calls.length - before, result.isError ? 0 : 1)
       return !result.isError
     }
-    for (const n of dangerous) for (const a of [root, child, other, undefined]) assert.equal(await run(a, n), false, n)
+    for (const n of denied) for (const a of [root, child, side, other, undefined]) assert.equal(await run(a, n), false, n)
+    for (const [n, args] of Object.entries(inputs)) {
+      assert.equal(await run(root, n, args), true, n)
+      for (const a of [child, side, other, { ...root }, undefined]) assert.equal(await run(a, n, args), false, n)
+    }
+    const command = { command: 'Get-Location' }
+    assert.equal(await run(root, 'pwsh', command), false)
+    preset = 'danger-full-access'
+    assert.equal(await run(root, 'pwsh', command), false)
+    preset = 'rededa-autonomous'
+    assert.equal(await run(root, 'pwsh', command), true)
+    for (const a of [child, side, other, { ...root }, undefined]) assert.equal(await run(a, 'pwsh', command), false)
+    preset = 'rededa-restricted'
     assert.equal(await run(root, 'rededa_project'), true)
     assert.equal(await run(child, 'rededa_project'), false)
     assert.equal(await run(root, 'rededa_approve_write'), true)
@@ -64,6 +80,8 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     assert.equal(await run(root, 'send_message', { agent: other.id }), false)
     assert.equal(await run(child, 'send_message', { agent: 'lead' }), true)
     assert.equal(await run(child, 'send_message', { agent: other.id }), false)
+    assert.equal(await run(child, 'ask_user_question'), false)
+    preset='rededa-autonomous'; assert.equal(await run(child,'ask_user_question'),false);preset='rededa-restricted'
     assert.equal(await run(other, 'ask_user_question'), false)
     assert.equal(await run({ ...root }, 'ask_user_question'), false)
     assert.equal(await run(root, 'ask_user_question'), true)
@@ -78,4 +96,36 @@ test('RedAgent denies side channels at dispatch but permits only the design hand
     await fiber.dispose()
     assert.equal(await run(root, 'pwsh'), true, 'unrelated deployment without this bundle is unchanged')
   } finally { await ctx.fiber.dispose() }
+})
+
+test('the controller can find and read the minimum-loop catalog outside its session directory', async t => {
+  const ctx = new Context()
+  t.after(() => ctx.fiber.dispose())
+  const cwd = fileURLToPath(new URL('../', import.meta.url))
+  const pkg = new URL('../../../rededa_bussiness_package/', import.meta.url)
+  const root = { id: 'controller', session: { id: 'controller', header: { cwd }, isOwnSeq: () => true } }
+  ctx.provide('agents', { get: id => id === root.id ? root : undefined })
+  const loadFrom = (workspace, plugin) => import(pathToFileURL(createRequire(new URL(
+    `../../../packages/${workspace}/package.json`, import.meta.url,
+  )).resolve(`@deepseek-ai/dsh-${plugin}`)).href)
+  const { provideWorkingDirectoryFixture } = await loadFrom('fs/tool-fs', 'agent-loop-testkit')
+  provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(Projection)
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(Tools)
+  await ctx.plugin(native)
+  await ctx.plugin((await loadFrom('fs/tool-fs', 'fs-local')).LocalFileSystem, { cwd })
+  await ctx.plugin(await loadFrom('fs/tool-fs', 'tool-fs'))
+  await ctx.plugin((await loadFrom('fs/tool-fs-search', 'subprocess-local')).default)
+  await ctx.plugin(await loadFrom('fs/tool-fs-search', 'tool-fs-search'), { sampleOverCapGlobResults: true })
+  await ctx.plugin(await import('../index.js'))
+
+  const run = async (name, args) => {
+    const result = await executeModelToolFixture(ctx, { name, arguments: args, agent: root, callId: `verify-${name}`, signal: new AbortController().signal })
+    const text = result.content.map(part => part.text).join('\n')
+    assert.ok(!result.isError, text)
+    return text
+  }
+  assert.match(await run('glob', { path: fileURLToPath(pkg), pattern: '**/catalog.json' }), /catalog\.json/u)
+  assert.match(await run('read', { file_path: fileURLToPath(new URL('redpcb/catalog.json', pkg)) }), /pcb-min-loop/u)
 })

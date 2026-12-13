@@ -17,7 +17,8 @@ for (const [state, present, inputSchema, policy, message] of [
   const adapter = { kind: 'pcb', defaultTools: [], discover: async () => ({designPath:'C:/test/demo.rpcb'}), open: async () => ({
     tools: present ? [{rawName,inputSchema}] : [], call: async () => { calls++; return {isError:true,content:[{type:'text',text:'disk full'}]} }, close() {},
   }) }
-  const bindings = createBindings({adapters:{match:()=>adapter}, capabilities:loadBusinessCapabilities(), tools:policy, authorize:async()=>{approvals++;return true}})
+  const scope={action:'save',signal:new AbortController().signal}
+  const bindings = createBindings({actionScope:()=>scope,actions:new Map([['save',{skills:['save-pcb']}]]),adapters:{match:()=>adapter}, capabilities:loadBusinessCapabilities(), tools:policy, authorize:async()=>{approvals++;return true}})
   const exec = {agent:{session:{id:'board'}},signal:new AbortController().signal}
   const entry = bindings.ensure('board')
   registerBindingPrompt({effect: f=>f(),systemPrompt:{section:s=>{section=s;return ()=>{}}}}, {bindings,projectSessionId:s=>s.id})

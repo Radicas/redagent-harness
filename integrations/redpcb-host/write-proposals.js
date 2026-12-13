@@ -6,7 +6,7 @@ const object = value => typeof value === 'object' && value !== null
 const maxJsonBytes = 64 * 1024
 
 function sameOwner(a, b) {
-  return a.child === b.child && a.parent === b.parent && a.generation === b.generation && a.tool === b.tool && a.designPath === b.designPath
+  return a.child === b.child && a.parent === b.parent && a.generation === b.generation && a.tool === b.tool && a.designPath === b.designPath && a.scope === b.scope && a.accessDetail === b.accessDetail
 }
 
 /** Instance-local, one-use write proposals. isCurrent authenticates both live Agents and the design binding. */
@@ -36,9 +36,9 @@ export function createWriteProposals({ isCurrent, now = () => performance.now(),
   }
   return {
     /** Hold a snapshot for the original write call. Duplicates never obtain its claim handle. */
-    prepare({ child, parent, generation, tool, designPath, args }, input) {
+    prepare({ child, parent, generation, tool, designPath, args, accessDetail, scope }, input) {
       if (!object(child) || !object(parent) || child === parent || !object(generation) || typeof tool !== 'string' || !tool || tool.length > 512 || typeof designPath !== 'string' || !designPath || designPath.length > 32767) return unavailable('invalid_proposal')
-      const owner = { child, parent, generation, tool, designPath }
+      const owner = { child, parent, generation, tool, designPath, accessDetail, scope }
       if (input?.aborted || !current(owner)) return unavailable('binding_changed')
       let snapshot
       try {
@@ -84,7 +84,8 @@ export function createWriteProposals({ isCurrent, now = () => performance.now(),
         granted = await Promise.race([response, r.decision.promise])
       } catch (error) { granted = false }
       if (!usable(r)) return unavailable('proposal_unavailable')
-      if (granted !== true) { forget(r); return unavailable('not_approved') }
+      if (r.owner.accessDetail ? granted !== 'once' && granted !== 'session' : granted !== true) { forget(r); return unavailable('not_approved') }
+      r.choice = granted
       r.state = 'approved'
       r.decision.resolve(true)
       return {status:'approved', proposalId}
@@ -94,7 +95,7 @@ export function createWriteProposals({ isCurrent, now = () => performance.now(),
       const r = records.get(proposalId)
       if (!usable(r) || r.state !== 'approved' || !sameOwner(r.owner, action) || !isDeepStrictEqual(r.args, action.args)) return unavailable('proposal_unavailable')
       forget(r)
-      return {status:'authorized', args:r.args}
+      return {status:'authorized', args:r.args, ...(r.owner.accessDetail ? {choice:r.choice} : {})}
     },
     disposeAgent(agent) { discardWhere(r => agent === r.owner.parent || agent === r.owner.child) },
     disposeGeneration(generation) { discardWhere(r => generation === r.owner.generation) },

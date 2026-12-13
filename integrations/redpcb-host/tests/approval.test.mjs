@@ -11,6 +11,7 @@ test('the business decision is audited per invocation by the real approval servi
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
   for (const name of ['session', 'session-projection', 'user-approval']) await ctx.plugin((await load(`@deepseek-ai/dsh-${name}`)).default)
+  ctx.provide('permissionPresets',{current:()=> 'rededa-restricted'})
   const session = ctx.sessions.create()
   session.append('turn/start', { turn: 1 })
   const agent = { session }
@@ -22,17 +23,21 @@ test('the business decision is audited per invocation by the real approval servi
   assert.deepEqual(session.snapshotEvents().filter(e => e.type === 'approval/decided').map(e => e.data.outcome), ['unavailable', 'allowed-once', 'rejected'])
 })
 
-test('Full access stands in for the per-call confirmation on the session the user drives, never on a delegated child', async t => {
+test('Only RedEDA autonomy stands in for the per-call confirmation on the session the user drives, never on a delegated child', async t => {
   const { Context } = await load('@deepseek-ai/cordis')
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
   for (const name of ['session', 'session-projection', 'user-approval']) await ctx.plugin((await load(`@deepseek-ai/dsh-${name}`)).default)
+  let mode = 'danger-full-access'
+  ctx.provide('permissionPresets',{current:()=>mode})
   let asked = 0
   ctx.on('approval/request', async () => { asked += 1; return 'rejected' })
   const signal = new AbortController().signal
   const root = ctx.sessions.create('root-session', { meta: { cwd: 'C:\\RedEDA' } })
   root.append('turn/start', { turn: 1 })
   root.append('approval/policy', { policy: 'never' })
+  assert.equal(await approveOnce(ctx,{agent:{session:root},signal},'rededa_project','demo'),false)
+  mode='rededa-autonomous'
   assert.equal(await approveOnce(ctx, { agent: { session: root }, callId: 'open-one', signal }, 'rededa_project', 'demo'), true)
   assert.equal(asked, 0)
   const child = ctx.sessions.create('child-session', { meta: { cwd: 'C:\\RedEDA', origin: 'subagent', parentSession: 'root-session' } })
@@ -40,5 +45,5 @@ test('Full access stands in for the per-call confirmation on the session the use
   child.append('approval/policy', { policy: 'never', source: 'delegation' })
   assert.equal(await approveOnce(ctx, { agent: { session: child }, callId: 'draw-one', signal }, 'mcp__pcb__design_draw_rectangle_create_v1', 'child write'), false)
   assert.equal(asked, 0)
-  assert.deepEqual(child.snapshotEvents().filter(e => e.type === 'approval/decided').map(e => e.data.outcome), ['rejected'])
+  assert.deepEqual(child.snapshotEvents().filter(e => e.type === 'approval/decided').map(e => e.data.outcome), [])
 })

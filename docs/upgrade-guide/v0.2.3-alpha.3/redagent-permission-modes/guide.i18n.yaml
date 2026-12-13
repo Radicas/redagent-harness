@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/redagent-permission-modes/guide.md
+/:
+  en: 72709065b30584f4
+  zh: 88aa1bbacc9cbe1a
+/redagent-engineer-permissions:
+  en: ce2e177cc1879dc5
+  zh: 611b33127ef56060
+/redagent-engineer-permissions/change:
+  en: 99ac651fb3b891fe
+  zh: 1887d0f1d00d2379
+/redagent-engineer-permissions/migration:
+  en: 058ed764b70ca050
+  zh: 8ebce690b8916f66

@@ -56,7 +56,7 @@ export function registerBindingPrompt(ctx, { bindings, projectSessionId }) {
       if (info === undefined) return ''
       const text = render(info)
       return session.header?.origin === 'subagent'
-        ? `${text}\nFor a requested PCB edit, invoke the bound operation once. The host routes its approval to your controller, not to this conversation. Wait for the result; do not ask for broader permissions or repeat the edit.`
+        ? `${text}\nFor a requested PCB edit, invoke the bound operation once. Restricted mode requires a controller decision for every design step. Autonomous mode runs allowed steps directly. For access outside the allowlist the controller presents the human decision on behalf of this engineer. Relay clarification questions to the controller using send_message. Wait for the tool result; do not repeat an edit.`
         : text
     },
     retirement: 'The earlier RedPCB design binding no longer applies.',
