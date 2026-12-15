@@ -240,6 +240,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 升级后按[单项能力规范](rededa_bussiness_package/专题/业务执行效率优化/08-Capability单项能力规范.md)复核移动读回、仅预检不导出和板框模拟项三种结果；在仓库根目录运行 `node --test integrations/redpcb-host/tests/capability.test.mjs`，确认丢失回执不重写。规范只供开发，不加入运行时提示。
 
+[CAP-02 退出评审](rededa_bussiness_package/专题/业务执行效率优化/09-退出能力可行性.md)未放行自动退出能力。升级后核对保存后再改、延后导出和断连恢复的证明条件；不得将已有退出工具声明误作已注册的单项方法，原有退出 Skill 保持不变。
+
 最小闭环统计区分并发墙钟、外层工具累计和内部 MCP 调用。升级后恢复[统计模块](integrations/redpcb-host/performance/stats.js)和[本地报告输出](integrations/redpcb-host/performance/output.js)，用 `node --test integrations/redpcb-host/tests/performance-*.test.mjs` 核对等待扣除、未完成区间和报告写入失败隔离。
 
 恢复[步骤分类](integrations/redpcb-host/performance/steps.js)后，用[步骤测试](integrations/redpcb-host/tests/performance-steps.test.mjs)核对第 0–17 步与场景一致，预检不算导出，延后导出不计入保存。
