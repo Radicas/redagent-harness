@@ -990,6 +990,15 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
     skill: 'start-environment', status: 'verified', designPath: 'C:/Boards/relay-demo.rpcb',
     designName: 'relay-demo', pong: true, units: 'mils', accuracy: 1,
   })
+  expect(childResult('call_rededa_coordinates')).toEqual({
+    skill: 'export-fpt-coordinates', status: 'verified', route: 'editor', exported: false,
+    trace: [{ tool: 'plctxt_usage', outcome: 'ok' }],
+  })
+  expect(childResult('call_rededa_silk_preflight')).toMatchObject({
+    skill: 'silkscreen-check', status: 'verified', drcExecuted: false, sourceSegments: 0,
+    warnings: ['Missing layer: MANUFACTURING/NO_SILKSCREEN_TOP'],
+    trace: [{ tool: 'inspect_silkscreen_check', outcome: 'ok' }],
+  })
   expect(childResult('call_rededa_find')).toEqual({
     skill: 'find-component', status: 'verified', refdes: 'U1', position: [4945.6, 4447.5], units: 'mils',
     rotation: 0, side: 'top', footprint: 'VRB_D-6W', locatable: true,
@@ -1023,10 +1032,13 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
       waitingForAnswer: false,
     }],
   })
+  expect(parent.content).toContain('Placement export preflight: editor route available. No file exported.')
   expect(parent.content).toContain('rededa_restricted_question')
   for (const childOnly of [
     'call_rededa_instance',
     'call_rededa_ready',
+    'call_rededa_coordinates',
+    'call_rededa_silk_preflight',
     'call_rededa_find',
     'call_rededa_move',
     'VRB_D-6W',

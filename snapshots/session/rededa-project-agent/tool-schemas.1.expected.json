@@ -307,14 +307,30 @@
           "skill": {
             "type": "string",
             "enum": [
+              "export-fpt-coordinates",
               "find-component",
               "merge-copper",
               "move-component",
+              "silkscreen-check",
               "start-environment"
             ]
           },
           "input": {
             "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "const": "preflight"
+                  }
+                },
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "description": "export-fpt-coordinates: 仅预检器件坐标导出，参数 {\"operation\":\"preflight\"}。editor 表示可按技能操作，cli_after_save 须在获授权且确认保存后再导出。预检不会保存或导出。"
+              },
               {
                 "type": "object",
                 "properties": {
@@ -411,6 +427,20 @@
                 ],
                 "additionalProperties": false,
                 "description": "move-component: 按位号相对移动一个已放置器件。dx、dy 是带符号偏移量，不是目标坐标。自动换算板单位、按精度取整并读回核验，不保存。结果未知禁止重发移动。"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "const": "preflight"
+                  }
+                },
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "description": "silkscreen-check: 仅预检丝印检查，参数 {\"operation\":\"preflight\"}。核对配置和全量 DRC 参数，保留缺层警告。不会运行 DRC、写标记或统计违规。"
               },
               {
                 "type": "object",
@@ -1191,6 +1221,99 @@
         }
       },
       {
+        "name": "mcp__pcb__inspect_silkscreen_check",
+        "description": "RedPCB tool inspect_silkscreen_check.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_close",
+        "description": "RedPCB tool plctxt_close.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_export",
+        "description": "RedPCB tool plctxt_export.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_get",
+        "description": "RedPCB tool plctxt_get.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_open",
+        "description": "RedPCB tool plctxt_open.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_set",
+        "description": "RedPCB tool plctxt_set.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_usage",
+        "description": "RedPCB tool plctxt_usage.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__run_silkscreen_check_drc",
+        "description": "RedPCB tool run_silkscreen_check_drc.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "config": {
+              "type": "object"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "all"
+              ]
+            }
+          },
+          "required": [
+            "config",
+            "mode"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "read",
         "description": "Read a UTF-8 text file and return line-numbered content.",
         "parameters": {
@@ -1295,14 +1418,30 @@
             "skill": {
               "type": "string",
               "enum": [
+                "export-fpt-coordinates",
                 "find-component",
                 "merge-copper",
                 "move-component",
+                "silkscreen-check",
                 "start-environment"
               ]
             },
             "input": {
               "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "const": "preflight"
+                    }
+                  },
+                  "required": [
+                    "operation"
+                  ],
+                  "additionalProperties": false,
+                  "description": "export-fpt-coordinates: 仅预检器件坐标导出，参数 {\"operation\":\"preflight\"}。editor 表示可按技能操作，cli_after_save 须在获授权且确认保存后再导出。预检不会保存或导出。"
+                },
                 {
                   "type": "object",
                   "properties": {
@@ -1399,6 +1538,20 @@
                   ],
                   "additionalProperties": false,
                   "description": "move-component: 按位号相对移动一个已放置器件。dx、dy 是带符号偏移量，不是目标坐标。自动换算板单位、按精度取整并读回核验，不保存。结果未知禁止重发移动。"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "const": "preflight"
+                    }
+                  },
+                  "required": [
+                    "operation"
+                  ],
+                  "additionalProperties": false,
+                  "description": "silkscreen-check: 仅预检丝印检查，参数 {\"operation\":\"preflight\"}。核对配置和全量 DRC 参数，保留缺层警告。不会运行 DRC、写标记或统计违规。"
                 },
                 {
                   "type": "object",
@@ -2178,6 +2331,99 @@
         }
       },
       {
+        "name": "mcp__pcb__inspect_silkscreen_check",
+        "description": "RedPCB tool inspect_silkscreen_check.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_close",
+        "description": "RedPCB tool plctxt_close.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_export",
+        "description": "RedPCB tool plctxt_export.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_get",
+        "description": "RedPCB tool plctxt_get.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_open",
+        "description": "RedPCB tool plctxt_open.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_set",
+        "description": "RedPCB tool plctxt_set.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_usage",
+        "description": "RedPCB tool plctxt_usage.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__run_silkscreen_check_drc",
+        "description": "RedPCB tool run_silkscreen_check_drc.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "config": {
+              "type": "object"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "all"
+              ]
+            }
+          },
+          "required": [
+            "config",
+            "mode"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "read",
         "description": "Read a UTF-8 text file and return line-numbered content.",
         "parameters": {
@@ -3030,6 +3276,99 @@
             "region",
             "selectable_only",
             "view"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__inspect_silkscreen_check",
+        "description": "RedPCB tool inspect_silkscreen_check.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_close",
+        "description": "RedPCB tool plctxt_close.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_export",
+        "description": "RedPCB tool plctxt_export.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_get",
+        "description": "RedPCB tool plctxt_get.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_open",
+        "description": "RedPCB tool plctxt_open.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_set",
+        "description": "RedPCB tool plctxt_set.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__plctxt_usage",
+        "description": "RedPCB tool plctxt_usage.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__run_silkscreen_check_drc",
+        "description": "RedPCB tool run_silkscreen_check_drc.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "config": {
+              "type": "object"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "all"
+              ]
+            }
+          },
+          "required": [
+            "config",
+            "mode"
           ],
           "additionalProperties": false
         }

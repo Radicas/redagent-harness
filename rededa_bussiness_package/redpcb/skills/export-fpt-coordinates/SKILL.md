@@ -9,6 +9,16 @@ description: 将当前 PCB 设计的器件坐标/封装坐标（FptCoordinates�
 
 将当前 PCB 设计中的器件/封装坐标信息导出为坐标文件，供贴片或制造交付使用。本动作不修改当前设计，不自动保存 PCB 工程。
 
+## 只读预检
+
+自主工程师在工程实例 `ready` 后优先调用一次 `rededa_execute_capability({"skill":"export-fpt-coordinates","input":{"operation":"preflight"}})`。无需输出路径。只检查导出条件，不打开通道，不保存，不运行导出程序。`exported: false` 不能计入导出验收。
+
+- `verified`、`route: editor`：已读到用法并确认所需工具可见。实际导出时按下方步骤操作。
+- `verified`、`route: cli_after_save`：编辑器接口不兼容，已找到本机备用程序。保留 `executable`，同一工程先等授权保存成功，再按下方副本流程导出，不再打开编辑器导出通道。
+- `unavailable`：已确认缺工具或备用程序，告诉用户缺项和影响，询问是否跳过坐标导出。其他失败或拒绝只报告原因，停止依赖操作，不切换方法。
+
+未提供此能力时，预检只调用 `plctxt_usage`，遇到明确的接口不兼容再按下方条件检查备用程序。
+
 ## 动手前要弄清什么
 
 - **输出路径/目录**：目标机器上合法、父目录已存在的路径；缺失时询问用户。
@@ -26,7 +36,7 @@ description: 将当前 PCB 设计的器件坐标/封装坐标（FptCoordinates�
 
 ## 自主模式下从已保存的设计导出
 
-`plctxt_usage` 或 `plctxt_open` 在导出前返回 `PLCTXT_NATIVE_BINDING_MISMATCH` 时，用 `pwsh` 检查 RedEDA 安装目录下的 `RedECAD\ecad\bin\plctxt.exe`（默认 `C:\RedEDA\3.0\RedECAD\ecad\bin\plctxt.exe`）。存在即有备用路径。只在任务已授权保存且编辑器已确认本次修改保存成功后使用；若流程稍后保存，先记为待导出。不要为了导出自行保存，不在导出已提交或结果未知时切换方法。
+若预检未提供 `executable`，且 `plctxt_usage` 或 `plctxt_open` 在导出前返回 `PLCTXT_NATIVE_BINDING_MISMATCH`，用 `pwsh` 检查 RedEDA 安装目录下的 `RedECAD\ecad\bin\plctxt.exe`。只在任务已授权保存且编辑器已确认本次修改保存成功后使用；若流程稍后保存，先记为待导出。不要为了导出自行保存，不在导出已提交或结果未知时切换方法。
 
 在新的临时目录中复制本次绑定的已保存 `.rpcb` 为 `input.rpcb`，以该目录为工作目录运行 `& $exe input.rpcb scratch.rpcb placements.txt`。必须提供三个文件名，禁止 `-r`（导入）。退出码为 0 后校验 `placements.txt`：排除空行、`UUNITS` 和 `#` 表头，数据行数须等于本次已放置器件数；只有表头不算成功。把核验后的文件复制到指定路径，禁止覆盖。报告使用的是 RedEDA 命令行及实际行数。
 

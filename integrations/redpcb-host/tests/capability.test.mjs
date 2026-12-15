@@ -1,6 +1,6 @@
 /** Real native dispatch, durable JSON checkpoints, and a simulated editor. */
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,6 +42,11 @@ const find = refdes => ({ skill: 'find-component', input: { refdes } })
 const move = (changes = {}) => ({ skill: 'move-component', input: { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', ...changes } })
 const translate = 'ecad_move_by_token_v1'
 const readiness = { skill: 'start-environment', input: {} }
+const preflight = { skill: 'export-fpt-coordinates', input: { operation: 'preflight' } }
+const silk = { skill: 'silkscreen-check', input: { operation: 'preflight' } }
+const silkInspect = 'inspect_silkscreen_check'
+const silkDrc = 'run_silkscreen_check_drc'
+const mismatch = { status: 'error', stage: 'usage', error: { code: 'PLCTXT_NATIVE_BINDING_MISMATCH' } }
 const ping = 'bridge_ping_v1'
 const inspect = 'ecad_design_inspect_v1'
 const settings = 'design_setting_design_inspect_v1'
@@ -52,7 +57,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
   const editor = copperEditor(designPath)
   const controller = { id: 'main', session: { id: 'main', header: {} } }
   const child = { id, session: { id, header: { origin: 'subagent', parentSession: controller.id } } }
-  const f = { editor, child, controller, mode: 'autonomous', config }
+  const f = { editor, child, controller, mode: 'autonomous', config, root, install: t.mock.fn(async () => ({ root })) }
   const projectState = {
     mode: () => f.mode,
     project: () => ({ controllerSessionId: controller.id, designPath, instance: { phase: 'ready' }, assignment: { action: 'open' } }),
@@ -76,7 +81,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
       autonomousAccess: () => allowed(child), reserveWrite: (...args) => f.runtime.reserveWrite(...args),
     })
     await ctx.plugin({ inject: ['tools', 'agents', 'storageDomain'], async apply(inner) {
-      f.runtime = await registerCapabilities(inner, { actions, capabilities, projectState, bindings, allowed, config: f.config })
+      f.runtime = await registerCapabilities(inner, { actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install })
       registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
       registerBusinessPolicy(inner, {
         isManagedChild: verified, isVerifiedChild: verified, isCapabilityDefinition: f.runtime.isDefinition,
@@ -132,6 +137,122 @@ test('failed readiness stops at the first invalid read, without editing or guess
     assert.deepEqual(f.editor.calls, [ping, inspect, settings].slice(0, [ping, inspect, settings].indexOf(tool) + 1))
   }
   assert.equal(f.runtime.status(id), undefined)
+})
+
+test('placement preflight reads usage once and requires every editor export tool without dispatching them', async t => {
+  const f = await fixture(t)
+  assert.deepEqual(await f.call(name, preflight), {
+    skill: preflight.skill, status: 'verified', route: 'editor', exported: false,
+    trace: [{ tool: 'plctxt_usage', outcome: 'ok' }],
+  })
+  f.editor.tools.splice(f.editor.tools.findIndex(tool => tool.rawName === 'plctxt_export'), 1)
+  await f.restart()
+  const result = await f.call(name, preflight)
+  assert.equal(result.status, 'unavailable')
+  assert.deepEqual(result.missing, ['plctxt_export'])
+  assert.equal(f.install.mock.callCount(), 0)
+  assert.deepEqual(f.editor.calls, ['plctxt_usage', 'plctxt_usage'])
+  assert.equal(f.runtime.status(id), undefined)
+})
+
+test('only a native placement mismatch checks the local exporter and defers export until a confirmed save', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = () => mismatch
+  const bin = join(f.root, 'ecad', 'bin')
+  const executable = join(bin, 'plctxt.exe')
+  assert.equal((await f.call(name, preflight)).reason, 'exporter_missing')
+  await mkdir(bin, { recursive: true })
+  await writeFile(executable, '')
+  assert.equal((await f.call(name, preflight)).reason, 'exporter_missing')
+  await writeFile(executable, 'test only')
+  assert.deepEqual(await f.call(name, preflight), {
+    skill: preflight.skill, status: 'verified', route: 'cli_after_save', executable,
+    editorError: mismatch.error.code, exported: false, trace: [{ tool: 'plctxt_usage', outcome: 'error' }],
+  })
+  f.install.mock.mockImplementation(async () => { throw new Error('unsupported_installation') })
+  assert.equal((await f.call(name, preflight)).reason, 'exporter_check_failed')
+  assert.deepEqual(f.editor.calls, Array(4).fill('plctxt_usage'))
+})
+
+test('a denial, invalid usage, unrelated editor error or disconnect never selects a local exporter', async t => {
+  const f = await fixture(t)
+  for (const input of [{}, { operation: 'export' }, { ...preflight.input, path: 'C:/other.exe' }]) {
+    assert.equal((await f.call(name, { ...preflight, input })).reason, 'invalid_input')
+  }
+  f.deny = mcp('plctxt_usage')
+  assert.equal((await f.call(name, preflight)).reason, 'tool_denied_or_failed')
+  assert.deepEqual(f.editor.calls, [])
+  f.deny = undefined
+  for (const response of [
+    { status: 'success', data: { operation: 'plctxt_usage', usage: ' ' } },
+    { ...mismatch, error: { code: 'OTHER', message: mismatch.error.code } },
+    { ...mismatch, stage: 'export' },
+  ]) {
+    f.editor.intercept = () => response
+    assert.equal((await f.call(name, preflight)).status, 'failed')
+  }
+  f.editor.intercept = () => { throw new Error('disconnected') }
+  assert.equal((await f.call(name, preflight)).reason, 'disconnected')
+  assert.equal(f.install.mock.callCount(), 0)
+})
+
+test('silkscreen preflight preserves missing-layer warnings without treating an empty board as zero violations', async t => {
+  const f = await fixture(t)
+  const result = await f.call(name, silk)
+  assert.deepEqual(result, {
+    skill: silk.skill, status: 'verified', drcExecuted: false, units: 'mils', accuracy: 1, side: 'both',
+    sourceSegments: 0, sourceTextBlocks: 0, obstacleObjects: 0,
+    warnings: ['Missing layer: MANUFACTURING/NO_SILKSCREEN_TOP'], trace: [{ tool: silkInspect, outcome: 'ok' }],
+  })
+  f.editor.intercept = (_, reply) => ({
+    ...reply, warnings: [], data: { ...reply.data, source_segments: 22, source_text_blocks: [1, 4], obstacle_objects: 5 },
+  })
+  const populated = await f.call(name, silk)
+  assert.equal(populated.sourceSegments, 22)
+  assert.equal(populated.sourceTextBlocks, 2)
+  assert.equal(populated.obstacleObjects, 5)
+  assert.deepEqual(f.editor.calls, [silkInspect, silkInspect])
+  assert.equal(f.runtime.status(id), undefined)
+})
+
+test('silkscreen preflight checks the live DRC schema but cannot run a check or accept a custom config', async t => {
+  const f = await fixture(t)
+  for (const input of [{}, { operation: 'drc' }, { operation: 'preflight', config: {} }]) {
+    assert.equal((await f.call(name, { ...silk, input })).reason, 'invalid_input')
+  }
+  f.deny = mcp(silkInspect)
+  assert.equal((await f.call(name, silk)).reason, 'tool_denied_or_failed')
+  f.deny = undefined
+  f.ctx.tools.get(mcp(silkDrc), f.child).parameters.properties.mode.enum = ['text_source']
+  assert.equal((await f.call(name, silk)).reason, 'incompatible_drc_schema')
+  f.editor.tools.splice(f.editor.tools.findIndex(tool => tool.rawName === silkDrc), 1)
+  await f.restart()
+  assert.equal((await f.call(name, silk)).reason, 'drc_tool_missing')
+  assert.deepEqual(f.editor.calls, [silkInspect])
+})
+
+test('silkscreen preflight distinguishes a missing module from unconfirmed or inconsistent results', async t => {
+  const f = await fixture(t)
+  const ok = f.editor.reply(silkInspect)
+  const missing = { status: 'error', state: 'unchanged', saved: false, error: { code: 'CAPABILITY_NOT_FOUND' } }
+  const bridge = { ...missing, error: { code: 'BRIDGE_RESULT_UNCONFIRMED' }, bridge_error: missing.error }
+  for (const response of [missing, bridge]) {
+    f.editor.intercept = () => response
+    assert.equal((await f.call(name, silk)).reason, 'silkscreen_module_missing')
+  }
+  const config = changes => ({ ...ok, data: { ...ok.data, config: { ...ok.data.config, ...changes } } })
+  for (const response of [
+    { ...missing, state: 'unknown' }, { ...bridge, bridge_error: { code: 'TIMEOUT' } },
+    { ...ok, saved: true }, { ...ok, state: 'unknown' }, { ...ok, warnings: undefined },
+    { ...ok, data: { ...ok.data, source_segments: -1 } }, config({ units: 'millimeters' }),
+    config({ source_layers: ['REF DES/SILKSCREEN_TOP'] }), config({ text: false, lines: false, shapes: false }),
+  ]) {
+    f.editor.intercept = () => response
+    const result = await f.call(name, silk)
+    assert.equal(result.status, 'failed')
+    assert.equal(result.sourceSegments, undefined)
+  }
+  assert.deepEqual([...new Set(f.editor.calls)], [silkInspect])
 })
 
 test('exact lookup publishes placement facts with one native read and no editor handle or write checkpoint', async t => {
@@ -280,10 +401,11 @@ test('only the autonomous child can merge independently of the development scena
 })
 
 test('unregistered, mismatched or write-backed query implementations cannot load', () => {
-  assert.throws(() => resolveMethods(actions, capabilities, [mergeCopper]), /find-component/u)
-  assert.throws(() => resolveMethods(actions, capabilities, [{ ...findComponent, tools: { lookup: apply } }, mergeCopper]), /find-component/u)
-  assert.throws(() => resolveMethods(actions, capabilities, [findComponent]), /merge-copper/u)
-  assert.throws(() => resolveMethods(actions, capabilities, [findComponent, { ...mergeCopper, version: 2 }]), /merge-copper/u)
+  const pair = new Map([findComponent, mergeCopper].map(method => [method.id, actions.get(method.id)]))
+  assert.throws(() => resolveMethods(pair, capabilities, [mergeCopper]), /find-component/u)
+  assert.throws(() => resolveMethods(pair, capabilities, [{ ...findComponent, tools: { lookup: apply } }, mergeCopper]), /find-component/u)
+  assert.throws(() => resolveMethods(pair, capabilities, [findComponent]), /merge-copper/u)
+  assert.throws(() => resolveMethods(pair, capabilities, [findComponent, { ...mergeCopper, version: 2 }]), /merge-copper/u)
 })
 
 test('invalid targets, policy denials, missing prerequisites and changed schemas prevent submission', async t => {

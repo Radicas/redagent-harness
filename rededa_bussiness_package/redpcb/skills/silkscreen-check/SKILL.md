@@ -7,7 +7,16 @@ description: 对当前 PCB 设计执行丝印检查（Silkscreen Check）并返�
 
 ## 用户要办什么事
 
-对当前 PCB 设计执行丝印规则检查，并读取本次检查的违规数量和问题列表。调用前先读取当前检查配置。本动作不会自动修改或移动丝印。
+对当前 PCB 设计执行丝印规则检查，并读取本次检查的违规数量和问题列表。调用前先读取当前检查配置。实际运行 DRC 会替换所选面上的丝印检查标记，不移动丝印，不保存设计。
+
+## 只读预检
+
+仅检查能力时，自主工程师在实例 `ready` 后调用一次 `rededa_execute_capability({"skill":"silkscreen-check","input":{"operation":"preflight"}})`。预检只读当前配置，核对全量检查工具是否可见、能否接受该配置，不运行 DRC，不写入或清除标记。
+
+- `verified`、`drcExecuted: false`：报告单位、精度、检查面、源笔画数、源文字块数、障碍数和 `warnings`。缺层警告必须保留。空板没有源笔画也可通过预检，不能据此推断违规数或检查覆盖完整。
+- `unavailable`：报告缺少的模块、全量检查工具或参数不兼容。按任务规则询问是否跳过独立检查。拒绝、断连或回执异常时停止依赖步骤，不重试、不改用写工具探测。
+
+未提供此能力时，按本技能核对工具列表并只调用 `inspect_silkscreen_check`。只有任务进入实际检查步骤才重新读取当时的配置并运行 DRC。
 
 ## 动手前要弄清什么
 
@@ -17,7 +26,7 @@ description: 对当前 PCB 设计执行丝印检查（Silkscreen Check）并返�
 ## 怎么做
 
 1. **读配置**：`inspect_silkscreen_check`，取当前有效配置与源文字段概况。
-2. **执行检查**：`run_silkscreen_check_drc`（`mode=all` 为全量），拿违规条目与数量。
+2. **执行检查**：`run_silkscreen_check_drc` 使用本次读到的完整 `config` 和 `mode`（`all` 为全量），拿违规条目与数量。
 3. **区分功能**：不要拿丝印居中（`ecad_silkscreen_center_v1`）或丝印应用（`prepare_silk_screen_apply` / `confirm_silk_screen_apply`）冒充丝印检查。
 4. **收尾**：需要还原视图时用 `clear_silkscreen_check_markers`；清标记不动检查结论，也不改设计数据。
 

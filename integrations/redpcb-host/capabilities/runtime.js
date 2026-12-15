@@ -54,15 +54,19 @@ function accepts(definition, args) {
   }
 }
 
+function boundDefinition(ctx, exec, entry, rawName) {
+  const definition = entry.definitions.find(def => def.rawName === rawName)
+  if (definition && ctx.tools.get(definition.name, exec.agent) === definition
+    && (!exec.toolStep || exec.toolStep.declares(definition))) return definition
+}
+
 function plan(ctx, exec, entry, method, input, resume) {
   const args = method.calls(input)
   const steps = new Map()
   for (const [step, rawName] of Object.entries(method.tools)) {
     if (resume && !method.verificationTools.includes(step)) continue
-    const name = entry.definitions.find(def => def.rawName === rawName)?.name
-    const definition = name && ctx.tools.get(name, exec.agent)
-    if (!definition || !entry.definitions.includes(definition) || exec.toolStep && !exec.toolStep.declares(definition)
-      || definition.query !== (step !== method.write)) return blocked('required_tool_unavailable')
+    const definition = boundDefinition(ctx, exec, entry, rawName)
+    if (!definition || definition.query !== (step !== method.write)) return blocked('required_tool_unavailable')
     // A write that needs a live editor handle supplies its arguments after the reads.
     if ((step !== method.write || args[step] !== undefined) && !accepts(definition, args[step])) return blocked('incompatible_schema')
     steps.set(step, { definition, args: args[step] })
@@ -160,6 +164,9 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       if (batch.concluded) exec.concludeTurn()
       const { result } = batch.results[0]
       attempt.outcome = result.isError ? 'denied_or_failed' : result.value.status
+      // Only the read-only provider can recognize a specific editor error as a preflight result.
+      if (!batch.concluded && !result.isError && result.value.status === 'error' && run.live()
+        && method.query && method.acceptsQueryError?.(step, result.value.structuredContent)) return result.value.structuredContent
       if (batch.concluded || result.isError || result.value.status !== 'ok' || !run.live()) {
         run.failure ??= signal.aborted ? 'cancelled_or_timed_out' : result.isError ? 'tool_denied_or_failed'
           : result.value.reason ?? (method.query !== undefined && result.value.status === 'error' ? 'query_failed' : 'tool_unavailable')
@@ -172,7 +179,13 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       return invoke(step)
     }
     if (method.query !== undefined) {
-      const result = await method.query(input, read, { designPath: entry.designPath })
+      const result = await method.query(input, read, {
+        designPath: entry.designPath,
+        hasTool(rawName, args) {
+          const definition = boundDefinition(ctx, exec, entry, rawName)
+          return !!definition && (args === undefined || accepts(definition, args))
+        },
+      })
       return run.live() ? result : { status: 'failed', reason: 'binding_or_deadline_changed' }
     }
     if (!resume) {

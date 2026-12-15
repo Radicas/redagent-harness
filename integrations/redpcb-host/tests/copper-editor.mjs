@@ -21,6 +21,9 @@ export function copperEditor(designPath) {
   const calls = []
   const tools = [
     tool('bridge_ping_v1'), tool('ecad_design_inspect_v1'), tool('design_setting_design_inspect_v1'),
+    ...['plctxt_usage', 'plctxt_open', 'plctxt_set', 'plctxt_get', 'plctxt_export', 'plctxt_close'].map(name => tool(name)),
+    tool('inspect_silkscreen_check'),
+    tool('run_silkscreen_check_drc', { config: { type: 'object' }, mode: { type: 'string', enum: ['all'] } }),
     tool('design_findbyname_query_v1', {
       object_type: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 128 },
       match_mode: { enum: ['exact', 'wildcard'], type: 'string' },
@@ -52,7 +55,8 @@ export function copperEditor(designPath) {
             if (!await preflight()) throw new Error('disconnected')
             calls.push(name)
             const reply = editor.reply(name, args)
-            return { structuredContent: editor.intercept ? await editor.intercept(name, reply, signal) : reply }
+            const structuredContent = editor.intercept ? await editor.intercept(name, reply, signal) : reply
+            return { structuredContent, isError: structuredContent?.status === 'error' }
           },
         }
       },
@@ -60,6 +64,18 @@ export function copperEditor(designPath) {
     reply(name, args) {
       switch (name) {
         case 'bridge_ping_v1': return { pong: true }
+        case 'inspect_silkscreen_check': return {
+          status: 'success', state: 'unchanged', saved: false, warnings: ['Missing layer: MANUFACTURING/NO_SILKSCREEN_TOP'],
+          data: {
+            units: editor.units, accuracy: editor.accuracy, source_segments: 0, source_text_blocks: [], obstacle_objects: 0,
+            config: {
+              units: editor.units, side: 'both', text: true, lines: true, shapes: true, ignore_text_blocks: [],
+              source_layers: ['REF DES/SILKSCREEN'], obstacle_layers: ['MANUFACTURING/NO_SILKSCREEN'],
+              min_clearance: 4, min_line_length: 10, undefined_line_width: 6,
+            },
+          },
+        }
+        case 'plctxt_usage': return { status: 'success', data: { operation: 'plctxt_usage', usage: 'plctxt input scratch output' } }
         case 'ecad_design_inspect_v1': return { design: { open: true, name: designPath.split(/[\\/]/u).pop().slice(0, -5) } }
         case 'design_setting_design_inspect_v1': return { unit: editor.units, accuracy: editor.accuracy }
         case 'design_findbyname_query_v1': {

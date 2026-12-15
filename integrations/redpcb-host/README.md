@@ -6,7 +6,11 @@
 
 ## 单点能力
 
-受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次内部操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。
+受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[坐标导出预检](../../rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)、[丝印检查预检](../../rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次编辑器操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。
+
+坐标预检只调用 `plctxt_usage`。正常返回时核对导出工具是否对本步可见。只读方法可用 `acceptsQueryError` 识别特定的编辑器错误；仅用法查询明确返回原生接口不匹配时，才按[启动器](launcher.js)核验的安装目录检查备用程序。未找到与无法检查分别报告。预检不执行程序，也不确认导出产物。
+
+丝印预检只调用 `inspect_silkscreen_check`。`hasTool(name, args)` 用当前工程在本步可见的工具定义校验参数，不下发调用。预检验证全量 DRC 的配置兼容性，保留缺层警告，不生成检查标记或违规数。
 
 接入新方法时，在原子 skill 的目录项指定正整数 `methodVersion`，在宿主注册同 ID、同版本的实现。只读方法通过 `query` 依次调用已声明的只读工具。宿主在调用前核验所有工具的绑定和参数，查询不改写最近的写入记录。写入方法须将唯一的设计写入归给该 skill。需要实时对象标识时，由 `prepare` 返回 `writeArgs`，宿主按绑定工具的参数定义校验后才允许提交。注册不匹配时拒绝加载。没有执行方法的 skill 仍由工程师按正文操作。`capabilityExecution.timeoutMs` 是一次调用的总时限（默认 60000 毫秒），`pollMs` 是轮询间隔（默认 500 毫秒），两者均为正整数，后者必须小于前者。
 

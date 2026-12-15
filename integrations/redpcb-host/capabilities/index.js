@@ -1,9 +1,11 @@
 /** Expose trusted skill implementations through one native command on autonomous project children. */
 import { z } from 'zod'
+import { coordinateExport } from './export-fpt-coordinates.js'
 import { findComponent } from './find-component.js'
 import { mergeCopper } from './merge-copper.js'
 import { moveComponent } from './move-component.js'
 import { openCapabilityRuntime, resolveMethods } from './runtime.js'
+import { silkscreenCheck } from './silkscreen-check.js'
 import { startEnvironment } from './start-environment.js'
 
 /**
@@ -12,8 +14,10 @@ import { startEnvironment } from './start-environment.js'
  * @param options - enabled actions, editor catalog, profile settings and runtime services.
  * @returns the project write guard, controller status and tool identity checks.
  */
-export async function registerCapabilities(ctx, { actions, capabilities, config, ...options }) {
-  const methods = resolveMethods(actions, capabilities, [findComponent, mergeCopper, moveComponent, startEnvironment])
+export async function registerCapabilities(ctx, { actions, capabilities, config, install, ...options }) {
+  const methods = resolveMethods(actions, capabilities, [
+    coordinateExport(install), findComponent, mergeCopper, moveComponent, silkscreenCheck, startEnvironment,
+  ])
   const budget = z.strictObject({
     timeoutMs: z.int().positive().max(2_147_483_647).default(60_000),
     pollMs: z.int().positive().default(500),

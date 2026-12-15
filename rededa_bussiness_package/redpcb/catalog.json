@@ -3,7 +3,7 @@
   { "id": "create-copper-void", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/create-copper-void/SKILL.md", "requires": [] },
   { "id": "draw-rectangle-outline", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/draw-rectangle-outline/SKILL.md", "requires": [] },
   { "id": "exit-pcb", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/exit-pcb/SKILL.md", "requires": [] },
-  { "id": "export-fpt-coordinates", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-fpt-coordinates/SKILL.md", "requires": [] },
+  { "id": "export-fpt-coordinates", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-fpt-coordinates/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "export-gerber", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-gerber/SKILL.md", "requires": [] },
   { "id": "export-pdf", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-pdf/SKILL.md", "requires": [] },
   { "id": "find-component", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/find-component/SKILL.md", "requires": [], "methodVersion": 1 },
@@ -14,7 +14,7 @@
   { "id": "place-components", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/place-components/SKILL.md", "requires": [] },
   { "id": "rotate-component", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/rotate-component/SKILL.md", "requires": [] },
   { "id": "save-pcb", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/save-pcb/SKILL.md", "requires": [] },
-  { "id": "silkscreen-check", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/silkscreen-check/SKILL.md", "requires": [] },
+  { "id": "silkscreen-check", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/silkscreen-check/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "start-environment", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/start-environment/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "zoom-fit", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/zoom-fit/SKILL.md", "requires": [] },
   {

@@ -30,7 +30,8 @@ async function waitForFile(path,signal){
 }
 
 // Only the documented 3.0 profile is supported. Manifest changes require revalidation, not executing arbitrary product args.
-async function installedRedPcb() {
+/** @returns Native paths and launch parameters validated against the installed RedPCB manifest. */
+export async function installedRedPcb() {
   const startup = process.env.REDEDA_STARTUP
   if (!startup || !win32.isAbsolute(startup) || basename(startup).toUpperCase() !== 'HOME') throw Error('unsupported_installation')
   const root = join(dirname(startup),'RedECAD'), exe=join(root,'red_pcb.exe'), homeExe=join(startup,'RedEDA.exe')

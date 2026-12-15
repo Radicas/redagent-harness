@@ -114,11 +114,6 @@
   },
   {
     "skills": ["export-fpt-coordinates"],
-    "tool": "plctxt_usage",
-    "approval": "free"
-  },
-  {
-    "skills": ["export-fpt-coordinates"],
     "tool": "plctxt_close",
     "approval": "free"
   },
