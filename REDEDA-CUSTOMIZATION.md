@@ -236,6 +236,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 升级后从[业务包入口](rededa_bussiness_package/README.md)核对[中文效率专题](rededa_bussiness_package/专题/业务执行效率优化/README.zh.md)及实验记录可访问，确认动作目录与主控提示未引用专题。
 
+最小闭环统计区分并发墙钟、外层工具累计和内部 MCP 调用。升级后恢复[统计模块](integrations/redpcb-host/performance/stats.js)和[本地报告输出](integrations/redpcb-host/performance/output.js)，用 `node --test integrations/redpcb-host/tests/performance-*.test.mjs` 核对等待扣除、未完成区间和报告写入失败隔离。
+
 [矩形板框](rededa_bussiness_package/redpcb/skills/draw-rectangle-outline/SKILL.md)仅在开发版最小闭环的新建测试板启用模拟分层查询。升级后恢复[实现](integrations/redpcb-host/capabilities/draw-rectangle-outline.js)、动作版本、注册、场景标识、只读外接框查询与逐层写入记录。用一次性测试板确认两笔创建、放置外接框一致、返回 `mocked` 和 [REDEDA-001](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/接口缺口.md)，再次调用不重画；普通新建或打开工程应拒绝该模拟路径。
 
 [丝印检查预检](rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)只读当前配置并核对全量 DRC 的参数。升级后恢复[预检方法](integrations/redpcb-host/capabilities/silkscreen-check.js)、目录版本、注册和 `hasTool` 的参数校验。用测试板确认只调用一次 `inspect_silkscreen_check`，保留缺层警告，返回 `drcExecuted: false`。缺少全量 DRC 工具时不得报告可用，源笔画数为零时不得推断零违规。
