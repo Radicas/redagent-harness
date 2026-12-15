@@ -295,7 +295,7 @@
     },
     {
       "name": "rededa_execute_capability",
-      "description": "自主模式下优先用此工具执行单项工程操作。只有 verified 的结果可用于后续编辑。unknown 或 unverified 时以相同参数调用只做复核，禁止改用其他写入工具。",
+      "description": "自主模式下优先用此工具执行单项工程操作。verified 可继续。仅最小闭环可在 mocked 时记录缺口并继续。unknown 或 unverified 时以相同参数调用只做复核，禁止改用其他写入工具。",
       "parameters": {
         "type": "object",
         "required": [
@@ -307,6 +307,7 @@
           "skill": {
             "type": "string",
             "enum": [
+              "draw-rectangle-outline",
               "export-fpt-coordinates",
               "find-component",
               "merge-copper",
@@ -317,6 +318,53 @@
           },
           "input": {
             "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "height": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "mil",
+                      "mm",
+                      "inch",
+                      "um",
+                      "cm"
+                    ]
+                  },
+                  "layers": {
+                    "type": "string",
+                    "enum": [
+                      "DESIGN_OUTLINE",
+                      "OUTLINE",
+                      "both"
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height",
+                  "unit",
+                  "layers"
+                ],
+                "additionalProperties": false,
+                "description": "draw-rectangle-outline: 最小闭环新测试板画矩形板框。x、y 为左下角，width、height 为正，unit 为输入单位，layers 为 both 时画设计和自动放置两层。实际写入，不保存。分层查询暂用 mock，汇报 gaps。"
+              },
               {
                 "type": "object",
                 "properties": {
@@ -1082,6 +1130,62 @@
         }
       },
       {
+        "name": "mcp__pcb__design_copper_rect_cc_configure_v1",
+        "description": "RedPCB tool design_copper_rect_cc_configure_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "options": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "options"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_create_v1",
+        "description": "RedPCB tool design_copper_rect_cc_create_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "first": {
+              "type": "array"
+            },
+            "second": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "first",
+            "second"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_initialize_v1",
+        "description": "RedPCB tool design_copper_rect_cc_initialize_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_status_v1",
+        "description": "RedPCB tool design_copper_rect_cc_status_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "mcp__pcb__design_findbyname_query_v1",
         "description": "RedPCB tool design_findbyname_query_v1.",
         "parameters": {
@@ -1216,6 +1320,26 @@
             "region",
             "selectable_only",
             "view"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__get_auto_center_align_infos",
+        "description": "RedPCB tool get_auto_center_align_infos.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "label_layer": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label_layer",
+            "side"
           ],
           "additionalProperties": false
         }
@@ -1406,7 +1530,7 @@
       },
       {
         "name": "rededa_execute_capability",
-        "description": "自主模式下优先用此工具执行单项工程操作。只有 verified 的结果可用于后续编辑。unknown 或 unverified 时以相同参数调用只做复核，禁止改用其他写入工具。",
+        "description": "自主模式下优先用此工具执行单项工程操作。verified 可继续。仅最小闭环可在 mocked 时记录缺口并继续。unknown 或 unverified 时以相同参数调用只做复核，禁止改用其他写入工具。",
         "parameters": {
           "type": "object",
           "required": [
@@ -1418,6 +1542,7 @@
             "skill": {
               "type": "string",
               "enum": [
+                "draw-rectangle-outline",
                 "export-fpt-coordinates",
                 "find-component",
                 "merge-copper",
@@ -1428,6 +1553,53 @@
             },
             "input": {
               "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "height": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": [
+                        "mil",
+                        "mm",
+                        "inch",
+                        "um",
+                        "cm"
+                      ]
+                    },
+                    "layers": {
+                      "type": "string",
+                      "enum": [
+                        "DESIGN_OUTLINE",
+                        "OUTLINE",
+                        "both"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "unit",
+                    "layers"
+                  ],
+                  "additionalProperties": false,
+                  "description": "draw-rectangle-outline: 最小闭环新测试板画矩形板框。x、y 为左下角，width、height 为正，unit 为输入单位，layers 为 both 时画设计和自动放置两层。实际写入，不保存。分层查询暂用 mock，汇报 gaps。"
+                },
                 {
                   "type": "object",
                   "properties": {
@@ -2192,6 +2364,62 @@
         }
       },
       {
+        "name": "mcp__pcb__design_copper_rect_cc_configure_v1",
+        "description": "RedPCB tool design_copper_rect_cc_configure_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "options": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "options"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_create_v1",
+        "description": "RedPCB tool design_copper_rect_cc_create_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "first": {
+              "type": "array"
+            },
+            "second": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "first",
+            "second"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_initialize_v1",
+        "description": "RedPCB tool design_copper_rect_cc_initialize_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_status_v1",
+        "description": "RedPCB tool design_copper_rect_cc_status_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "mcp__pcb__design_findbyname_query_v1",
         "description": "RedPCB tool design_findbyname_query_v1.",
         "parameters": {
@@ -2326,6 +2554,26 @@
             "region",
             "selectable_only",
             "view"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__get_auto_center_align_infos",
+        "description": "RedPCB tool get_auto_center_align_infos.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "label_layer": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label_layer",
+            "side"
           ],
           "additionalProperties": false
         }
@@ -3142,6 +3390,62 @@
         }
       },
       {
+        "name": "mcp__pcb__design_copper_rect_cc_configure_v1",
+        "description": "RedPCB tool design_copper_rect_cc_configure_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "options": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "options"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_create_v1",
+        "description": "RedPCB tool design_copper_rect_cc_create_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "first": {
+              "type": "array"
+            },
+            "second": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "first",
+            "second"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_initialize_v1",
+        "description": "RedPCB tool design_copper_rect_cc_initialize_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__design_copper_rect_cc_status_v1",
+        "description": "RedPCB tool design_copper_rect_cc_status_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "mcp__pcb__design_findbyname_query_v1",
         "description": "RedPCB tool design_findbyname_query_v1.",
         "parameters": {
@@ -3276,6 +3580,26 @@
             "region",
             "selectable_only",
             "view"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__get_auto_center_align_infos",
+        "description": "RedPCB tool get_auto_center_align_infos.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "label_layer": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label_layer",
+            "side"
           ],
           "additionalProperties": false
         }

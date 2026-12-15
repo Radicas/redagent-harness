@@ -13,6 +13,7 @@ import { loadBusinessActions } from '../business-actions.js'
 import { loadBusinessCapabilities } from '../business-capabilities.js'
 import { registerBusinessPolicy } from '../business-policy.js'
 import { registerCapabilities } from '../capabilities/index.js'
+import { prepareMinLoop } from '../min-loop.js'
 import { resolveMethods } from '../capabilities/runtime.js'
 import { findComponent } from '../capabilities/find-component.js'
 import { mergeCopper } from '../capabilities/merge-copper.js'
@@ -57,10 +58,11 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
   const editor = copperEditor(designPath)
   const controller = { id: 'main', session: { id: 'main', header: {} } }
   const child = { id, session: { id, header: { origin: 'subagent', parentSession: controller.id } } }
-  const f = { editor, child, controller, mode: 'autonomous', config, root, install: t.mock.fn(async () => ({ root })) }
+  const f = { editor, child, controller, mode: 'autonomous', config, root, install: t.mock.fn(async () => ({ root })),
+    actions, assignment: { action: 'open' } }
   const projectState = {
     mode: () => f.mode,
-    project: () => ({ controllerSessionId: controller.id, designPath, instance: { phase: 'ready' }, assignment: { action: 'open' } }),
+    project: () => ({ controllerSessionId: controller.id, designPath, instance: { phase: 'ready' }, assignment: f.assignment }),
   }
   const verified = agent => agent === child
   const allowed = agent => verified(agent) && f.mode === 'autonomous'
@@ -81,7 +83,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
       autonomousAccess: () => allowed(child), reserveWrite: (...args) => f.runtime.reserveWrite(...args),
     })
     await ctx.plugin({ inject: ['tools', 'agents', 'storageDomain'], async apply(inner) {
-      f.runtime = await registerCapabilities(inner, { actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install })
+      f.runtime = await registerCapabilities(inner, { actions: f.actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install })
       registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
       registerBusinessPolicy(inner, {
         isManagedChild: verified, isVerifiedChild: verified, isCapabilityDefinition: f.runtime.isDefinition,
@@ -103,6 +105,120 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
   }
   return f
 }
+
+const outline = (changes = {}) => ({
+  skill: 'draw-rectangle-outline', input: { x: 0, y: 0, width: 150, height: 100, unit: 'mm', layers: 'both', ...changes },
+})
+const configureRect = 'design_copper_rect_cc_configure_v1'
+const createRect = 'design_copper_rect_cc_create_v1'
+const alignment = 'get_auto_center_align_infos'
+
+async function loopFixture(t) {
+  const f = await fixture(t)
+  f.actions = loadBusinessActions({ includeDevelopment: true })
+  const netlist = join(f.root, 'netlist.txt')
+  await writeFile(netlist, 'REDEDA_MAGIC')
+  const prepared = await prepareMinLoop(netlist, f.actions.get('pcb-min-loop'), new AbortController().signal, f.root)
+  assert.equal(prepared.status, 'prepared')
+  f.assignment = prepared.assignment
+  await f.restart()
+  return f
+}
+
+test('the test board gets both real rectangles and a separate mock gap, never another pair on replay', async t => {
+  const f = await loopFixture(t)
+  const result = await f.call(name, outline())
+  assert.equal(result.status, 'mocked')
+  assert.deepEqual(result.gaps.map(gap => gap.id), ['REDEDA-001'])
+  assert.deepEqual(result.evidence.bbox, [[0, 0], [5905.5, 3937]])
+  assert.deepEqual(result.evidence.layers, ['BOARD GEOMETRY/DESIGN_OUTLINE', 'BOARD GEOMETRY/OUTLINE'])
+  assert.equal(result.evidence.layerObjectsVerified, false)
+  assert.equal(result.evidence.placementBoundsVerified, true)
+  assert.equal(result.evidence.saved, false)
+  assert.deepEqual(f.editor.outlines.map(item => item.layer), result.evidence.layers)
+  assert.equal(f.runtime.locked(id), false)
+  await f.restart()
+  assert.equal(f.runtime.status(id).phase, 'mocked')
+  assert.equal((await f.call(name, outline())).reason, 'fresh_board_required')
+  assert.equal(f.editor.outlines.length, 2)
+  assert.equal((await f.call(name, move())).status, 'verified')
+})
+
+test('a product host, normal create or opened design cannot opt into a mock by changing tool arguments', async t => {
+  const f = await loopFixture(t)
+  const assignment = f.assignment
+  for (const value of [{ ...assignment, action: 'open' }, { action: 'create', background: assignment.background }]) {
+    f.assignment = value
+    assert.equal((await f.call(name, outline())).reason, 'scenario_not_enabled')
+  }
+  assert.equal((await f.call(name, outline({ scenario: 'pcb-min-loop' }))).reason, 'invalid_input')
+  f.assignment = assignment
+  f.actions = actions
+  await f.restart()
+  assert.equal((await f.call(name, outline())).reason, 'scenario_not_enabled')
+  assert.deepEqual(f.editor.calls, [])
+})
+
+test('invalid dimensions, existing placement bounds and misconfigured layers stop before creation', async t => {
+  const f = await loopFixture(t)
+  for (const changes of [{ width: 0 }, { height: -2 }, { layers: 'ETCH' }, { unit: 'px' }]) {
+    assert.equal((await f.call(name, outline(changes))).reason, 'invalid_input')
+  }
+  assert.equal((await f.call(name, outline({ height: 0.0001 }))).reason, 'invalid_board_coordinates')
+  f.editor.boardOutline = { x0: 0, y0: 0, x1: 1, y1: 1 }
+  assert.equal((await f.call(name, outline())).reason, 'outline_exists')
+  f.editor.boardOutline = null
+  f.editor.intercept = (tool, data) => tool === configureRect ? { ...data, options: { ...data.options, corner: 'round' } } : data
+  assert.equal((await f.call(name, outline())).reason, 'rectangle_configuration_mismatch')
+  assert.equal(f.runtime.locked(id), false)
+  assert.equal(f.editor.calls.includes(createRect), false)
+})
+
+test('a single requested design outline works at a negative origin without claiming placement evidence', async t => {
+  const f = await loopFixture(t)
+  const result = await f.call(name, outline({ x: -75, y: -50, layers: 'DESIGN_OUTLINE' }))
+  assert.equal(result.status, 'mocked')
+  assert.deepEqual(result.evidence.bbox, [[-2952.8, -1968.5], [2952.7, 1968.5]])
+  assert.equal(result.evidence.placementBoundsVerified, false)
+  assert.equal(f.editor.outlines.length, 1)
+})
+
+test('a bad first receipt stops before layer two and cannot be retried after restart', async t => {
+  const f = await loopFixture(t)
+  f.editor.intercept = (tool, data) => tool === createRect ? { ...data, created_count: 2 } : data
+  assert.equal((await f.call(name, outline())).reason, 'invalid_write_receipt')
+  await f.restart()
+  assert.equal((await f.call(name, outline())).reason, 'missing_receipt_or_checkpoint')
+  assert.equal(f.editor.outlines.length, 1)
+  assert.equal(f.runtime.locked(id), true)
+})
+
+test('a lost second receipt retains the first layer and locks all further edits', async t => {
+  const f = await loopFixture(t)
+  f.editor.intercept = (tool, data) => tool === createRect && data.created_count === 2 ? { ...data, last_result: null } : data
+  assert.equal((await f.call(name, outline())).status, 'unknown')
+  await f.restart()
+  const result = await f.call(name, outline())
+  assert.deepEqual(result.confirmedLayers, ['DESIGN_OUTLINE'])
+  assert.equal(result.status, 'unknown')
+  assert.equal((await f.call(mcp(configureRect), { options: {} })).reason, 'pending_capability')
+  assert.equal(f.editor.outlines.length, 2)
+})
+
+test('the mock never hides wrong placement bounds and recovery reads without reconfiguring or drawing', async t => {
+  const f = await loopFixture(t)
+  f.editor.intercept = (tool, data) => {
+    if (tool === alignment && f.editor.boardOutline) data.data.result.boardOutline = { ...f.editor.boardOutline, x1: 1 }
+    return data
+  }
+  assert.equal((await f.call(name, outline())).status, 'unverified')
+  assert.equal(f.runtime.locked(id), true)
+  f.editor.intercept = undefined
+  await f.restart()
+  f.editor.calls.length = 0
+  assert.equal((await f.call(name, outline())).status, 'mocked')
+  assert.deepEqual(f.editor.calls, ['design_copper_rect_cc_status_v1', alignment])
+})
 
 test('readiness verifies only the assigned design and preserves the last write checkpoint', async t => {
   const f = await fixture(t)

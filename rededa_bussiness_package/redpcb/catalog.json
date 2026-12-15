@@ -1,7 +1,7 @@
 [
   { "id": "create-copper-rectangle", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/create-copper-rectangle/SKILL.md", "requires": [] },
   { "id": "create-copper-void", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/create-copper-void/SKILL.md", "requires": [] },
-  { "id": "draw-rectangle-outline", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/draw-rectangle-outline/SKILL.md", "requires": [] },
+  { "id": "draw-rectangle-outline", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/draw-rectangle-outline/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "exit-pcb", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/exit-pcb/SKILL.md", "requires": [] },
   { "id": "export-fpt-coordinates", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-fpt-coordinates/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "export-gerber", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-gerber/SKILL.md", "requires": [] },

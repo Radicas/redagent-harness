@@ -50,6 +50,7 @@ export async function prepareMinLoop(netlist, scenario, signal, root = join(home
     designPath,
     assignment: {
       action: 'create',
+      scenario: 'pcb-min-loop',
       objective: `按下方已加载的 pcb-min-loop 场景和默认参数执行第 0–17 步。网表：${netlist}；格式：${format}。导出目录：${join(directory, 'export')}；Gerber：${join(directory, 'gerber')}。`,
       background: scenario.body,
       constraints: '仅操作本次新建的测试板。实例就绪后直接按步骤分批读取相关原子 skill，同批只读请求可并行。禁止重试结果未知的写操作。失败时立即说明步骤、错误和已发生的操作，不排查宿主源码。',

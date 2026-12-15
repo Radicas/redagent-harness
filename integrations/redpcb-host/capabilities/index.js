@@ -1,5 +1,6 @@
 /** Expose trusted skill implementations through one native command on autonomous project children. */
 import { z } from 'zod'
+import { drawRectangleOutline } from './draw-rectangle-outline.js'
 import { coordinateExport } from './export-fpt-coordinates.js'
 import { findComponent } from './find-component.js'
 import { mergeCopper } from './merge-copper.js'
@@ -16,7 +17,8 @@ import { startEnvironment } from './start-environment.js'
  */
 export async function registerCapabilities(ctx, { actions, capabilities, config, install, ...options }) {
   const methods = resolveMethods(actions, capabilities, [
-    coordinateExport(install), findComponent, mergeCopper, moveComponent, silkscreenCheck, startEnvironment,
+    coordinateExport(install), drawRectangleOutline(actions.get('pcb-min-loop')), findComponent, mergeCopper,
+    moveComponent, silkscreenCheck, startEnvironment,
   ])
   const budget = z.strictObject({
     timeoutMs: z.int().positive().max(2_147_483_647).default(60_000),
@@ -30,7 +32,7 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
   })
   const definition = {
     name: 'rededa_execute_capability',
-    description: '自主模式下优先用此工具执行单项工程操作。只有 verified 的结果可用于后续编辑。unknown 或 unverified 时以相同参数调用只做复核，禁止改用其他写入工具。',
+    description: '自主模式下优先用此工具执行单项工程操作。verified 可继续。仅最小闭环可在 mocked 时记录缺口并继续。unknown 或 unverified 时以相同参数调用只做复核，禁止改用其他写入工具。',
     parameters: {
       type: 'object', required: ['skill', 'input'], additionalProperties: false,
       properties: { skill: { type: 'string', enum: [...methods.keys()] }, input: schemas.length === 1 ? schemas[0] : { anyOf: schemas } },

@@ -21,6 +21,10 @@ export function copperEditor(designPath) {
   const calls = []
   const tools = [
     tool('bridge_ping_v1'), tool('ecad_design_inspect_v1'), tool('design_setting_design_inspect_v1'),
+    tool('get_auto_center_align_infos', { label_layer: { type: 'string' }, side: { type: 'string' } }),
+    tool('design_copper_rect_cc_status_v1'), tool('design_copper_rect_cc_initialize_v1'),
+    tool('design_copper_rect_cc_configure_v1', { options: { type: 'object' } }),
+    tool('design_copper_rect_cc_create_v1', { first: { type: 'array' }, second: { type: 'array' } }),
     ...['plctxt_usage', 'plctxt_open', 'plctxt_set', 'plctxt_get', 'plctxt_export', 'plctxt_close'].map(name => tool(name)),
     tool('inspect_silkscreen_check'),
     tool('run_silkscreen_check_drc', { config: { type: 'object' }, mode: { type: 'string', enum: ['all'] } }),
@@ -42,7 +46,7 @@ export function copperEditor(designPath) {
     tool('design_copper_merge_status_v1'), tool('ecad_file_save_v1'),
   ]
   const editor = {
-    calls, tools, generation: '1234', applied: false,
+    calls, tools, generation: '1234', applied: false, outlines: [], boardOutline: null,
     position: [4945.6, 4447.5], units: 'mils', accuracy: 1, componentId: 3,
     adapter: {
       ...pcbAdapter,
@@ -64,6 +68,29 @@ export function copperEditor(designPath) {
     reply(name, args) {
       switch (name) {
         case 'bridge_ping_v1': return { pong: true }
+        case 'get_auto_center_align_infos': return {
+          status: 'success', data: { design_modified: false, operation: name, result: { boardOutline: editor.boardOutline } },
+        }
+        case 'design_copper_rect_cc_configure_v1':
+        case 'design_copper_rect_cc_create_v1':
+        case 'design_copper_rect_cc_status_v1':
+        case 'design_copper_rect_cc_initialize_v1': {
+          if (args.options) editor.options = args.options
+          if (args.first) {
+            const layer = `${editor.options.class}/${editor.options.subclass}`
+            editor.outlines.push({ layer, bbox: [args.first, args.second], kind: 'rectangle', board_saved: false })
+            if (editor.options.subclass === 'OUTLINE') {
+              const [x0, y0, x1, y1] = [...args.first, ...args.second].map(v => Math.round(v * 10 ** editor.accuracy))
+              editor.boardOutline = { x0, y0, x1, y1 }
+            }
+          }
+          return {
+            units: editor.units, drawing_extents: [[-25000, -25000], [25000, 25000]],
+            state: editor.outlines.length ? 'completed' : 'idle', kind: 'rectangle', design_open: true,
+            session_active: false, action_pending: false, cleanup_pending: false, read_error: '', error_code: '',
+            options: editor.options ?? {}, created_count: editor.outlines.length, last_result: editor.outlines.at(-1) ?? null,
+          }
+        }
         case 'inspect_silkscreen_check': return {
           status: 'success', state: 'unchanged', saved: false, warnings: ['Missing layer: MANUFACTURING/NO_SILKSCREEN_TOP'],
           data: {

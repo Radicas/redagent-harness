@@ -234,6 +234,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 自主工程师可单独做[坐标导出预检](rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)。升级后恢复[预检方法](integrations/redpcb-host/capabilities/export-fpt-coordinates.js)、目录版本、注册和启动器安装核验。`plctxt_usage` 由 PCB 适配器声明只读。用已绑定测试板检查只调用一次用法查询，正常时返回 `editor`，接口不匹配且找到备用程序时返回 `cli_after_save`。两种结果均须为 `exported: false`；拒绝、断连或其他错误不得切换路径。
 
+[矩形板框](rededa_bussiness_package/redpcb/skills/draw-rectangle-outline/SKILL.md)仅在开发版最小闭环的新建测试板启用模拟分层查询。升级后恢复[实现](integrations/redpcb-host/capabilities/draw-rectangle-outline.js)、动作版本、注册、场景标识、只读外接框查询与逐层写入记录。用一次性测试板确认两笔创建、放置外接框一致、返回 `mocked` 和 [REDEDA-001](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/接口缺口.md)，再次调用不重画；普通新建或打开工程应拒绝该模拟路径。
+
 [丝印检查预检](rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)只读当前配置并核对全量 DRC 的参数。升级后恢复[预检方法](integrations/redpcb-host/capabilities/silkscreen-check.js)、目录版本、注册和 `hasTool` 的参数校验。用测试板确认只调用一次 `inspect_silkscreen_check`，保留缺层警告，返回 `drcExecuted: false`。缺少全量 DRC 工具时不得报告可用，源笔画数为零时不得推断零违规。
 
 自主工程师可用 [find-component](rededa_bussiness_package/redpcb/skills/find-component/SKILL.md) 按完整位号只读查询器件。升级后恢复[查询方法](integrations/redpcb-host/capabilities/find-component.js)、宿主注册和只读分支、目录中的 `methodVersion: 1` 及技能正文。用下述能力测试和会话回放确认查询只调用一次 `design_findbyname_query_v1`，区分唯一可定位、未找到、多匹配、不可定位和查询失败，不返回编辑标识或覆盖写入记录。

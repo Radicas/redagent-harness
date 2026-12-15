@@ -1,9 +1,8 @@
 /** Move one placed component using a fresh editable token and verify the resulting placement. */
 import { z } from 'zod'
-import { boardAccuracy, boardUnit, nanometers } from './board-units.js'
+import { boardAccuracy, boardTicks, boardUnit, inputUnits } from './board-units.js'
 import { findComponent } from './find-component.js'
 
-const inputUnits = { mil: 'mils', mm: 'millimeters', inch: 'inches', um: 'microns', cm: 'centimeters' }
 const point = z.tuple([z.number(), z.number()])
 const editable = z.object({
   total: z.literal(1), next_cursor: z.null(), unsupported_types: z.array(z.string()).length(0),
@@ -22,7 +21,7 @@ function displacement({ dx, dy, unit }, { units, accuracy }, position) {
   const target = []
   for (const [axis, value] of [dx, dy].entries()) {
     const start = Math.round(position[axis] * scale)
-    const ticks = Math.sign(value) * Math.round(Math.abs(value) * nanometers[inputUnits[unit]] * scale / nanometers[units])
+    const ticks = boardTicks(value, unit, { units, accuracy })
     if (![start, ticks, start + ticks].every(Number.isSafeInteger) || start / scale !== position[axis]) return
     delta.push(ticks === 0 ? 0 : ticks / scale)
     target.push((start + ticks) / scale)

@@ -1,4 +1,4 @@
-/** Execute trusted queries and single-write methods through the current Agent's native tool registry. */
+/** Run trusted queries and checkpoint each editor write through the current Agent's native tool registry. */
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -8,18 +8,18 @@ const editor = z.strictObject({ pid: z.int().positive(), generation: text, port:
 const state = z.strictObject({
   project: text, controller: text, design: text, editor, assignment: text, call: text,
   skill: text, version: z.int().positive(), input: z.json(), checkpoint: z.json(), receipt: z.json().optional(),
-  phase: z.enum(['pending', 'unknown', 'unverified', 'verified', 'failed']),
+  phase: z.enum(['pending', 'unknown', 'unverified', 'verified', 'mocked', 'failed']),
   reason: text.optional(), evidence: z.json().optional(),
   trace: z.array(z.strictObject({ tool: text, outcome: text })),
 })
-const pending = row => row !== undefined && !['verified', 'failed'].includes(row.phase)
+const pending = row => row !== undefined && !['verified', 'mocked', 'failed'].includes(row.phase)
 const blocked = reason => ({ status: 'blocked', reason })
 const unknown = reason => ({ status: 'unknown', reason })
 const key = path => path.replaceAll('\\', '/').toLowerCase()
 const stopped = '停止编辑。只能用原参数复核原操作；无法确认时请用户在编辑器中核对，不要重新提交。'
 
 /**
- * Match each skill with a read-only method or a method owning one declared write.
+ * Match each skill with a query or one declared write operation and its configuration tools.
  * @param actions - enabled skill and workflow catalog.
  * @param capabilities - editor operations keyed by raw name.
  * @param providers - implementations supplied by the host.
@@ -36,6 +36,10 @@ export function resolveMethods(actions, capabilities, providers) {
       ? method.write === undefined && typeof method.query === 'function' && Object.keys(method.tools).length > 0
         && Object.values(method.tools).every(name => !capabilities.has(name))
       : write?.skills.includes(action.id) && write.approval !== 'free'
+        && (method.setup ?? []).every(step => {
+          const config = capabilities.get(method.tools[step])
+          return config?.approval === 'free' && config.skills.includes(action.id)
+        })
     if (matches.length !== 1 || !compatible) {
       throw new Error(`Missing or incompatible RedEDA method: ${action.id} v${action.methodVersion}`)
     }
@@ -66,7 +70,8 @@ function plan(ctx, exec, entry, method, input, resume) {
   for (const [step, rawName] of Object.entries(method.tools)) {
     if (resume && !method.verificationTools.includes(step)) continue
     const definition = boundDefinition(ctx, exec, entry, rawName)
-    if (!definition || definition.query !== (step !== method.write)) return blocked('required_tool_unavailable')
+    const query = step !== method.write && !method.setup?.includes(step)
+    if (!definition || definition.query !== query || resume && !query) return blocked('required_tool_unavailable')
     // A write that needs a live editor handle supplies its arguments after the reads.
     if ((step !== method.write || args[step] !== undefined) && !accepts(definition, args[step])) return blocked('incompatible_schema')
     steps.set(step, { definition, args: args[step] })
@@ -101,8 +106,10 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     if (!run) return locked(id) ? undefined : () => !locked(id)
     const permit = run.permit
     if (!permit || permit.id !== exec.callId || permit.definition !== exec.definition || !isDeepStrictEqual(permit.args, args)
-      || !run.live() || run.record) return
+      || !run.live() || permit.prior !== run.record) return
     run.permit = undefined
+    // Configuration changes command options only. It must never replace a pending design receipt.
+    if (!permit.row) return run.live
     try {
       await latest.put(id, permit.row)
     } catch (error) {
@@ -132,6 +139,9 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     const signal = AbortSignal.any([exec.signal, closing.signal, AbortSignal.timeout(timeoutMs)])
     const previous = latest.get(id)
     const resume = pending(previous)
+    if (method.enabled && !method.enabled(project.assignment)) {
+      return resume ? unknown('scenario_not_enabled') : blocked('scenario_not_enabled')
+    }
     if (resume) {
       if (previous.project !== id || previous.controller !== project.controllerSessionId || previous.design !== key(entry.designPath)
         || !isDeepStrictEqual(previous.editor, entry.editor)) return unknown('editor_changed')
@@ -158,7 +168,10 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       const call = { id: randomUUID(), type: 'tool-call', name: definition.name, arguments: JSON.stringify(args) }
       const attempt = { tool: definition.rawName, outcome: 'pending' }
       trace.push(attempt)
-      if (row) run.permit = { id: call.id, definition, args, row: { ...row, trace: structuredClone(trace) } }
+      if (!definition.query) {
+        run.permit = { id: call.id, definition, args, prior: run.record,
+          row: row && { ...row, trace: structuredClone(trace) } }
+      }
       const batch = await ctx.tools.execute({ calls: [call], agent, signal, toolStep: exec.toolStep })
       for (const context of batch.additionalContexts) exec.deferContext(context)
       if (batch.concluded) exec.concludeTurn()
@@ -175,7 +188,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       return result.value.structuredContent
     }
     const read = step => {
-      if (step === method.write) throw new Error('RedEDA method attempted an unplanned write')
+      if (!planned.steps.get(step)?.definition.query) throw new Error('RedEDA method attempted an unplanned write')
       return invoke(step)
     }
     if (method.query !== undefined) {
@@ -189,23 +202,33 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       return run.live() ? result : { status: 'failed', reason: 'binding_or_deadline_changed' }
     }
     if (!resume) {
-      const prepared = await method.prepare(input, read)
+      const prepared = await method.prepare(input, read, { assignment: project.assignment, previous })
       if (prepared.status !== 'ready') return prepared
       const write = planned.steps.get(method.write)
       if (write.args === undefined) {
         if (!accepts(write.definition, prepared.writeArgs)) return blocked('incompatible_schema')
         write.args = prepared.writeArgs
       }
-      const data = await invoke(method.write, {
+      const row = {
         project: id, controller: project.controllerSessionId, design: key(entry.designPath), editor: entry.editor,
         assignment: createHash('sha256').update(assignment).digest('hex'), call: exec.callId, skill: method.id, version: method.version, input,
         checkpoint: method.checkpoint.parse(prepared.checkpoint), phase: 'pending',
-      })
-      if (!run.record) return blocked('write_not_dispatched')
-      const receipt = method.receipt(data, input)
-      if (!receipt) return unknown('invalid_write_receipt')
-      run.record = { ...run.record, receipt: method.receiptSchema.parse(receipt), trace }
-      await latest.put(id, run.record)
+      }
+      const configure = step => {
+        if (!method.setup?.includes(step)) throw new Error('Undeclared RedEDA configuration')
+        return invoke(step)
+      }
+      for (const stage of prepared.stages ?? [undefined]) {
+        const problem = await method.configure?.(stage, configure, row.checkpoint, run.record?.receipt)
+        if (problem) return run.record ? unknown(problem) : blocked(problem)
+        const prior = run.record
+        const data = await invoke(method.write, prior ? { ...row, receipt: prior.receipt } : row)
+        if (run.record === prior) return prior ? unknown('write_not_dispatched') : blocked('write_not_dispatched')
+        const receipt = method.receipt(data, input, row.checkpoint, prior?.receipt)
+        if (!receipt) return unknown('invalid_write_receipt')
+        run.record = { ...run.record, receipt: method.receiptSchema.parse(receipt), trace }
+        await latest.put(id, run.record)
+      }
     }
     const result = await method.verify(run.record, read, { signal, pollMs })
     return run.live() ? result : unknown('binding_or_deadline_changed')

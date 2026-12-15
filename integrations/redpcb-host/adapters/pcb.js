@@ -53,7 +53,7 @@ const approvalFreeTools = Object.freeze(['bridge_ping_v1', 'ecad_design_inspect_
   'design_copper_merge_status_v1', 'design_copper_rect_cc_inspect_v1', 'design_copper_rect_cc_status_v1',
   'inspect_silkscreen_check', 'ecad_display_zoom_inspect_v1', 'ecad_display_zoom_fit_v1',
   'get_netlist_import_options', 'get_plc_ntl_comps_options', 'get_plc_ntl_comps_display_info',
-  'get_gerber_export_defaults', 'plctxt_usage'])
+  'get_gerber_export_defaults', 'plctxt_usage', 'get_auto_center_align_infos'])
 
 export const pcbAdapter = {
   approvalFreeTools,

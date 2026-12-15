@@ -19,6 +19,18 @@ description: 当用户要求在当前 PCB 上新增矩形板框或矩形 outline
 
 用户选择普通矩形但未指定层时，询问用途或目标层。若能读取适用层，列出实际选项供用户选择。类型、图层和对象要求冲突时，说明冲突并等待用户决定，不要写入。
 
+## 最小闭环的自主调用
+
+仅在宿主分配的最小闭环新测试板上，将本操作作为首次写入。用 `rededa_execute_capability` 一次提交两层，示例：
+
+```json
+{"skill":"draw-rectangle-outline","input":{"x":0,"y":0,"width":150,"height":100,"unit":"mm","layers":"both"}}
+```
+
+`x`、`y` 为左下角，宽高为正。单位可用 `mm`、`mil`、`inch`、`um` 或 `cm`。`layers` 可选 `DESIGN_OUTLINE`、`OUTLINE` 或 `both`。宿主按当前板精度换算后逐层配置、创建并核对回执；含放置层时还核对放置外接框。
+
+返回 `mocked` 时，报告实际尺寸、图层、未保存和 [REDEDA-001](../../bussiness/最小闭环实验/接口缺口.md) 的模拟项。只在本实验中继续，不再手动画框。`blocked` 时不换工具重试。`unknown` 或 `unverified` 时停止编辑，原参数只用于复核，禁止重画。普通工程不使用此模拟路径。
+
 ## 已验证的调用路径
 
 使用矩形对象工具（Rect CC）绘制板框时，设置 class 为 `BOARD GEOMETRY`、subclass 为目标轮廓层、fill 为 `unfilled`。工具本身不判断对象用途；能力与参数说明见 `create-copper-rectangle`。板框调用顺序如下：

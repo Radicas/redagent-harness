@@ -19,6 +19,7 @@ const controllerRecord = z.object({
 
 const assignmentBrief = z.object({
   action: z.enum(['create', 'open']),
+  scenario: z.literal('pcb-min-loop').optional(),
   originalRequest: text.optional(),
   objective: text.optional(),
   background: text.optional(),

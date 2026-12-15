@@ -999,6 +999,10 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
     warnings: ['Missing layer: MANUFACTURING/NO_SILKSCREEN_TOP'],
     trace: [{ tool: 'inspect_silkscreen_check', outcome: 'ok' }],
   })
+  // This ordinary create assignment cannot opt into development-only layer assumptions.
+  expect(childResult('call_rededa_outline')).toEqual({
+    skill: 'draw-rectangle-outline', status: 'blocked', reason: 'scenario_not_enabled', trace: [],
+  })
   expect(childResult('call_rededa_find')).toEqual({
     skill: 'find-component', status: 'verified', refdes: 'U1', position: [4945.6, 4447.5], units: 'mils',
     rotation: 0, side: 'top', footprint: 'VRB_D-6W', locatable: true,
