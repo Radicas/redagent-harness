@@ -238,6 +238,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 方案 F 的[职责划分](rededa_bussiness_package/专题/业务执行效率优化/02-执行架构优化.md)与[开发路径](rededa_bussiness_package/专题/业务执行效率优化/07-分层混合开发路径.md)是开发资料。升级后保留专题导航、任务表和实机记录；按当前 Host 注册内容核实可执行方法，不能依据计划启用 Runner 或修改权限。
 
+升级后按[单项能力规范](rededa_bussiness_package/专题/业务执行效率优化/08-Capability单项能力规范.md)复核移动读回、仅预检不导出和板框模拟项三种结果；在仓库根目录运行 `node --test integrations/redpcb-host/tests/capability.test.mjs`，确认丢失回执不重写。规范只供开发，不加入运行时提示。
+
 最小闭环统计区分并发墙钟、外层工具累计和内部 MCP 调用。升级后恢复[统计模块](integrations/redpcb-host/performance/stats.js)和[本地报告输出](integrations/redpcb-host/performance/output.js)，用 `node --test integrations/redpcb-host/tests/performance-*.test.mjs` 核对等待扣除、未完成区间和报告写入失败隔离。
 
 恢复[步骤分类](integrations/redpcb-host/performance/steps.js)后，用[步骤测试](integrations/redpcb-host/tests/performance-steps.test.mjs)核对第 0–17 步与场景一致，预检不算导出，延后导出不计入保存。
