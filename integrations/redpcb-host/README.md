@@ -14,6 +14,8 @@
 
 [步骤分类](performance/steps.js)按明确的操作和参数关联最小闭环第 0–17 步。并行区间只计一次，步骤总耗时是已归属片段的并集，不包含未知间隙。`observed` 可能只是读取技能，不代表执行或验收通过。工具共用、就绪复用和复杂 shell 脚本缺乏唯一依据时保持未归属。保存后单独调用的两种标准导出命令仍归步骤 14、15。
 
+离线使用 [baseline](performance/baseline.js) 汇总经过人工验收的报告，按[试点规则](../../rededa_bussiness_package/专题/业务执行效率优化/06-性能回归与验收.md)分组。不足三份有效样本不出中位数。
+
 ## 单点能力
 
 受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[坐标导出预检](../../rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)、[丝印检查预检](../../rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次编辑器操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。
