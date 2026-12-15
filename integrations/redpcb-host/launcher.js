@@ -76,7 +76,7 @@ async function startDetached(spec,signal) {
  * @returns {(action: string, path: string, signal?: AbortSignal) => Promise<object>} One native open operation.
  */
 export function createNativeAction({platform=process.platform,observe=observeNative,install=installedRedPcb,start=startDetached,environment=process.env}={}) {
-  return async (action,path,signal)=>{
+  return async (action,path,signal,observeHome)=>{
     if(platform!=='win32')return fail('unsupported_platform')
     const existing=await observe('lookup',path,signal,0)
     if(existing.status==='ready')return action==='open'?existing:fail('already_open')
@@ -87,6 +87,7 @@ export function createNativeAction({platform=process.platform,observe=observeNat
     const env=allowedEnvironment(environment)
     signal?.throwIfAborted()
     const home=await observe('home-lookup','',signal,0,product.homeExe)
+    observeHome?.(home.status==='ready'?'hot':home.reason==='home_not_running'?'cold':home.reason==='home_starting'?'starting':null)
     let homePid=0
     if(home.status!=='ready'){
       if(home.reason==='home_not_running')homePid=await start({exe:product.homeExe,args:[],cwd:product.homeRoot,env},signal)
@@ -119,7 +120,7 @@ export function createLauncher(runNative) {
     })
   }
   const release=()=>{const next=waiters.shift();if(next)next();else busy=false}
-  return async ({action,designPath,signal})=>{
+  return async ({action,designPath,signal,observeHome})=>{
     if(!['open','create'].includes(action)||typeof designPath!=='string')return fail('invalid_request')
     try{await rededaDesignIdentity(designPath)}catch{return fail('invalid_path')}
     if(designPath.split(/[\\/]/u).slice(1).some(part=>/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))return fail('invalid_path')
@@ -141,7 +142,7 @@ export function createLauncher(runNative) {
       signal?.throwIfAborted()
       // RedPCB itself creates a blank board when the launch path does not exist, so creation needs one launch.
       const startedAt=Date.now()
-      const result=await runNative('open',path,signal)
+      const result=await runNative('open',path,signal,observeHome)
       if(result.status!=='ready'||key(result.designPath)!==key(path))return {...fail(result.reason??'launch_unconfirmed'),...(action==='create'?{createdPath:path}:{})}
       // The window title appears before the editor finishes writing a new board; an existing board is already written.
       const f=action==='create'?await waitForFile(path,signal):await exists(path)

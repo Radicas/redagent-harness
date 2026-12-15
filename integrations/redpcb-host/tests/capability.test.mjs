@@ -18,6 +18,7 @@ import { resolveMethods } from '../capabilities/runtime.js'
 import { findComponent } from '../capabilities/find-component.js'
 import { mergeCopper } from '../capabilities/merge-copper.js'
 import { copperEditor, mergeRequest } from './copper-editor.mjs'
+import { registerPerformance } from '../performance/host.js'
 
 const load = (name, path = 'core/tools') => import(pathToFileURL(createRequire(
   new URL(`../../../packages/${path}/package.json`, import.meta.url),
@@ -124,6 +125,30 @@ async function loopFixture(t) {
   await f.restart()
   return f
 }
+
+test('performance sees internal native dispatch without altering board receipts', async t => {
+  const f = await loopFixture(t)
+  const reports = []
+  const ctx = f.ctx
+  // The native dispatch fixture has no Session log. Drive only this observer's lifecycle input.
+  let sessionEvent
+  const observer = registerPerformance({
+    on: (key, fn, options) => key === 'session/event' ? (sessionEvent = fn) : ctx.on(key, fn, options),
+    effect: (...args) => ctx.effect(...args),
+  }, { output: { publish: r => reports.push(r), flush() {} } })
+  sessionEvent(f.controller.session, { type: 'turn/start', data: {} })
+  const dispatch = { agent: f.controller, token: Symbol(), name: 'rededa_project', arguments: { action: 'pcb-min-loop' } }
+  await ctx.waterfall('tools/execute', dispatch, async () => observer.assign('main', id))
+  ctx.emit('tools/result', dispatch, { isError: false, value: { status: 'assigned' } })
+  const result = await f.call(name, outline())
+  sessionEvent(f.child.session, { type: 'step/end', data: {} })
+  const report = reports.at(-1)
+  assert.equal(report.metrics.nestedToolCount, result.trace.length)
+  assert.equal(report.metrics.allMcp.count, result.trace.length)
+  assert.equal(report.steps[2].status, 'mocked')
+  assert.equal(report.steps[2].toolCount, 1)
+  assert.equal(f.editor.outlines.length, 2)
+})
 
 test('the test board gets both real rectangles and a separate mock gap, never another pair on replay', async t => {
   const f = await loopFixture(t)

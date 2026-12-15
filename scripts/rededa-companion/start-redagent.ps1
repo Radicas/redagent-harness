@@ -6,6 +6,13 @@ if (!$IsWindows) { throw 'Windows and PowerShell 7 are required.' }
 if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { throw "Port $Port is already in use; the existing service was not changed." }
 $env:DSH_HOME = Join-Path $env:USERPROFILE '.dsh-redagent'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
+$env:REDEDA_HOST_REVISION = $null
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    try {
+        $revision = git -C $root rev-parse --verify HEAD 2>$null
+        if ($LASTEXITCODE -eq 0 -and $revision -match '^[a-f0-9]{40}$') { $env:REDEDA_HOST_REVISION = $revision }
+    } catch { Write-Warning 'RedAgent performance reports will omit the Git revision.' }
+}
 $reader = Get-Command pnpm -ErrorAction Stop
 $follower = $null
 $stopFile = Join-Path ([IO.Path]::GetTempPath()) ('rededa-stop-' + [guid]::NewGuid().ToString('N') + '.flag')

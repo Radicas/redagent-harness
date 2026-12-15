@@ -112,7 +112,7 @@ async function markAssignmentFailure(projectState, id, code) {
 }
 
 /** Create or resume the exact durable child and deliver the full project assignment. */
-export async function attachProject({ ctx, agent, designPath, signal, assignment, projectState, reportToController = false }) {
+export async function attachProject({ ctx, agent, designPath, signal, assignment, projectState, reportToController = false, timings }) {
   if (!agent || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id || agent.session.header.origin || projectId(agent.id)) {
     return unavailable('not_controller')
   }
@@ -148,6 +148,7 @@ export async function attachProject({ ctx, agent, designPath, signal, assignment
   const result = { workspaceId: workspace.id, sessionId: id, mode: 'child', parentSessionId: agent.id, agentName: nameFor(id) }
   let action = 'restored'
   try {
+    if (assignment.scenario === 'pcb-min-loop') timings?.assign(agent.id, id)
     if (!record) {
       const activation = await ctx.subagents.startActivation({ parent: agent, childId: id, cwd, workspaceFromCwd: true, name: nameFor(id),
         label: projectLabel(id), provider: 'spawn', delivery: reportToController ? 'parent' : 'caller', maxDepth: Math.min(maxDepth ?? 1, 1), signal,

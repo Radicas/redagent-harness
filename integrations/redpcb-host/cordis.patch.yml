@@ -29,3 +29,4 @@
           pollMs: 500
         # This repository-local RedAgent bundle is the development host. Product hosts omit this flag.
         includeDevelopmentActions: true
+        performanceReports: true

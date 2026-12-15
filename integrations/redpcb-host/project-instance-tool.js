@@ -29,12 +29,14 @@ export function registerProjectInstanceTool(ctx, {
   launch,
   reserve,
   awaitBinding,
+  timings,
   platform = process.platform,
   statPath = stat,
   lstatPath = lstat,
   matchesWorkspace = (agent, identity) => workspaceMatches(ctx, agent, identity),
 }) {
   const inFlight = new Set()
+  const bind = (id, signal) => timings ? timings.measure(id, 'binding', () => awaitBinding(id, signal)) : awaitBinding(id, signal)
   const definition = {
     name: toolName,
     description: 'Start or reuse the assigned RedEDA editor and verify the exact design. Call this first with the original assignment action and path, including on resume. Keep create for a created project even when the file exists: a ready instance only rechecks its binding. Never retry an outcome_unknown result.',
@@ -91,7 +93,7 @@ export function registerProjectInstanceTool(ctx, {
           if (['assigned', 'paused', 'interrupted'].includes(project.taskPhase)) await projectState.setTaskPhase(agent.id, 'working')
           if (project.instance.phase !== 'ready') await projectState.setInstance(agent.id, { phase: 'binding' })
           let bound
-          try { bound = await awaitBinding(agent.id, signal) } catch {
+          try { bound = await bind(agent.id, signal) } catch {
             await recordFailure(projectState, agent.id, 'BINDING_NOT_READY')
             return unavailable('binding', signal.aborted ? 'cancelled' : 'binding_unavailable', { designPath: args.path,
               nextStep: 'Keep the editor open and retry binding through this same tool; it will not launch a second instance.' })
@@ -122,7 +124,9 @@ export function registerProjectInstanceTool(ctx, {
         }
         signal.throwIfAborted()
         launchStarted = true
-        const opened = await launch({ action: args.action, designPath: args.path, signal })
+        const request = { action: args.action, designPath: args.path, signal }
+        const opened = timings ? await timings.measure(agent.id, 'launch', observeHome => launch({ ...request, observeHome }))
+          : await launch(request)
         if (opened.status !== 'ready') {
           const unknown = opened.reason === 'launch_failed' || opened.reason === 'aborted' || opened.createdPath !== undefined
           await recordFailure(projectState, agent.id, opened.reason, unknown)
@@ -145,7 +149,7 @@ export function registerProjectInstanceTool(ctx, {
         }
         launchVerified = true
         await projectState.setInstance(agent.id, { phase: 'binding' })
-        if (!await awaitBinding(agent.id, signal)) {
+        if (!await bind(agent.id, signal)) {
           await recordFailure(projectState, agent.id, 'BINDING_NOT_READY')
           return unavailable('binding', 'binding_not_ready', { designPath: args.path,
             nextStep: 'Keep the editor open and retry binding through this same tool; it will not launch a second instance.' })

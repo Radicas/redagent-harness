@@ -6,6 +6,10 @@
 
 ## 开发性能报告
 
+在独立开发 Host 同时启用 `includeDevelopmentActions`、`performanceReports` 并设置 `DSH_HOME` 时，每次主控实际派发 `pcb-min-loop` 自动写入 `DSH_HOME/performance/pcb-min-loop/<Run ID>.json` 与同名 `.md`。仓库[启动脚本](../../scripts/rededa-companion/start-redagent.ps1)使用用户目录的 `.dsh-redagent`，附带启动时 Git HEAD（不代表工作区干净）。业务版本是已加载动作、技能正文和能力声明的 SHA-256。关闭 `performanceReports` 后重启即停止新采集，既有报告保留在本机。会话标识可关联本机数据，分享前须脱敏。
+
+`running` 是派发、步骤结束或子任务结束时的快照，强制退出可能只留下上一个检查点。只有工程师正常结束且主控收到对应终结通知、输出文本并正常结束轮次才记 `reported`。这不是业务成功判定。主控中断、派发失败或任务混入分别记 `interrupted`、`dispatch_failed` 或 `overlapping`，不计算完整耗时。重启不拼接不同进程的时钟。普通工程不生成报告。
+
 [统计模块](performance/stats.js)使用同一时钟上的调用区间。模型和外层工具的累计值可以超过墙钟；内层 MCP 单独分组。缺失端点不补零。[输出模块](performance/output.js)只接收脱敏快照，以运行编号写 JSON 和中文 Markdown，各文件独立替换。写入失败时检查目录权限与可用空间，不能据此重试工程操作。
 
 [步骤分类](performance/steps.js)按明确的操作和参数关联最小闭环第 0–17 步。并行区间只计一次，步骤总耗时是已归属片段的并集，不包含未知间隙。`observed` 可能只是读取技能，不代表执行或验收通过。工具共用、就绪复用和复杂 shell 脚本缺乏唯一依据时保持未归属。保存后单独调用的两种标准导出命令仍归步骤 14、15。

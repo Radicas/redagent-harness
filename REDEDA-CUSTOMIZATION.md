@@ -240,6 +240,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 恢复[步骤分类](integrations/redpcb-host/performance/steps.js)后，用[步骤测试](integrations/redpcb-host/tests/performance-steps.test.mjs)核对第 0–17 步与场景一致，预检不算导出，延后导出不计入保存。
 
+开发主控自动生成[本地性能报告](integrations/redpcb-host/README.md#开发性能报告)。升级后恢复 `performance` 目录、包文件清单、[开发配置](integrations/redpcb-host/cordis.patch.yml)的两个开关、工程交接、实例计时、HOME 状态及[启动脚本](scripts/rededa-companion/start-redagent.ps1)的版本注入。重启独立 Host 后用已授权的一次性工程执行最小闭环，核对用户目录下 `.dsh-redagent/performance/pcb-min-loop` 的同编号 JSON 和 Markdown，主控汇报前不得把 `running` 当成完整样本。关闭 `performanceReports` 后重启应不再写新报告。
+
 [矩形板框](rededa_bussiness_package/redpcb/skills/draw-rectangle-outline/SKILL.md)仅在开发版最小闭环的新建测试板启用模拟分层查询。升级后恢复[实现](integrations/redpcb-host/capabilities/draw-rectangle-outline.js)、动作版本、注册、场景标识、只读外接框查询与逐层写入记录。用一次性测试板确认两笔创建、放置外接框一致、返回 `mocked` 和 [REDEDA-001](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/接口缺口.md)，再次调用不重画；普通新建或打开工程应拒绝该模拟路径。
 
 [丝印检查预检](rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)只读当前配置并核对全量 DRC 的参数。升级后恢复[预检方法](integrations/redpcb-host/capabilities/silkscreen-check.js)、目录版本、注册和 `hasTool` 的参数校验。用测试板确认只调用一次 `inspect_silkscreen_check`，保留缺层警告，返回 `drcExecuted: false`。缺少全量 DRC 工具时不得报告可用，源笔画数为零时不得推断零违规。

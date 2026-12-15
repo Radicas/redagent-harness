@@ -22,6 +22,10 @@ import { registerSkillCatalog } from './skill-catalog.js'
 import { registerInteractionRouter } from './interaction-router.js'
 import { registerProjectStatusTool } from './project-status-tool.js'
 import { registerCapabilities } from './capabilities/index.js'
+import { join } from 'node:path'
+import { registerPerformance } from './performance/host.js'
+import { buildMetadata } from './performance/metadata.js'
+import { createOutput } from './performance/output.js'
 
 export const name = 'redagent-redpcb-host'
 export const inject = ['tools', 'agents']
@@ -170,11 +174,17 @@ export function apply(ctx, config = {}) {
       statusDefinitionCheck = statusTool.isDefinition
       return () => { if (statusDefinitionCheck === statusTool.isDefinition) statusDefinitionCheck = () => false }
     })
-    registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState }), minLoop: actions.get('pcb-min-loop') })
+    const minLoop = actions.get('pcb-min-loop')
+    const timings = minLoop && config.performanceReports === true && process.env.DSH_HOME
+      ? registerPerformance(inner, {
+        metadata: buildMetadata(actions, capabilities),
+        output: createOutput(join(process.env.DSH_HOME, 'performance', 'pcb-min-loop')),
+      }) : undefined
+    registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState, timings }), minLoop })
     registerProjectInstanceTool(inner, {
       projectState,
       isManagedChild: agent => isAssignedProjectChild(inner, projectState, agent),
-      launch: launchRedPcb,
+      launch: launchRedPcb, timings,
       reserve: reserveProjectWindow,
       awaitBinding: (sessionId, signal) => waitForBinding(bindings, sessionId, signal),
     })
