@@ -46,6 +46,10 @@ pwsh -NoProfile -File scripts/rededa-companion/start-redagent.ps1
 
 “最小闭环”当前指 RedPCB 的开发期编辑链路冒烟。先读 [RedPCB 入口](redpcb/README.md#执行最小闭环)，再读 [场景正文](redpcb/bussiness/最小闭环实验/SKILL.md)。该场景只能在可丢弃测试工程上运行，并需要开发 Host 暴露 `pcb-min-loop` 动作。
 
+## 开发专题
+
+[业务执行效率优化](专题/业务执行效率优化/README.md)供开发人员度量和复现实验，不属于工程任务的必读材料或动作依赖。
+
 ## 目录
 
 ```text
