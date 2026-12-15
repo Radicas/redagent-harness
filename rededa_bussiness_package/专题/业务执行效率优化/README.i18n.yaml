@@ -1,0 +1,10 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write rededa_bussiness_package/专题/业务执行效率优化/README.md
+/business-execution-performance:
+  en: 7d8ca8163609e435
+  zh: aeb5f87b593ae408
+/business-execution-performance/work-sequence:
+  en: 7626680336d9030d
+  zh: 70d024b34c25163a

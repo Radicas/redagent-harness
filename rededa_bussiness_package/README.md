@@ -48,7 +48,7 @@ pwsh -NoProfile -File scripts/rededa-companion/start-redagent.ps1
 
 ## 开发专题
 
-[业务执行效率优化](专题/业务执行效率优化/README.md)供开发人员度量和复现实验，不属于工程任务的必读材料或动作依赖。
+[业务执行效率优化](专题/业务执行效率优化/README.zh.md)供开发人员度量和复现实验，不属于工程任务的必读材料或动作依赖。
 
 ## 目录
 

@@ -1,11 +1,13 @@
-# 业务执行效率优化
+# Business execution performance
 
-目标是让 RedAgent 从一句需求出发，自主完成设计、仿真到制造的业务任务。先用 PCB 编辑链路冒烟回答两个问题：时间花在哪里？哪些模型决策能交给程序而不损失验收证据？用户报告的十余分钟是[首次观察](实验记录/首次观察.md)，没有分项计时，不足以认定瓶颈。
+English | [中文](README.zh.md)
 
-本专题仅供开发。它不属于动作目录、主控提示或 Skill 依赖。功能是否可用以[宿主](../../../integrations/redpcb-host/README.md)和[业务包](../../redpcb/README.md)为准。
+The goal is to handle design, simulation and manufacturing from a single request. Use a PCB editing smoke test to locate elapsed time and identify decisions that code could handle without losing verification evidence. The [initial observation](实验记录/首次观察.md) of more than ten minutes has no breakdown and cannot establish a bottleneck.
 
-## 工作顺序
+These developer notes are not actions, controller prompts or Skill dependencies. See the [host](../../../integrations/redpcb-host/README.md) and [business package](../../redpcb/README.md) for available functionality.
 
-1. P0：按[指标定义](01-性能基线与度量.md)检查事件覆盖，先实现无副作用的统计，再接入宿主。用[试点](05-最小闭环优化试点.md)建立可复现实机基线。
-2. P1：按独占耗时和频次选一个瓶颈。分别评估[执行架构](02-执行架构优化.md)、[确定性执行器](03-确定性执行器.md)和[上下文](04-上下文与Token优化.md)，一次只改变一个因素。
-3. P2：通过[回归与验收](06-性能回归与验收.md)后比较配置与模型。每次变更都更新[开发任务清单](开发任务清单.md)，复制[实验模板](实验记录/模板.md)记录原始轮次、对照、结论和限制。
+## Work sequence
+
+1. P0: Check event coverage against the [metrics](01-性能基线与度量.md). Implement pure aggregation before connecting the host. Establish a reproducible [pilot](05-最小闭环优化试点.md) baseline.
+2. P1: Choose one bottleneck by exclusive time and frequency. Evaluate [architecture](02-执行架构优化.md), [deterministic execution](03-确定性执行器.md) and [context](04-上下文与Token优化.md) separately, changing one variable per trial.
+3. P2: Compare configurations and models after [regression checks](06-性能回归与验收.md). Update the [backlog](开发任务清单.md) and copy the [experiment template](实验记录/模板.md) for individual runs, controls, conclusions and limitations.

@@ -234,7 +234,7 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 自主工程师可单独做[坐标导出预检](rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)。升级后恢复[预检方法](integrations/redpcb-host/capabilities/export-fpt-coordinates.js)、目录版本、注册和启动器安装核验。`plctxt_usage` 由 PCB 适配器声明只读。用已绑定测试板检查只调用一次用法查询，正常时返回 `editor`，接口不匹配且找到备用程序时返回 `cli_after_save`。两种结果均须为 `exported: false`；拒绝、断连或其他错误不得切换路径。
 
-升级后从[业务包入口](rededa_bussiness_package/README.md)核对[效率专题](rededa_bussiness_package/专题/业务执行效率优化/README.md)及实验记录可访问，确认动作目录与主控提示未引用专题。
+升级后从[业务包入口](rededa_bussiness_package/README.md)核对[中文效率专题](rededa_bussiness_package/专题/业务执行效率优化/README.zh.md)及实验记录可访问，确认动作目录与主控提示未引用专题。
 
 [矩形板框](rededa_bussiness_package/redpcb/skills/draw-rectangle-outline/SKILL.md)仅在开发版最小闭环的新建测试板启用模拟分层查询。升级后恢复[实现](integrations/redpcb-host/capabilities/draw-rectangle-outline.js)、动作版本、注册、场景标识、只读外接框查询与逐层写入记录。用一次性测试板确认两笔创建、放置外接框一致、返回 `mocked` 和 [REDEDA-001](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/接口缺口.md)，再次调用不重画；普通新建或打开工程应拒绝该模拟路径。
 
