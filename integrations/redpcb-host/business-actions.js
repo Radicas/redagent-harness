@@ -17,6 +17,7 @@ function declaration(row, source) {
   const invalid = typeof row !== 'object' || row === null || !actionName.test(row.id ?? '')
     || !actionKinds.has(row.kind) || !lifecycles.has(row.lifecycle) || typeof row.userInvocable !== 'boolean'
     || !validEntry(row.entry) || requires === undefined
+    || row.methodVersion !== undefined && (row.kind !== 'skill' || !Number.isSafeInteger(row.methodVersion) || row.methodVersion < 1)
     || requires.some(id => typeof id !== 'string' || !actionName.test(id))
     || new Set(requires).size !== requires.length
     || (row.kind === 'skill' ? requires.length !== 0 || row.entry !== `skills/${row.id}/SKILL.md`

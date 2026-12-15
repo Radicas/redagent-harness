@@ -21,6 +21,7 @@ import { openProjectState } from './project-state.js'
 import { registerSkillCatalog } from './skill-catalog.js'
 import { registerInteractionRouter } from './interaction-router.js'
 import { registerProjectStatusTool } from './project-status-tool.js'
+import { registerCapabilities } from './capabilities/index.js'
 
 export const name = 'redagent-redpcb-host'
 export const inject = ['tools', 'agents']
@@ -39,6 +40,7 @@ export function apply(ctx, config = {}) {
   let interactionDefinitionCheck = () => false
   let statusDefinitionCheck = () => false
   let authorizeExternal = () => false
+  let runtime
   const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
   const skillCatalog = registerSkillCatalog(ctx, { actions, isManagedChild: agent => checkVerifiedChild(agent) })
@@ -48,6 +50,8 @@ export function apply(ctx, config = {}) {
     capabilities,
     ownsSession: (agent, id) => bindingId(agent) === id,
     directWrites: agent => checkVerifiedChild(agent),
+    reserveWrite: (exec, args) => runtime ? runtime.reserveWrite(exec, args)
+      : exec.agent.session.header.origin === undefined ? () => true : undefined,
     autonomousAccess: id => hasAutonomousAccess(ctx, ctx.agents.get(id), checkVerifiedChild),
     fileOperationScope,
     supportsTool: supportsEngineerFileTool,
@@ -73,6 +77,8 @@ export function apply(ctx, config = {}) {
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined
       && (definition === designDefinition || bindings.ensure(agent.id).definitions.includes(definition)),
     isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
+    isCapabilityDefinition: (agent, definition) => runtime?.isDefinition(agent, definition),
+    writesLocked: id => runtime?.locked(id) === true,
     isInteractionDefinition: (agent, definition) => interactionDefinitionCheck(agent, definition),
     isStatusDefinition: (agent, definition) => statusDefinitionCheck(agent, definition),
     projectCatalog,
@@ -127,6 +133,15 @@ export function apply(ctx, config = {}) {
         return preset?.slice('rededa-'.length)
       },
     })
+    inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
+    const methods = await registerCapabilities(inner, {
+      actions, capabilities, projectState, bindings, config: config.capabilityExecution,
+      allowed: agent => hasAutonomousAccess(inner, agent, checkVerifiedChild),
+    })
+    inner.effect(() => {
+      runtime = methods
+      return () => { if (runtime === methods) runtime = undefined }
+    })
     registerModeSelection(inner, projectState)
     inner.effect(() => {
       authorizeExternal = createEngineerAuthorization(inner, {
@@ -136,7 +151,6 @@ export function apply(ctx, config = {}) {
       })
       return () => { authorizeExternal = () => false }
     })
-    inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     inner.effect(() => {
       checkAssignedChild = agent => isAssignedProjectChild(inner, projectState, agent)
       checkVerifiedChild = agent => isVerifiedProjectChild(inner, projectState, agent)
@@ -151,7 +165,7 @@ export function apply(ctx, config = {}) {
       interactionDefinitionCheck = interactionRouter.isDefinition
       return () => { if (interactionDefinitionCheck === interactionRouter.isDefinition) interactionDefinitionCheck = () => false }
     })
-    const statusTool = registerProjectStatusTool(inner, { projectState, bindings, projectCatalog })
+    const statusTool = registerProjectStatusTool(inner, { projectState, bindings, projectCatalog, capabilityStatus: methods.status })
     inner.effect(() => {
       statusDefinitionCheck = statusTool.isDefinition
       return () => { if (statusDefinitionCheck === statusTool.isDefinition) statusDefinitionCheck = () => false }

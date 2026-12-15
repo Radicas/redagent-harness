@@ -16,10 +16,16 @@ description: 按指定偏移量或目标坐标移动当前 PCB 中的指定器�
 
 ## 怎么做
 
+自主工程师收到相对位移时，优先调用一次 `rededa_execute_capability({"skill":"move-component","input":{"refdes":"U1","dx":5,"dy":0,"unit":"mm"}})`。按任务替换位号和带符号的偏移量，未移动的轴填 `0`。单位可选 `mm`、`mil`、`inch`、`um`、`cm`。宿主查询当前器件、取得可编辑对象、按板精度换算、移动并读回。不要将绝对坐标填入偏移量。
+
+未提供此能力或用户指定绝对目标位置时，按当前授权执行以下步骤。能力已拒绝或写入结果不确定时，不切换到手动步骤。
+
 1. 用 `design_findbyname_query_v1` 确认位号唯一、已放置，记录当前位置和单位。用 `ecad_objects_list_v1` 按 `refdes` 精确查询 `component`，设 `view: "editable"`、`editable_only: true`，取唯一、未锁定对象的 `token`。RedEDA 3.0 的移动工具会解析它关联的封装，不需要查找 `symbol` 子对象。`editable_token` 为空不影响使用可编辑器件自身的 `token`。
 2. 调用 `ecad_move_by_token_v1`，将该 `component` 的 token 放进 `tokens` 数组。`x_delta`、`y_delta` 是当前板单位下的相对位移，按板精度取整。若给出目标位置，先减去当前位置。
 
 ## 怎么知道做成了
+
+能力返回 `verified` 时，按 `evidence` 报告原坐标、实际位移、最终坐标及板单位，说明未保存。`blocked` 表示本次未提交，先核对原因。`unknown` 或 `unverified` 时暂停编辑，按宿主提示只读复核。
 
 单个器件应返回 `moved: 1`。按位号重新查找，核对新位置等于原位置加实际传入的偏移量，再汇报结果。明确说明未自动保存。
 

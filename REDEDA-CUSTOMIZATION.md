@@ -228,6 +228,18 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 ### 开发期 PCB 编辑链路冒烟
 
+[单点能力与连续执行提案](.agents/notes/proposed/architecture/2026-12-13-rededa-skill-execution.zh.md)的首个实现是[合并铜皮](integrations/redpcb-host/README.md#单点能力)。自主工程师一次调用 `rededa_execute_capability` 即可检查、提交、查询任务并读回新对象，只有 `verified` 的 `object` 可用于挖洞。主控只看到阶段和失败码。受限模式保留逐项调用。未确认的写入在重启后仍暂停。
+
+自主工程师在实例 `ready` 后可调用 [start-environment](rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)，一次只读核验编辑器响应、绑定设计和板单位精度。升级后恢复[核验方法](integrations/redpcb-host/capabilities/start-environment.js)、公共板单位、目录版本、宿主注册和多步只读查询。`bridge_ping_v1` 归入 PCB 适配器的只读工具，避免在业务声明中重复登记。用已打开的测试板核验 `pong`、路径、单位和精度，设计不匹配时不得读后续设置。坐标导出与丝印仍须单独预检。
+
+自主工程师可用 [find-component](rededa_bussiness_package/redpcb/skills/find-component/SKILL.md) 按完整位号只读查询器件。升级后恢复[查询方法](integrations/redpcb-host/capabilities/find-component.js)、宿主注册和只读分支、目录中的 `methodVersion: 1` 及技能正文。用下述能力测试和会话回放确认查询只调用一次 `design_findbyname_query_v1`，区分唯一可定位、未找到、多匹配、不可定位和查询失败，不返回编辑标识或覆盖写入记录。
+
+自主工程师通过 [move-component](rededa_bussiness_package/redpcb/skills/move-component/SKILL.md) 按位号相对移动器件。升级后恢复[移动方法](integrations/redpcb-host/capabilities/move-component.js)、查询方法、宿主注册、运行时对 `writeArgs` 的校验、目录版本及技能正文。在测试板副本上要求将 U1 向右移 5 mm，核对一次能力调用只写入一次，前后坐标之差符合板精度，角度不变且未保存。回执缺失或读回不符时停止写入，重启后不得重复移动。
+
+待合并铜皮必须用静态填充（`static_solid` / `static_crosshatch`）创建，动态铺铜 `dynamic_*` 会被合并检查判 `not_mergeable`。该前提已写入[合并技能](rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)与[建铜皮技能](rededa_bussiness_package/redpcb/skills/create-copper-rectangle/SKILL.md)；升级后恢复这两份技能文本。
+
+升级后恢复宿主的 [capabilities 目录](integrations/redpcb-host/capabilities/)、[注册入口](integrations/redpcb-host/index.js)、[绑定写入检查](integrations/redpcb-host/binding.js)、[工程权限](integrations/redpcb-host/business-policy.js)、[状态查询](integrations/redpcb-host/project-status-tool.js)、[轮询配置](integrations/redpcb-host/cordis.patch.yml)和[动作目录](rededa_bussiness_package/redpcb/catalog.json)中的 `methodVersion`。保留原配置目录的 `rededa_capability_runs` 存储，重启独立 RedAgent。用 `node --test integrations/redpcb-host/tests/capability.test.mjs` 和 `pnpm run test:snapshot -t rededa-project-agent` 验证自主合并、拒绝时零提交、超时重启后只读复核和主控状态。实机验证只在已授权的测试板上进行，确认工具回执的新标识、层、网络和包围盒；完整轮廓及落盘需另行核验。
+
 仓库本地 bundle 启用 `includeDevelopmentActions` 后，在自主模式下对主控说“按业务包执行最小闭环，网表文件在：〈绝对路径〉”。主控直接派发 `rededa_project` 的 `pcb-min-loop` 动作，每次在 `Downloads` 下分配独立测试目录。工程师创建 `minloop.rpcb`，按[场景默认值与判据](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)执行第 0 至 17 步，结束后自动回报实际证据。`assigned` 只表示已派发；全部通过也不表示制造就绪。
 
 升级后恢复 [min-loop.js](integrations/redpcb-host/min-loop.js) 及其打包清单、[主控工具](integrations/redpcb-host/project-tool.js)和 [Host 装配](integrations/redpcb-host/index.js)。保留[子 Agent 创建参数](packages/subagent/subagent/src/types.ts) `workspaceFromCwd`、[创建元数据](packages/subagent/subagent/src/child-agent.ts)、[运行时检查](packages/subagent/subagent/src/index.ts)、[目录传递](packages/subagent/subagent/src/manager.ts)和[工程派发](integrations/redpcb-host/project-agent.js)。重启后从不同于测试板的目录发起上述请求，核对主控首个调用为 `rededa_project`、子会话归属新工程目录、首个工具 `rededa_project_instance` 返回 `ready`，并检查预检结果和实际产物。旧会话头不更改。
@@ -335,6 +347,7 @@ bash scripts/rededa-audit.sh
 | 侧窗体验修复（2026-12-10） | 侧窗吸附编辑器框外、无空间时移屏幕外不覆盖（[window-core.ps1](scripts/rededa-companion/window-core.ps1) `Get-DockedPosition`）；保留用户调整的侧窗尺寸；取消抢焦点（删 `FocusCompanion`）修任务栏闪烁与中文输入法；设计就绪即创建侧窗不等聚焦；页面 `translate="no"` 抑制 Edge 翻译提示；当时的动作交接会等待 MCP 核验，该旧交接模块现已由持久工程子 Agent 流程取代 |
 | 侧窗身份与启动修复（2026-12-10） | 窗口身份改按专属来宾进程 `CompanionWindow`（删零宽标题标记 `BoundWindow`），修直接开编辑器的独立会话对话后闪退；来宾窗口启动经 CDP 停屏幕外，修创建时桌面闪现黑色大窗 |
 | HOME 冷启动修复（2026-12-11） | [launcher.js](integrations/redpcb-host/launcher.js) 在启动 RedPCB 前复用、等待或补启动 HOME；[launcher.ps1](integrations/redpcb-host/launcher.ps1)用最新 `HomeIpcResponder` 端口、监听 PID 与 `RedEDA.exe` 完整路径共同核验服务，避免把残留注册进程或旧端口当成 HOME 就绪；不干扰其他已打开软件。 |
+| 合并铜皮静态填充前提（2026-12-14） | 实机最小闭环发现动态铺铜 `dynamic_solid` 被合并检查判 `not_mergeable`；[合并技能](rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)与[建铜皮技能](rededa_bussiness_package/redpcb/skills/create-copper-rectangle/SKILL.md)写明待合并铜皮须用 `static_solid` / `static_crosshatch`，并补充动态填充导致 `not_mergeable` 的处置；升级后恢复这两份技能文本 |
 
 ---
 

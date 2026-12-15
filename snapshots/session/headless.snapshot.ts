@@ -981,6 +981,27 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
   const childResults = childEvents.flatMap(event => event.type === 'tool/result'
     ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : [])
   expect(childResults.some(result => result.includes('"route":"autonomous"'))).toBe(true)
+  const childResult = (callId: string) => {
+    const event = childEvents.find(item => item.type === 'tool/result' && item.data.message.toolCallId === callId)
+    if (event?.type !== 'tool/result') throw new Error(`Missing RedEDA result: ${callId}`)
+    return JSON.parse(event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join(''))
+  }
+  expect(childResult('call_rededa_ready')).toMatchObject({
+    skill: 'start-environment', status: 'verified', designPath: 'C:/Boards/relay-demo.rpcb',
+    designName: 'relay-demo', pong: true, units: 'mils', accuracy: 1,
+  })
+  expect(childResult('call_rededa_find')).toEqual({
+    skill: 'find-component', status: 'verified', refdes: 'U1', position: [4945.6, 4447.5], units: 'mils',
+    rotation: 0, side: 'top', footprint: 'VRB_D-6W', locatable: true,
+    trace: [{ tool: 'design_findbyname_query_v1', outcome: 'ok' }],
+  })
+  expect(childResult('call_rededa_move')).toMatchObject({
+    skill: 'move-component', status: 'verified', refdes: 'U1',
+    evidence: { before: [4945.6, 4447.5], delta: [196.9, 0], after: [5142.5, 4447.5], units: 'mils', saved: false },
+  })
+  expect(childResult('call_rededa_merge')).toMatchObject({
+    skill: 'merge-copper', status: 'verified', object: 'shape-C', evidence: { saved: false, contourVerified: false },
+  })
   expect(childResults.some(result => result.includes('"route":"restricted"') && result.includes('"status":"pending"'))).toBe(true)
 
   const status = parentEvents.find(event => event.type === 'tool/result'
@@ -998,12 +1019,19 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
         assignmentState: 'completed',
       instanceState: 'ready',
       bindingState: 'ready',
+      capability: { phase: 'verified' },
       waitingForAnswer: false,
     }],
   })
   expect(parent.content).toContain('rededa_restricted_question')
   for (const childOnly of [
     'call_rededa_instance',
+    'call_rededa_ready',
+    'call_rededa_find',
+    'call_rededa_move',
+    'VRB_D-6W',
+    'call_rededa_merge',
+    'shape-C',
     'call_rededa_autonomous_question',
     'Which edge clearance should I use?',
     'answered in the project Agent',

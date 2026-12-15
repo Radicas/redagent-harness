@@ -1,0 +1,251 @@
+/** Execute trusted queries and single-write methods through the current Agent's native tool registry. */
+import { createHash, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod'
+
+const text = z.string().min(1)
+const editor = z.strictObject({ pid: z.int().positive(), generation: text, port: z.int().positive() })
+const state = z.strictObject({
+  project: text, controller: text, design: text, editor, assignment: text, call: text,
+  skill: text, version: z.int().positive(), input: z.json(), checkpoint: z.json(), receipt: z.json().optional(),
+  phase: z.enum(['pending', 'unknown', 'unverified', 'verified', 'failed']),
+  reason: text.optional(), evidence: z.json().optional(),
+  trace: z.array(z.strictObject({ tool: text, outcome: text })),
+})
+const pending = row => row !== undefined && !['verified', 'failed'].includes(row.phase)
+const blocked = reason => ({ status: 'blocked', reason })
+const unknown = reason => ({ status: 'unknown', reason })
+const key = path => path.replaceAll('\\', '/').toLowerCase()
+const stopped = '停止编辑。只能用原参数复核原操作；无法确认时请用户在编辑器中核对，不要重新提交。'
+
+/**
+ * Match each skill with a read-only method or a method owning one declared write.
+ * @param actions - enabled skill and workflow catalog.
+ * @param capabilities - editor operations keyed by raw name.
+ * @param providers - implementations supplied by the host.
+ * @returns methods keyed by skill id.
+ */
+export function resolveMethods(actions, capabilities, providers) {
+  const methods = new Map()
+  for (const action of actions.values()) {
+    if (action.methodVersion === undefined) continue
+    const matches = providers.filter(method => method.id === action.id && method.version === action.methodVersion)
+    const [method] = matches
+    const write = method && capabilities.get(method.tools[method.write])
+    const compatible = method?.query !== undefined
+      ? method.write === undefined && typeof method.query === 'function' && Object.keys(method.tools).length > 0
+        && Object.values(method.tools).every(name => !capabilities.has(name))
+      : write?.skills.includes(action.id) && write.approval !== 'free'
+    if (matches.length !== 1 || !compatible) {
+      throw new Error(`Missing or incompatible RedEDA method: ${action.id} v${action.methodVersion}`)
+    }
+    methods.set(action.id, method)
+  }
+  return methods
+}
+
+function accepts(definition, args) {
+  try {
+    const schema = definition.parameters
+    return schema?.type === 'object' && Object.keys(args).every(field => Object.hasOwn(schema.properties ?? {}, field))
+      && z.fromJSONSchema(schema).safeParse(args).success
+  } catch (_unsupportedSchema) {
+    return false
+  }
+}
+
+function plan(ctx, exec, entry, method, input, resume) {
+  const args = method.calls(input)
+  const steps = new Map()
+  for (const [step, rawName] of Object.entries(method.tools)) {
+    if (resume && !method.verificationTools.includes(step)) continue
+    const name = entry.definitions.find(def => def.rawName === rawName)?.name
+    const definition = name && ctx.tools.get(name, exec.agent)
+    if (!definition || !entry.definitions.includes(definition) || exec.toolStep && !exec.toolStep.declares(definition)
+      || definition.query !== (step !== method.write)) return blocked('required_tool_unavailable')
+    // A write that needs a live editor handle supplies its arguments after the reads.
+    if ((step !== method.write || args[step] !== undefined) && !accepts(definition, args[step])) return blocked('incompatible_schema')
+    steps.set(step, { definition, args: args[step] })
+  }
+  return { steps }
+}
+
+/**
+ * Open the last write checkpoint per project. Unresolved rows survive agent or host restarts.
+ * @param ctx - host tool pipeline and durable storage.
+ * @param options - project access, current editor bindings, trusted methods and timing policy.
+ * @returns execution, write admission, supervision and shutdown operations.
+ */
+export async function openCapabilityRuntime(ctx, { projectState, bindings, methods, allowed, timeoutMs, pollMs }) {
+  const domain = await ctx.storageDomain.open({
+    name: 'rededa_capability_runs', version: 1, tables: { latest: { valueSchema: state } },
+  })
+  const latest = domain.table('latest')
+  const active = new Map()
+  const closing = new AbortController()
+  const available = agent => !closing.signal.aborted && allowed(agent)
+    && projectState.mode(agent.session.header.parentSession) === 'autonomous'
+
+  function locked(id) {
+    return closing.signal.aborted || active.has(id) || pending(latest.get(id))
+  }
+
+  // Only the exact nested dispatch can consume the write permit. A wrapper retry cannot consume it twice.
+  async function reserveWrite(exec, args) {
+    const id = exec.agent.id
+    const run = active.get(id)
+    if (!run) return locked(id) ? undefined : () => !locked(id)
+    const permit = run.permit
+    if (!permit || permit.id !== exec.callId || permit.definition !== exec.definition || !isDeepStrictEqual(permit.args, args)
+      || !run.live() || run.record) return
+    run.permit = undefined
+    try {
+      await latest.put(id, permit.row)
+    } catch (error) {
+      run.failure = 'checkpoint_unavailable'
+      throw error
+    }
+    run.record = permit.row
+    return run.live
+  }
+
+  function status(id) {
+    const row = latest.get(id)
+    if (active.has(id)) return { phase: 'running' }
+    if (!row) return
+    return { phase: row.phase === 'pending' ? 'unknown' : row.phase,
+      ...(row.reason ? { failureCode: row.reason } : {}) }
+  }
+
+  async function execute(method, input, exec, run) {
+    const { agent } = exec
+    const id = agent.id
+    const project = projectState.project(id)
+    const entry = bindings.ensure(id)
+    const session = bindings.currentSession(id)
+    if (!session || !entry.autonomous || project.instance.phase !== 'ready' || !editor.safeParse(entry.editor).success
+      || key(entry.designPath) !== key(project.designPath)) return blocked('binding_not_ready')
+    const signal = AbortSignal.any([exec.signal, closing.signal, AbortSignal.timeout(timeoutMs)])
+    const previous = latest.get(id)
+    const resume = pending(previous)
+    if (resume) {
+      if (previous.project !== id || previous.controller !== project.controllerSessionId || previous.design !== key(entry.designPath)
+        || !isDeepStrictEqual(previous.editor, entry.editor)) return unknown('editor_changed')
+      if (method.query !== undefined || previous.skill !== method.id || previous.version !== method.version || !isDeepStrictEqual(previous.input, input)) {
+        return unknown('different_operation_pending')
+      }
+      if (!method.receiptSchema.safeParse(previous.receipt).success || !method.checkpoint.safeParse(previous.checkpoint).success) {
+        return unknown('missing_receipt_or_checkpoint')
+      }
+      run.record = previous
+    }
+    const assignment = JSON.stringify(project.assignment)
+    run.live = () => !signal.aborted && active.get(id) === run && available(agent) && bindings.currentSession(id) === session
+      && JSON.stringify(projectState.project(id).assignment) === assignment
+    const planned = plan(ctx, exec, entry, method, input, resume)
+    if (!planned.steps) return resume ? unknown(planned.reason) : planned
+    const trace = run.trace
+    async function invoke(step, row) {
+      const { definition, args } = planned.steps.get(step)
+      if (!run.live() || ctx.tools.get(definition.name, agent) !== definition) {
+        run.failure = 'binding_changed'
+        throw new Error('RedEDA binding changed')
+      }
+      const call = { id: randomUUID(), type: 'tool-call', name: definition.name, arguments: JSON.stringify(args) }
+      const attempt = { tool: definition.rawName, outcome: 'pending' }
+      trace.push(attempt)
+      if (row) run.permit = { id: call.id, definition, args, row: { ...row, trace: structuredClone(trace) } }
+      const batch = await ctx.tools.execute({ calls: [call], agent, signal, toolStep: exec.toolStep })
+      for (const context of batch.additionalContexts) exec.deferContext(context)
+      if (batch.concluded) exec.concludeTurn()
+      const { result } = batch.results[0]
+      attempt.outcome = result.isError ? 'denied_or_failed' : result.value.status
+      if (batch.concluded || result.isError || result.value.status !== 'ok' || !run.live()) {
+        run.failure ??= signal.aborted ? 'cancelled_or_timed_out' : result.isError ? 'tool_denied_or_failed'
+          : result.value.reason ?? (method.query !== undefined && result.value.status === 'error' ? 'query_failed' : 'tool_unavailable')
+        throw new Error('RedEDA nested tool did not complete')
+      }
+      return result.value.structuredContent
+    }
+    const read = step => {
+      if (step === method.write) throw new Error('RedEDA method attempted an unplanned write')
+      return invoke(step)
+    }
+    if (method.query !== undefined) {
+      const result = await method.query(input, read, { designPath: entry.designPath })
+      return run.live() ? result : { status: 'failed', reason: 'binding_or_deadline_changed' }
+    }
+    if (!resume) {
+      const prepared = await method.prepare(input, read)
+      if (prepared.status !== 'ready') return prepared
+      const write = planned.steps.get(method.write)
+      if (write.args === undefined) {
+        if (!accepts(write.definition, prepared.writeArgs)) return blocked('incompatible_schema')
+        write.args = prepared.writeArgs
+      }
+      const data = await invoke(method.write, {
+        project: id, controller: project.controllerSessionId, design: key(entry.designPath), editor: entry.editor,
+        assignment: createHash('sha256').update(assignment).digest('hex'), call: exec.callId, skill: method.id, version: method.version, input,
+        checkpoint: method.checkpoint.parse(prepared.checkpoint), phase: 'pending',
+      })
+      if (!run.record) return blocked('write_not_dispatched')
+      const receipt = method.receipt(data, input)
+      if (!receipt) return unknown('invalid_write_receipt')
+      run.record = { ...run.record, receipt: method.receiptSchema.parse(receipt), trace }
+      await latest.put(id, run.record)
+    }
+    const result = await method.verify(run.record, read, { signal, pollMs })
+    return run.live() ? result : unknown('binding_or_deadline_changed')
+  }
+
+  async function settle(method, input, exec, run) {
+    let result
+    try {
+      result = await execute(method, input, exec, run)
+    } catch (error) {
+      const reason = run.failure ?? (error.name === 'AbortError' ? 'cancelled_or_timed_out' : 'execution_interrupted')
+      if (reason === 'execution_interrupted') console.warn(`RedEDA ${method.id}: ${reason}`, error)
+      result = run.record ? unknown(reason) : method.query !== undefined && run.trace.length
+        ? { status: 'failed', reason } : blocked(reason)
+    }
+    if (run.record) {
+      const { reason: _priorFailure, ...record } = run.record
+      try {
+        await latest.put(exec.agent.id, { ...record, phase: result.status, trace: run.trace,
+          ...(result.reason ? { reason: result.reason } : {}), ...(result.evidence ? { evidence: result.evidence } : {}) })
+      } catch (error) {
+        console.warn(`RedEDA ${method.id}: verification checkpoint unavailable`, error)
+        return unknown('checkpoint_unavailable')
+      }
+    }
+    return result
+  }
+
+  async function invokeMethod(args, exec) {
+    const method = methods.get(args?.skill)
+    const input = method?.input.safeParse(args.input)
+    if (!input?.success || Object.keys(args).length !== 2) return blocked('invalid_input')
+    if (!available(exec.agent)) return blocked('autonomous_project_required')
+    const id = exec.agent.id
+    if (active.has(id)) return blocked('capability_busy')
+    const run = { trace: [] }
+    active.set(id, run)
+    try {
+      run.completion = settle(method, input.data, exec, run)
+      const result = await run.completion
+      return { skill: method.id, ...result, trace: run.trace,
+        ...(['unknown', 'unverified'].includes(result.status) ? { nextStep: stopped } : {}) }
+    } finally {
+      active.delete(id)
+    }
+  }
+
+  return {
+    available, reserveWrite, locked, status, invokeMethod,
+    async close() {
+      closing.abort()
+      await Promise.allSettled([...active.values()].map(run => run.completion))
+      await domain.close()
+    },
+  }
+}

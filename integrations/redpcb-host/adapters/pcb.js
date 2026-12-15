@@ -10,11 +10,15 @@ const cancelledResponseGraceMs = 60_000
 // A design exposes hundreds of tools; one page of their schemas is far larger than an identity result.
 const maxToolListBytes = 8 * 1024 * 1024
 
-function designMatches(result, designPath) {
-  const design = result?.structuredContent?.design
+/**
+ * @param design - editor identity from the bound connection.
+ * @param designPath - document verified by the host.
+ * @returns whether the editor reports this open file, with or without the .rpcb suffix.
+ */
+export function designMatches(design, designPath) {
   const filename = designPath.split(/[\\/]/u).pop() ?? ''
-  return result?.isError !== true && design?.open === true && typeof design.name === 'string'
-    && [filename, filename.slice(0, -5)].some(expected => expected.toLowerCase() === design.name.toLowerCase())
+  return design?.open === true && typeof design.name === 'string' && design.name.length > 0
+    && [filename, filename.replace(/\.rpcb$/iu, '')].some(expected => expected.toLowerCase() === design.name.toLowerCase())
 }
 
 async function listTools(connection, takeId, signal) {
@@ -42,7 +46,7 @@ async function listTools(connection, takeId, signal) {
 
 // These observational operations are also exposed by the default discovery policy.
 // Only calls that cannot change the design belong here; configuration sessions are declared free by the package instead.
-const approvalFreeTools = Object.freeze(['ecad_design_inspect_v1', 'report_tool_status', 'ecad_objects_list_v1',
+const approvalFreeTools = Object.freeze(['bridge_ping_v1', 'ecad_design_inspect_v1', 'report_tool_status', 'ecad_objects_list_v1',
   'ecad_objects_selected_v1', 'ecad_objects_describe_v1', 'ecad_objects_inspect_v1', 'ecad_objects_validate_v1',
   'ecad_objects_children_v1', 'design_findbyname_query_v1', 'design_findbyname_info_v1',
   'design_draw_line_layers_inspect_v1', 'design_setting_design_inspect_v1', 'design_copper_merge_check_v1',
@@ -108,7 +112,9 @@ export const pcbAdapter = {
     try {
       await initialize(connection, { clientName: 'redagent-project', signal })
       const verified = await connection.rpc('tools/call', { name: identityTool, arguments: {} }, takeId(), signal)
-      if (!designMatches(verified.result, endpoint.designPath)) throw new Error('mismatch')
+      if (verified.result?.isError === true || !designMatches(verified.result?.structuredContent?.design, endpoint.designPath)) {
+        throw new Error('mismatch')
+      }
       const tools = await listTools(connection, takeId, signal)
       signal?.throwIfAborted()
       let pending = Promise.resolve()

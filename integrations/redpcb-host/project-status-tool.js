@@ -27,7 +27,7 @@ function agentLifecycle(ctx, childSessionId) {
 }
 
 /** Register one status-only supervision tool for exact live controller agents. */
-export function registerProjectStatusTool(ctx, { projectState, bindings, projectCatalog }) {
+export function registerProjectStatusTool(ctx, { projectState, bindings, projectCatalog, capabilityStatus }) {
   const definition = {
     name: 'rededa_project_status',
     description: 'List operational state for every RedEDA project owned by this controller. The result omits assignment text, questions, tool arguments, and transcripts.',
@@ -41,6 +41,7 @@ export function registerProjectStatusTool(ctx, { projectState, bindings, project
         const entries = projectCatalog(exec.agent) ?? []
         const projects = projectState.list(exec.agent.id).map(project => {
           const binding = bindings.describe(project.childSessionId)
+          const capability = capabilityStatus?.(project.childSessionId)
           return {
             projectId: project.projectId,
             childSessionId: project.childSessionId,
@@ -52,6 +53,7 @@ export function registerProjectStatusTool(ctx, { projectState, bindings, project
             instanceState: project.instancePhase,
             bindingState: binding?.status ?? 'unbound',
             waitingForAnswer: project.waitingForAnswer,
+            ...(capability ? { capability } : {}),
             ...(project.failureCode === undefined ? {} : { failureCode: project.failureCode }),
             ...(binding?.reason === undefined ? {} : { bindingFailureCode: binding.reason }),
           }

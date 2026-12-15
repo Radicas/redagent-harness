@@ -4,6 +4,14 @@
 
 业务动作由[动作目录](../../rededa_bussiness_package/redpcb/catalog.json)登记入口、类型、生命周期和依赖；[能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)只把编辑器工具归给原子技能。宿主根据动作依赖自动形成工具并集，不在能力声明中重复组合动作名。正式动作默认加载；开发场景只有 `includeDevelopmentActions: true` 时可见。仓库本地 bundle 显式打开该开关，因此 `pcb-min-loop` 可用于[一次性测试工程的编辑链路冒烟](../../rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)；未打开该开关的产品配置不暴露该动作，也不注入主控的开发场景说明。该场景不判断制造就绪或可交付。
 
+## 单点能力
+
+受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次内部操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。
+
+接入新方法时，在原子 skill 的目录项指定正整数 `methodVersion`，在宿主注册同 ID、同版本的实现。只读方法通过 `query` 依次调用已声明的只读工具。宿主在调用前核验所有工具的绑定和参数，查询不改写最近的写入记录。写入方法须将唯一的设计写入归给该 skill。需要实时对象标识时，由 `prepare` 返回 `writeArgs`，宿主按绑定工具的参数定义校验后才允许提交。注册不匹配时拒绝加载。没有执行方法的 skill 仍由工程师按正文操作。`capabilityExecution.timeoutMs` 是一次调用的总时限（默认 60000 毫秒），`pollMs` 是轮询间隔（默认 500 毫秒），两者均为正整数，后者必须小于前者。
+
+`rededa_capability_runs` 保存各工程最近一次写入的任务摘要、调用标识、输入、编辑器身份、回执和核验记录。写入前无法持久记录时不提交。`unknown` 或 `unverified` 会暂停该工程的编辑器写入、文件修改和终端调用。恢复后先核实所有权和原编辑器，再用原参数调用，只查原任务的状态并读回对象。缺少任务回执、编辑器已更换或无法唯一核验时保持暂停，请用户人工核对。本版没有人工解除暂停的工具，不要删除记录或重发写入。
+
 ## 工程 Agent 持久状态
 
 专用宿主不向模型注入通用 `skill` 工具的自动目录，避免本机编程技能要求工程师调用被策略禁用的工具。工程师仍用 `rededa_read_skill` 读取业务包。主控和受管工程师都可以用 `todo_write` 记录本会话的进度；进度记录失败不阻断独立工程操作。

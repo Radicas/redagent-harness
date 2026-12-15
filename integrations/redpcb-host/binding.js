@@ -17,6 +17,7 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  * @param capabilities - editor tools assigned to atomic business skills.
  * @param directWrites - identifies managed project children whose package-declared writes need no controller approval.
  * @param autonomousAccess - checks the current owner's permission for this project session at discovery and dispatch.
+ * @param reserveWrite - admits one editor mutation and returns a check for the final socket dispatch.
  * @param timeoutMs - budget for one discover, connect, verify, and list attempt.
  * @param retryDelayMs - quiet period before a failed binding retries.
  * @param now - clock used for the retry delay.
@@ -24,6 +25,7 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  */
 export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), authorize, directWrites = () => false, autonomousAccess = () => false,
   supportsTool = () => true, fileOperationScope = () => undefined, onSessionClosed, ownsSession = (agent, id) => agent?.session?.id === id,
+  reserveWrite,
   timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
   const entries = new Map()
   const exposureFor = adapter => {
@@ -61,6 +63,7 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
     try {
       endpoint = await adapter.discover(entry.sessionId, signal)
       entry.designPath = endpoint.designPath
+      entry.editor = { pid: endpoint.pid, generation: endpoint.generation, port: endpoint.port }
       const session = await adapter.open(endpoint, signal)
       if (entry.disposing) {
         session.close()
@@ -108,9 +111,11 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
     const external = adapter.externalQueries?.includes(tool.rawName) === true
     const empty = external || capability?.arguments === 'empty-object'
     const mayWrite = capability ? capability.approval !== 'free' : autonomous && !tool.readOnly && !external
+    const query = !capability && (adapter.approvalFreeTools?.includes(tool.rawName) || external || tool.readOnly === true)
     const generation = entry.session
     return {
       name: `mcp__${adapter.kind}__${tool.rawName}`,
+      rawName: tool.rawName, query,
       description: tool.description || `${adapter.label} tool ${tool.rawName}.`,
       parameters: empty ? { type: 'object', properties: {}, additionalProperties: false } : tool.inputSchema,
       output: { schema: { type: 'object' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
@@ -134,12 +139,19 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
           })
           if (!authorized) return { status: 'unavailable', reason: 'not_approved' }
         }
+        let writeLive
         const preflight = async () => {
           const target = file && await classify()
           return target?.kind === file?.kind && target?.scope === file?.scope && current() && !exec.signal?.aborted
+            && (!writeLive || writeLive())
             && (typeof authorized !== 'function' || authorized())
         }
         if (!await preflight()) return { status: 'unavailable', reason: 'binding_changed' }
+        if (!query && reserveWrite) {
+          writeLive = await reserveWrite(exec, approvedArgs)
+          if (!writeLive) return { status: 'unavailable', reason: 'pending_capability', nextStep: '先只读复核原操作，不要重新提交或继续编辑。' }
+          if (!await preflight()) return { status: 'unavailable', reason: 'binding_changed' }
+        }
         const result = await call(entry, tool.rawName, approvedArgs, exec.signal, preflight)
         if (result.status === 'ok' && capability?.verification === 'editor-reply-only') return { ...result,
           verification: { designPath: entry.designPath, evidence: 'editor_reply', independentDiskCheck: false }, guidance: capability.report }

@@ -3,6 +3,7 @@ import { rededaMode } from './approval.js'
 
 const designId = /^rededa-[a-f0-9]{64}$/u
 const engineeringTools = new Set(['read', 'read_image', 'glob', 'grep', 'write', 'edit', 'apply_patch', 'pwsh', 'bash'])
+const localMutations = new Set(['write', 'edit', 'apply_patch', 'pwsh', 'bash'])
 const denied = 'RedAgent 不允许通过这个工具或目标执行任务。请使用已绑定的工程渠道；若缺少能力，报告缺口，不要换用其他工具。'
 
 /**
@@ -34,6 +35,7 @@ export function handoffEntry(entries, name) {
  * @param options - checkers for host-owned definitions, managed-child identity, and durable child catalog reads.
  */
 export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefinition = () => false, isInteractionDefinition = () => false,
+  isCapabilityDefinition = () => false, writesLocked = () => false,
   isStatusDefinition = () => false, isManagedChild, isVerifiedChild, projectCatalog = agent =>
   ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog }) {
   // The dedicated host denies the generic skill loader. Its automatic catalog can require that very tool.
@@ -54,7 +56,9 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     if (name === 'ask_user_question' && (root || h.origin === undefined && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous')) return
     if (root && (name === 'glob' || name === 'read')) return
     if (root && name === 'pwsh' && ctx.get('permissionPresets')?.current(agent.session) === 'rededa-autonomous') return
+    if (engineer && localMutations.has(name) && writesLocked(agent.id)) return '当前工程有待核验的操作，请先只读复核，不要继续写入。'
     if (engineer && engineeringTools.has(name) && hasAutonomousAccess(ctx, agent, isVerifiedChild)) return
+    if (engineer && definition && isCapabilityDefinition(agent, definition)) return
     if (name === 'rededa_project' && root) return
     if (root && (name === 'rededa_set_interaction_mode' || name === 'rededa_answer_question')
       && definition && isInteractionDefinition(agent, definition)) return

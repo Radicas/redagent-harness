@@ -1,10 +1,5 @@
 [
   {
-    "skills": ["start-environment"],
-    "tool": "bridge_ping_v1",
-    "approval": "free"
-  },
-  {
     "skills": ["start-environment", "new-pcb"],
     "tool": "ecad_file_new_pcb_v1"
   },

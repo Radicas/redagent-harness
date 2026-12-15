@@ -12,9 +12,13 @@ description: 将当前 PCB 中同层且相互重叠的多块铜皮合并为一�
 ## 动手前要弄清什么
 
 - **目标铜皮**：明确要合并哪几块铜皮（主铜皮与待合并铜皮的 token；若未知，可先查当前层铜皮列表确认）。
-- **业务前提**：待合并的铜皮必须在**同一导电层且区域相互重叠**；仅相邻贴边不重叠会被软件拒绝。
+- **业务前提**：待合并的铜皮必须在**同一导电层且区域相互重叠**；仅相邻贴边不重叠会被软件拒绝。合并检查只接受**静态铜皮**：创建待合并铜皮时用 `static_solid` 或 `static_crosshatch`（见 `create-copper-rectangle`），动态铺铜 `dynamic_solid` / `dynamic_crosshatch` 会被判 `not_mergeable`，不要用于本动作。
 
 ## 怎么做
+
+自主工程师看到 `rededa_execute_capability` 时优先调用一次，传 `skill: "merge-copper"`，`input` 填当前主铜皮 `primary_token`、其余铜皮标识数组 `shape_tokens`、准确网络 `net` 和读回的层 `subclass`。只有 `verified` 的 `object` 可交给下一步；`contourVerified: false` 表示包围盒已核对，完整轮廓仍未核验。`unknown` 或 `unverified` 时只可用完全相同的参数复核，不要重发合并。`blocked` 或 `failed` 时说明原因并暂停，不用下列工具绕过拒绝。
+
+未提供该入口时按以下步骤执行：
 
 1. **前置检查**：调用检查工具（参考：`design_copper_merge_check_v1`），确认所选铜皮满足合并条件。检查不通过则立即停止，不发起合并。
 2. **发起合并**：调用执行工具（参考：`design_copper_merge_apply_v1`），提交主铜皮与待合并铜皮列表。
@@ -27,4 +31,5 @@ description: 将当前 PCB 中同层且相互重叠的多块铜皮合并为一�
 ## 没做成或说不准时
 
 - **检查阶段报不重叠或不同层**：停止并如实告知原因，不强行调用 `apply`。
+- **检查判 `not_mergeable` 且铜皮为动态填充**：原因是动态铺铜不可合并；用静态填充重建铜皮后再合并，不在动态铜皮上重试。
 - **`apply` 已发出但 `status` 超时或无结论**：设计状态未知，**禁止重新调用 `apply`**，提示用户到界面核对铜皮是否已合并。

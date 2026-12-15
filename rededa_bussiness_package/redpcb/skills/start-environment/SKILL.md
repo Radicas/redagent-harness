@@ -12,12 +12,17 @@ description: 让 RedEDA 环境处于可用状态并让本会话绑定到一个�
 ## 动手前要弄清什么
 
 - **目标设计路径**：新建还是既有，绝对路径。用户未给且无法从绑定信息推断时，报主控问一次。
-- **当前是否已绑定**：先用 `ecad_design_inspect_v1` 读 `design.name`；已绑定就不要重启环境，也不要再新建一块。
+- **当前是否已绑定**：受管工程师按下方宿主流程核验。独立会话先用 `ecad_design_inspect_v1` 读 `design.name`。已绑定就不要重启环境，也不要再新建一块。
 
 ## 怎么做
 
+受管工程师先按派发要求调用 `rededa_project_instance`。它负责启动、文件核验和绑定。收到 `ready` 后，自主工程师优先调用一次 `rededa_execute_capability({"skill":"start-environment","input":{}})`，只读检查响应、当前设计、板单位和精度。只有 `verified` 才能采用返回的 `designPath`、`designName`、`units` 和 `accuracy`。失败或被拒时停止，不换入口、不重新建板。该结果不代表导出或丝印能力可用。
+
+未提供此能力时，按以下步骤核验。受管工程师不执行第 3 步的直接新建。
+
 1. `bridge_ping_v1`：返回 `pong:true` 才算运行时活着。失败即停止，不再调用任何编辑类工具。
 2. `ecad_design_inspect_v1`：比对 `design.open`、`design.name` 与本会话应绑定的设计。
+   `design_setting_design_inspect_v1`：读取板单位 `unit` 和小数位数 `accuracy`，缺失时不猜测。
 3. 需要新建时调用 `ecad_file_new_pcb_v1`，`path` 使用盘符加正斜杠的绝对路径（如 `D:/run/board.rpcb`）。该调用会启动独立进程，但返回只表示 `cmd /c start` 的退出码为 0，**不能证明环境已就绪**。依次确认目标 `.rpcb` 文件已生成、进程已监听回环端口、`bridge_ping_v1` 返回 `pong:true`。启动时间不固定，持续轮询直到超时；实测约为十秒，仅供预期，不作为就绪判据。
 4. 新建后仍无窗口、无设计文件、无 loopback 监听：判定 HOME 宿主未运行，停止并报主控"环境未就绪，缺 HOME 宿主"，**不重试、不换路径再试**。
 

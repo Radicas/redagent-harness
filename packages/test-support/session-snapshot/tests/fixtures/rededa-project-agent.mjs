@@ -12,6 +12,11 @@ import { registerProjectStatusTool } from '../../../../../integrations/redpcb-ho
 import { registerProjectTool } from '../../../../../integrations/redpcb-host/project-tool.js'
 import { openProjectState } from '../../../../../integrations/redpcb-host/project-state.js'
 import { loadBusinessActions } from '../../../../../integrations/redpcb-host/business-actions.js'
+import { createBindings, waitForBinding } from '../../../../../integrations/redpcb-host/binding.js'
+import { loadBusinessCapabilities } from '../../../../../integrations/redpcb-host/business-capabilities.js'
+import { registerCapabilities } from '../../../../../integrations/redpcb-host/capabilities/index.js'
+import { registerMcpTools } from '../../../../../integrations/redpcb-host/mcp-tools.js'
+import { copperEditor } from '../../../../../integrations/redpcb-host/tests/copper-editor.mjs'
 
 export const name = 'rededa-project-agent-snapshot'
 export const inject = [
@@ -76,6 +81,19 @@ export async function apply(ctx) {
     attach: request => attachProject({ ...request, ctx: projectContext, projectState }),
     minLoop: loadBusinessActions({ includeDevelopment: true }).get('pcb-min-loop'),
   })
+  const isVerifiedChild = agent => isVerifiedProjectChild(ctx, projectState, agent)
+  const editor = copperEditor(DESIGN_PATH)
+  const capabilities = loadBusinessCapabilities()
+  const bindings = createBindings({
+    adapters: { match: () => editor.adapter }, capabilities,
+    directWrites: isVerifiedChild,
+    autonomousAccess: id => projectState.mode(projectState.project(id).controllerSessionId) === 'autonomous',
+    reserveWrite: (exec, args) => runtime.reserveWrite(exec, args),
+  })
+  const runtime = await registerCapabilities(ctx, {
+    actions: loadBusinessActions(), capabilities, projectState, bindings, allowed: isVerifiedChild,
+  })
+  registerMcpTools(ctx, { bindings, projectSessionId: agent => isVerifiedChild(agent) ? agent.id : undefined })
   let launched = false
   registerProjectInstanceTool(ctx, {
     projectState,
@@ -89,11 +107,10 @@ export async function apply(ctx) {
       launched = true
       return { status: 'ready', designPath: request.designPath }
     },
-    awaitBinding: async () => true,
+    awaitBinding: (id, signal) => waitForBinding(bindings, id, signal, 5000, 1),
   })
 
   let questionNumber = 0
-  const isVerifiedChild = agent => isVerifiedProjectChild(ctx, projectState, agent)
   ctx.on('user-questions/request', async (request, next) => {
     if (!isVerifiedChild(request.agent)) return await next()
     const [question] = request.questions
@@ -108,9 +125,8 @@ export async function apply(ctx) {
   })
   registerProjectStatusTool(ctx, {
     projectState,
-    bindings: { describe: id => projectState.project(id)?.instance.phase === 'ready'
-      ? { status: 'ready', designPath: DESIGN_PATH }
-      : undefined },
+    bindings,
+    capabilityStatus: runtime.status,
     projectCatalog: agent => ctx.sessionProjections.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog,
   })
 }

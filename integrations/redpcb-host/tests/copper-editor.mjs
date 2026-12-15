@@ -1,0 +1,100 @@
+/** Deterministic RedPCB responses for the native tool tests and keyless session replay. */
+import { pcbAdapter } from '../adapters/pcb.js'
+
+export const mergeRequest = {
+  skill: 'merge-copper',
+  input: { primary_token: 'shape-A', shape_tokens: ['shape-B'], net: 'VCC', subclass: 'ETCH/TOP' },
+}
+
+const shape = (token, bbox) => ({
+  type: 'shape', token, bbox, editable: true, locked: false, net: 'VCC', subclass: 'ETCH/TOP',
+})
+const targets = {
+  primary_token: { type: 'string' }, shape_tokens: { type: 'array', minItems: 1, items: { type: 'string' } },
+}
+const tool = (rawName, properties = {}) => ({
+  rawName, inputSchema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
+})
+
+/** Simulate a placed component and two overlapping shapes in one design. */
+export function copperEditor(designPath) {
+  const calls = []
+  const tools = [
+    tool('bridge_ping_v1'), tool('ecad_design_inspect_v1'), tool('design_setting_design_inspect_v1'),
+    tool('design_findbyname_query_v1', {
+      object_type: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 128 },
+      match_mode: { enum: ['exact', 'wildcard'], type: 'string' },
+      offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 200 },
+    }),
+    tool('ecad_objects_list_v1', Object.fromEntries([
+      'cursor', 'detail', 'editable_only', 'filter', 'group_mode', 'locked', 'max_objects', 'order', 'page_size',
+      'region', 'selectable_only', 'view',
+    ].map(field => [field, {}]))),
+    tool('ecad_move_by_token_v1', {
+      tokens: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 1000 },
+      x_delta: { type: 'number', minimum: -1e9, maximum: 1e9 },
+      y_delta: { type: 'number', minimum: -1e9, maximum: 1e9 },
+    }),
+    tool('design_copper_merge_check_v1', targets), tool('design_copper_merge_apply_v1', targets),
+    tool('design_copper_merge_status_v1'), tool('ecad_file_save_v1'),
+  ]
+  const editor = {
+    calls, tools, generation: '1234', applied: false,
+    position: [4945.6, 4447.5], units: 'mils', accuracy: 1, componentId: 3,
+    adapter: {
+      ...pcbAdapter,
+      async discover() { return { designPath, pid: 12, generation: editor.generation, port: 3210 } },
+      async open() {
+        return {
+          tools, close() {},
+          async call(name, args, signal, preflight) {
+            signal.throwIfAborted()
+            if (!await preflight()) throw new Error('disconnected')
+            calls.push(name)
+            const reply = editor.reply(name, args)
+            return { structuredContent: editor.intercept ? await editor.intercept(name, reply, signal) : reply }
+          },
+        }
+      },
+    },
+    reply(name, args) {
+      switch (name) {
+        case 'bridge_ping_v1': return { pong: true }
+        case 'ecad_design_inspect_v1': return { design: { open: true, name: designPath.split(/[\\/]/u).pop().slice(0, -5) } }
+        case 'design_setting_design_inspect_v1': return { unit: editor.units, accuracy: editor.accuracy }
+        case 'design_findbyname_query_v1': {
+          const objects = args.name === 'U1' ? [{
+            type: 'component', name: 'U1', token: `component-${editor.componentId}`, position: editor.position,
+            units: editor.units, rotation: 0, side: 'top', footprint: 'VRB_D-6W', locatable: true, match_count: 1, locatable_count: 1,
+          }] : []
+          return { objects, total: objects.length, offset: 0, has_more: false }
+        }
+        case 'ecad_objects_list_v1': {
+          if (args.filter.types[0] === 'component') {
+            return {
+              total: 1, next_cursor: null, unsupported_types: [], units: editor.units, accuracy: editor.accuracy,
+              objects: [{ type: 'component', token: `component-${editor.componentId}`, editable_token: null, editable: true, locked: false }],
+            }
+          }
+          const objects = editor.applied ? [shape('shape-C', [[0, 0], [15, 15]])]
+            : [shape('shape-A', [[0, 0], [10, 10]]), shape('shape-B', [[5, 5], [15, 15]])]
+          return { objects, total: objects.length, next_cursor: null, unsupported_types: [], units: 'mils' }
+        }
+        case 'ecad_move_by_token_v1': {
+          if (args.tokens.length !== 1 || args.tokens[0] !== `component-${editor.componentId}`) throw new Error('Invalid target')
+          editor.componentId++
+          editor.position = [args.x_delta, args.y_delta].map((delta, axis) =>
+            Number((editor.position[axis] + delta).toFixed(editor.accuracy)))
+          return { moved: 1 }
+        }
+        case 'design_copper_merge_check_v1': return { mergeable: true, shape_count: 2, subclass: 'ETCH/TOP' }
+        case 'design_copper_merge_apply_v1':
+          editor.applied = true
+          return { queued: true, job_id: 42, merged_count: 1, saved: false, subclass: 'ETCH/TOP' }
+        case 'design_copper_merge_status_v1': return { job_id: 42, state: 'completed', saved: false, token: 'shape-C', error_code: null }
+        default: throw new Error(`Unexpected editor call ${name}`)
+      }
+    },
+  }
+  return editor
+}

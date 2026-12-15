@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for 2026-12-13-rededa-skill-execution.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-13-rededa-skill-execution.md
+/agent-note-rededa-atomic-capabilities-and-sequential-execution:
+  en: e958fa625ca38e4b
+  zh: 0b0d0bb43434ac12
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/problem:
+  en: 063fbb781dba4ee4
+  zh: 89c67b45bbe81257
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/proposal:
+  en: 456bcfff91e6dfcf
+  zh: cd4ed6b4c060f914
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/proposal/definitions-invocations-and-results:
+  en: c367df99dcacdf95
+  zh: 2624e997e49a7abb
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/proposal/four-invocations-for-steps-8-10:
+  en: 965d847046bdfd2f
+  zh: d0ffc0a3a8246809
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/proposal/execution-and-interruption:
+  en: 63342576108ced1d
+  zh: f7b6fbb842c1b966
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/proposal/reuse-across-other-steps:
+  en: fb5f937591681b8e
+  zh: 1ac945d0babb3770
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/alternatives-considered:
+  en: 88abadce5100d913
+  zh: 5097fcdc5c42ad75
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/acceptance-criteria:
+  en: 545b5802b2d0491a
+  zh: bae6b5f8d9b2afc4
+/agent-note-rededa-atomic-capabilities-and-sequential-execution/risks:
+  en: 95a1f5e399903031
+  zh: b9ae626020ffdda5

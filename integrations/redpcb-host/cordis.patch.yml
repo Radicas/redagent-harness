@@ -24,5 +24,8 @@
       name: redagent-redpcb-host
       config:
         defaultInteractionMode: restricted
+        capabilityExecution:
+          timeoutMs: 60000
+          pollMs: 500
         # This repository-local RedAgent bundle is the development host. Product hosts omit this flag.
         includeDevelopmentActions: true

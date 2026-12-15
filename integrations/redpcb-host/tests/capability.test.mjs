@@ -1,0 +1,413 @@
+/** Real native dispatch, durable JSON checkpoints, and a simulated editor. */
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import test from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { createBindings, waitForBinding } from '../binding.js'
+import { registerMcpTools } from '../mcp-tools.js'
+import { loadBusinessActions } from '../business-actions.js'
+import { loadBusinessCapabilities } from '../business-capabilities.js'
+import { registerBusinessPolicy } from '../business-policy.js'
+import { registerCapabilities } from '../capabilities/index.js'
+import { resolveMethods } from '../capabilities/runtime.js'
+import { findComponent } from '../capabilities/find-component.js'
+import { mergeCopper } from '../capabilities/merge-copper.js'
+import { copperEditor, mergeRequest } from './copper-editor.mjs'
+
+const load = (name, path = 'core/tools') => import(pathToFileURL(createRequire(
+  new URL(`../../../packages/${path}/package.json`, import.meta.url),
+).resolve(`@deepseek-ai/${name}`)).href)
+const { Context } = await load('cordis')
+const { default: Projection } = await load('dsh-session-projection')
+const { default: SystemPrompt } = await load('dsh-system-prompt')
+const { default: Tools } = await load('dsh-tools')
+const { ToolStep } = await load('dsh-tools/pipeline')
+const native = await load('dsh-tool-registry-native')
+const { DomainFacility } = await load('dsh-storage-domain', 'storage/storage-domain')
+const { JsonStorageBackend } = await load('dsh-storage-json', 'storage/storage-json')
+const { executeModelToolFixture } = await load('dsh-tool-testkit')
+const actions = loadBusinessActions()
+const capabilities = loadBusinessCapabilities()
+const name = 'rededa_execute_capability'
+const id = `rededa-${'b'.repeat(64)}`
+const designPath = 'C:/Boards/relay-demo.rpcb'
+const { list, check, apply, status } = mergeCopper.tools
+const mcp = raw => `mcp__pcb__${raw}`
+const lookup = 'design_findbyname_query_v1'
+const find = refdes => ({ skill: 'find-component', input: { refdes } })
+const move = (changes = {}) => ({ skill: 'move-component', input: { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', ...changes } })
+const translate = 'ecad_move_by_token_v1'
+const readiness = { skill: 'start-environment', input: {} }
+const ping = 'bridge_ping_v1'
+const inspect = 'ecad_design_inspect_v1'
+const settings = 'design_setting_design_inspect_v1'
+
+async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
+  const root = await mkdtemp(join(tmpdir(), 'rededa-capability-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const editor = copperEditor(designPath)
+  const controller = { id: 'main', session: { id: 'main', header: {} } }
+  const child = { id, session: { id, header: { origin: 'subagent', parentSession: controller.id } } }
+  const f = { editor, child, controller, mode: 'autonomous', config }
+  const projectState = {
+    mode: () => f.mode,
+    project: () => ({ controllerSessionId: controller.id, designPath, instance: { phase: 'ready' }, assignment: { action: 'open' } }),
+  }
+  const verified = agent => agent === child
+  const allowed = agent => verified(agent) && f.mode === 'autonomous'
+  f.restart = async () => {
+    await f.ctx?.fiber.dispose()
+    const ctx = f.ctx = new Context()
+    const backend = new JsonStorageBackend(root)
+    ctx.provide('agents', new Map([[id, child], [controller.id, controller]]))
+    ctx.provide('storage', { backend: { get: () => backend } })
+    ctx.provide('storageDomain', new DomainFacility(ctx, { backend: 'json' }))
+    ctx.effect(() => () => backend.close())
+    await ctx.plugin(Projection)
+    await ctx.plugin(SystemPrompt, {})
+    await ctx.plugin(Tools)
+    await ctx.plugin(native)
+    const bindings = f.bindings = createBindings({
+      adapters: { match: () => editor.adapter }, capabilities, directWrites: verified,
+      autonomousAccess: () => allowed(child), reserveWrite: (...args) => f.runtime.reserveWrite(...args),
+    })
+    await ctx.plugin({ inject: ['tools', 'agents', 'storageDomain'], async apply(inner) {
+      f.runtime = await registerCapabilities(inner, { actions, capabilities, projectState, bindings, allowed, config: f.config })
+      registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
+      registerBusinessPolicy(inner, {
+        isManagedChild: verified, isVerifiedChild: verified, isCapabilityDefinition: f.runtime.isDefinition,
+        isBoundDefinition: (_, def) => bindings.ensure(id).definitions.includes(def), writesLocked: f.runtime.locked,
+      })
+      inner.tools.guard(exec => f.deny === exec.name ? 'denied' : undefined)
+    } })
+    assert.ok(await waitForBinding(bindings, id, AbortSignal.timeout(1000), 1000, 1))
+  }
+  t.after(() => f.ctx.fiber.dispose())
+  await f.restart()
+  f.call = async (tool = name, args = mergeRequest, options = {}) => {
+    const result = await executeModelToolFixture(f.ctx, {
+      agent: child, toolStep: ToolStep.capture(f.ctx.tools, child), callId: 'test', name: tool, arguments: args,
+      signal: new AbortController().signal, ...options,
+    })
+    assert.equal(result.isError, false, result.content[0]?.text)
+    return result.value
+  }
+  return f
+}
+
+test('readiness verifies only the assigned design and preserves the last write checkpoint', async t => {
+  const f = await fixture(t)
+  assert.equal((await f.call(name, { ...readiness, input: { path: 'C:/other.rpcb' } })).reason, 'invalid_input')
+  assert.deepEqual(f.editor.calls, [])
+  await f.call(name, move())
+  const latest = f.ctx.storageDomain.get('rededa_capability_runs').table('latest')
+  const previous = structuredClone(latest.get(id))
+  f.editor.accuracy = 0
+  assert.deepEqual(await f.call(name, readiness), {
+    skill: 'start-environment', status: 'verified', designPath, designName: 'relay-demo',
+    pong: true, units: 'mils', accuracy: 0, trace: [ping, inspect, settings].map(tool => ({ tool, outcome: 'ok' })),
+  })
+  assert.deepEqual(latest.get(id), previous)
+})
+
+test('failed readiness stops at the first invalid read, without editing or guessing board units', async t => {
+  const f = await fixture(t)
+  for (const [tool, response, reason] of [
+    [ping, { pong: false }, 'invalid_ping_response'],
+    [inspect, { design: { open: false, name: 'relay-demo' } }, 'open_design_mismatch'],
+    [inspect, { design: { open: true, name: 'other.rpcb' } }, 'open_design_mismatch'],
+    [settings, { unit: 'pixels', accuracy: 1 }, 'invalid_board_settings'],
+    [settings, { unit: 'mils' }, 'invalid_board_settings'],
+    [settings, { unit: 'mils', accuracy: 5 }, 'invalid_board_settings'],
+  ]) {
+    f.editor.calls.length = 0
+    f.editor.intercept = (name, data) => name === tool ? response : data
+    const result = await f.call(name, readiness)
+    assert.equal(result.status, 'failed')
+    assert.equal(result.reason, reason)
+    assert.deepEqual(f.editor.calls, [ping, inspect, settings].slice(0, [ping, inspect, settings].indexOf(tool) + 1))
+  }
+  assert.equal(f.runtime.status(id), undefined)
+})
+
+test('exact lookup publishes placement facts with one native read and no editor handle or write checkpoint', async t => {
+  const f = await fixture(t)
+  const reply = t.mock.method(f.editor, 'reply')
+  const result = await f.call(name, find('U1'))
+  assert.deepEqual(result, {
+    skill: 'find-component', status: 'verified', refdes: 'U1', position: [4945.6, 4447.5], units: 'mils',
+    rotation: 0, side: 'top', footprint: 'VRB_D-6W', locatable: true, trace: [{ tool: lookup, outcome: 'ok' }],
+  })
+  assert.deepEqual(f.editor.calls, [lookup])
+  assert.deepEqual(reply.mock.calls[0].arguments[1], {
+    object_type: 'component', name: 'U1', match_mode: 'exact', offset: 0, limit: 2,
+  })
+  assert.equal(f.ctx.storageDomain.get('rededa_capability_runs').table('latest').get(id), undefined)
+  assert.equal(f.runtime.locked(id), false)
+})
+
+test('missing, duplicate and unplaced components are distinct from an invalid response or a failed query', async t => {
+  const f = await fixture(t)
+  assert.equal((await f.call(name, find('U2'))).status, 'not_found')
+  const page = f.editor.reply(lookup, { name: 'U1' })
+  const [item] = page.objects
+  for (const [expected, response] of [
+    ['ambiguous', { ...page, total: 3, has_more: true, objects: [item, { ...item, token: 'other' }] }],
+    ['ambiguous', { ...page, objects: [{ ...item, match_count: 2 }] }],
+    ['not_locatable', { ...page, objects: [{ ...item, locatable: false, locatable_count: 0, position: null }] }],
+    ['failed', { ...page, objects: [] }],
+    ['failed', { ...page, objects: [{ ...item, name: 'U11' }] }],
+    ['failed', { ...page, objects: [{ ...item, position: null }] }],
+    ['failed', undefined],
+  ]) {
+    f.editor.intercept = () => response
+    const result = await f.call(name, find('U1'))
+    assert.equal(result.status, expected)
+    assert.equal(result.position, undefined)
+    assert.equal(result.trace.length, 1)
+  }
+  f.editor.intercept = () => { throw new Error('disconnected') }
+  const failure = await f.call(name, find('U1'))
+  assert.equal(failure.status, 'failed')
+  assert.equal(failure.reason, 'disconnected')
+  assert.equal(f.runtime.locked(id), false)
+})
+
+test('lookup rejects wildcards, extra arguments and a denied or non-query tool before reaching the editor', async t => {
+  const f = await fixture(t)
+  for (const input of [{ refdes: ' ' }, { refdes: 'U*' }, { refdes: 'U1', match_mode: 'wildcard' }]) {
+    assert.equal((await f.call(name, { skill: 'find-component', input })).reason, 'invalid_input')
+  }
+  f.deny = mcp(lookup)
+  assert.equal((await f.call(name, find('U1'))).reason, 'tool_denied_or_failed')
+  f.deny = undefined
+  f.ctx.tools.get(mcp(lookup), f.child).query = false
+  assert.equal((await f.call(name, find('U1'))).reason, 'required_tool_unavailable')
+  assert.deepEqual(f.editor.calls, [])
+})
+
+test('relative move reads a fresh editable component and verifies the signed board-unit displacement', async t => {
+  const f = await fixture(t)
+  const reply = t.mock.method(f.editor, 'reply')
+  const result = await f.call(name, move({ dy: -2.54 }))
+  assert.equal(result.status, 'verified')
+  assert.deepEqual(f.editor.calls, [lookup, list, translate, lookup])
+  assert.deepEqual(reply.mock.calls[1].arguments[1].filter.where, [{ field: 'refdes', op: 'eq', value: 'U1' }])
+  assert.deepEqual(reply.mock.calls[2].arguments[1], { tokens: ['component-3'], x_delta: 196.9, y_delta: -100 })
+  assert.deepEqual(result.evidence, {
+    before: [4945.6, 4447.5], delta: [196.9, -100], after: [5142.5, 4347.5], units: 'mils',
+    rotation: 0, side: 'top', footprint: 'VRB_D-6W', saved: false,
+  })
+  assert.doesNotMatch(JSON.stringify(result), /component-3/u)
+  assert.equal((await f.call(name, move({ dx: -5 }))).status, 'verified')
+  assert.deepEqual(f.editor.position, [4945.6, 4347.5])
+})
+
+test('unsafe targets, malformed input and offsets smaller than the board precision never dispatch a move', async t => {
+  const f = await fixture(t)
+  for (const change of [{ unit: 'px' }, { refdes: 'U*' }, { tokens: ['other'] }, { dx: '5' }]) {
+    assert.equal((await f.call(name, move(change))).reason, 'invalid_input')
+  }
+  assert.equal((await f.call(name, move({ dx: 0 }))).reason, 'zero_displacement')
+  assert.deepEqual(f.editor.calls, [])
+  assert.equal((await f.call(name, move({ refdes: 'U2' }))).reason, 'not_found')
+  assert.equal((await f.call(name, move({ dx: 0.0001 }))).reason, 'below_board_precision')
+  for (const change of [{ locked: true }, { editable: false }, { type: 'pin' }, { token: 'other' }]) {
+    f.editor.intercept = (tool, data) => tool === list ? { ...data, objects: [{ ...data.objects[0], ...change }] } : data
+    assert.equal((await f.call(name, move())).status, 'blocked')
+  }
+  f.editor.intercept = undefined
+  f.ctx.tools.get(mcp(translate), f.child).parameters.properties.x_delta.maximum = 100
+  assert.equal((await f.call(name, move())).reason, 'incompatible_schema')
+  assert.equal(f.editor.calls.includes(translate), false)
+  assert.equal(f.runtime.locked(id), false)
+})
+
+test('a successful move receipt cannot substitute for the expected coordinates', async t => {
+  const f = await fixture(t)
+  const initial = f.editor.reply(lookup, { name: 'U1' })
+  f.editor.intercept = (tool, data) => tool === lookup ? initial : data
+  const result = await f.call(name, move())
+  assert.equal(result.status, 'unverified')
+  assert.equal(result.reason, 'move_readback_mismatch')
+  assert.equal(f.runtime.locked(id), true)
+  assert.deepEqual(f.editor.calls, [lookup, list, translate, lookup])
+})
+
+test('a changed angle blocks editing even with the right coordinates; restart verifies without moving again', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => tool === lookup && f.editor.calls.includes(translate)
+    ? { ...data, objects: [{ ...data.objects[0], rotation: 90 }] } : data
+  assert.equal((await f.call(name, move())).status, 'unverified')
+  assert.equal(f.runtime.locked(id), true)
+  await f.restart()
+  f.editor.intercept = undefined
+  assert.equal((await f.call(name, move({ dx: -5 }))).reason, 'different_operation_pending')
+  assert.equal((await f.call(name, move())).status, 'verified')
+  assert.deepEqual(f.editor.calls, [lookup, list, translate, lookup, lookup])
+  assert.equal(f.runtime.locked(id), false)
+})
+
+test('missing move receipt never leads to another relative write', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => tool === translate ? { moved: 0 } : data
+  assert.equal((await f.call(name, move())).status, 'unknown')
+  assert.equal((await f.call(name, move())).reason, 'missing_receipt_or_checkpoint')
+  assert.deepEqual(f.editor.calls, [lookup, list, translate])
+  assert.equal(f.runtime.locked(id), true)
+})
+
+test('only the autonomous child can merge independently of the development scenario', async t => {
+  const f = await fixture(t)
+  assert.equal(actions.has('pcb-min-loop'), false)
+  assert.equal(f.ctx.tools.get(name, f.controller), undefined)
+  const definition = f.ctx.tools.get(name, f.child)
+  f.mode = 'restricted'
+  assert.equal(f.ctx.tools.get(name, f.child), undefined)
+  assert.equal((await definition.execute(mergeRequest, { agent: f.child })).status, 'blocked')
+  f.mode = 'autonomous'
+  const result = await f.call()
+  assert.deepEqual(f.editor.calls, [list, check, apply, status, list])
+  assert.equal(result.status, 'verified')
+  assert.equal(result.object, 'shape-C')
+  assert.equal(result.evidence.contourVerified, false)
+  assert.deepEqual(f.runtime.status(id), { phase: 'verified' })
+  assert.deepEqual(result.trace.map(item => item.tool), f.editor.calls)
+})
+
+test('unregistered, mismatched or write-backed query implementations cannot load', () => {
+  assert.throws(() => resolveMethods(actions, capabilities, [mergeCopper]), /find-component/u)
+  assert.throws(() => resolveMethods(actions, capabilities, [{ ...findComponent, tools: { lookup: apply } }, mergeCopper]), /find-component/u)
+  assert.throws(() => resolveMethods(actions, capabilities, [findComponent]), /merge-copper/u)
+  assert.throws(() => resolveMethods(actions, capabilities, [findComponent, { ...mergeCopper, version: 2 }]), /merge-copper/u)
+})
+
+test('invalid targets, policy denials, missing prerequisites and changed schemas prevent submission', async t => {
+  const f = await fixture(t)
+  const input = mergeRequest.input
+  for (const change of [{ primary_token: 'shape-B' }, { net: 'OTHER' }, { subclass: 'ETCH/BOTTOM' }, { port: 10 }]) {
+    assert.equal((await f.call(name, { ...mergeRequest, input: { ...input, ...change } })).status, 'blocked')
+  }
+  f.editor.intercept = (tool, data) => tool === check ? { ...data, mergeable: false } : data
+  assert.equal((await f.call()).reason, 'not_mergeable')
+  f.editor.intercept = undefined
+  f.deny = mcp(apply)
+  assert.equal((await f.call()).status, 'blocked')
+  assert.equal(f.runtime.locked(id), false)
+  f.deny = undefined
+  const schema = f.ctx.tools.get(mcp(status), f.child).parameters
+  schema.required = ['new_parameter']
+  schema.properties.new_parameter = { type: 'string' }
+  assert.equal((await f.call()).reason, 'incompatible_schema')
+  f.editor.tools.splice(f.editor.tools.findIndex(tool => tool.rawName === status), 1)
+  await f.restart()
+  assert.equal((await f.call()).reason, 'required_tool_unavailable')
+  assert.ok(!f.editor.calls.includes(apply))
+})
+
+test('a timeout locks direct editor writes across restart and a matching receipt permits only readback', async t => {
+  const f = await fixture(t, { timeoutMs: 450, pollMs: 5 })
+  f.editor.intercept = async (tool, data, signal) => {
+    if (tool === status) await delay(1500, undefined, { signal })
+    return data
+  }
+  const first = await f.call()
+  assert.equal(first.status, 'unknown')
+  assert.equal(first.object, undefined)
+  assert.equal(f.editor.calls.filter(tool => tool === apply).length, 1)
+  await f.restart()
+  assert.equal(f.runtime.status(id).phase, 'unknown')
+  f.editor.intercept = undefined
+  assert.equal((await f.call(name, find('U1'))).reason, 'different_operation_pending')
+  assert.equal((await f.call(mcp(apply), { primary_token: 'shape-A', shape_tokens: ['shape-B'] })).reason, 'pending_capability')
+  assert.equal((await f.call(mcp('ecad_file_save_v1'), {})).reason, 'pending_capability')
+  assert.equal((await f.call(name, { ...mergeRequest, input: { ...mergeRequest.input, net: 'OTHER' } })).reason, 'different_operation_pending')
+  f.editor.tools.splice(f.editor.tools.findIndex(tool => tool.rawName === apply), 1)
+  await f.restart()
+  const recovered = await f.call()
+  assert.equal(recovered.object, 'shape-C')
+  assert.equal(f.runtime.locked(id), false)
+  assert.deepEqual(f.editor.calls, [list, check, apply, status, status, list])
+})
+
+test('an interrupted submission without a receipt never adopts the last job or resends the request', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => {
+    if (tool === apply) throw new Error('disconnected')
+    return data
+  }
+  assert.equal((await f.call()).status, 'unknown')
+  await f.restart()
+  assert.equal((await f.call()).reason, 'missing_receipt_or_checkpoint')
+  assert.equal((await f.call(mcp(apply), {})).reason, 'pending_capability')
+  assert.deepEqual(f.editor.calls, [list, check, apply])
+})
+
+test('a different job, stale object or replacement editor never supplies a downstream token', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => tool === status ? { ...data, job_id: 41 } : data
+  const mismatch = await f.call()
+  assert.equal(mismatch.reason, 'job_mismatch')
+  assert.equal(mismatch.object, undefined)
+  f.editor.intercept = (tool, data) => tool === list ? { ...data, objects: [{ ...data.objects[0], token: 'shape-A' }] } : data
+  const stale = await f.call()
+  assert.equal(stale.status, 'unverified')
+  assert.equal(stale.object, undefined)
+  f.editor.generation = '1357'
+  await f.restart()
+  assert.equal((await f.call()).reason, 'editor_changed')
+  assert.equal(f.runtime.locked(id), true)
+  assert.deepEqual(f.editor.calls, [list, check, apply, status, status, list])
+})
+
+test('a concurrent attempt and cancellation during polling leave exactly one write', async t => {
+  const f = await fixture(t)
+  const stop = new AbortController()
+  const invoked = Promise.withResolvers()
+  f.editor.intercept = (tool, data) => {
+    if (tool !== status) return data
+    invoked.resolve()
+    return { ...data, state: 'running' }
+  }
+  const first = executeModelToolFixture(f.ctx, {
+    name, arguments: mergeRequest, callId: 'cancel', agent: f.child, signal: stop.signal,
+  })
+  await invoked.promise
+  assert.equal((await f.call()).reason, 'capability_busy')
+  stop.abort()
+  assert.equal((await first).isError, true)
+  assert.equal(f.runtime.locked(id), true)
+  assert.equal(f.editor.calls.filter(tool => tool === apply).length, 1)
+})
+
+test('checkpoint storage failure leaves the editor unchanged', async t => {
+  const f = await fixture(t)
+  const table = f.ctx.storageDomain.get('rededa_capability_runs').table('latest')
+  t.mock.method(table, 'put', async () => { throw new Error('simulated storage failure') })
+  const result = await f.call()
+  assert.equal(result.status, 'blocked')
+  assert.equal(result.reason, 'checkpoint_unavailable')
+  assert.deepEqual(f.editor.calls, [list, check])
+})
+
+test('permission loss after the check prevents the pending write even within one model step', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => {
+    if (tool === check) f.mode = 'restricted'
+    return data
+  }
+  assert.equal((await f.call()).status, 'blocked')
+  assert.deepEqual(f.editor.calls, [list, check])
+})
+
+test('an explicit failed job is distinct from a missing receipt', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => tool === status ? { job_id: 42, state: 'failed' } : data
+  assert.equal((await f.call()).status, 'failed')
+  assert.deepEqual(f.editor.calls, [list, check, apply, status])
+  assert.deepEqual(f.runtime.status(id), { phase: 'failed', failureCode: 'merge_failed' })
+})
