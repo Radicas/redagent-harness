@@ -405,3 +405,5 @@ Runner 检查点关联：升级保留 `rededa_capability_runs` 的可选 runner 
 PERF-012：升级后保留 [Host 内部工程师预检](integrations/redpcb-host/capabilities/index.js)，运行 `node --test integrations/redpcb-host/tests/capability.test.mjs` 核对无权限、断连、工具未声明和未决写入时拒绝，预览时编辑器调用为零。没有新增模型工具。
 
 PERF-012 工程师工具：恢复 [预览工具及定义身份检查](integrations/redpcb-host/capabilities/index.js)，重启独立 Host，绑定自主工程师后要求仅预览，确认 `rededa_preview_component_plan` 返回 `executable: false`，主控不可见。回放 `pnpm run test:snapshot snapshots/session/headless.snapshot.ts -t rededa-project-agent`。
+
+按 [Host 模拟说明](integrations/redpcb-host/README.md)验证工程师单次外层调用，保留测试专用注册及 Runner 成功报告省略空原因字段的行为。正式工具目录不应包含模拟入口。

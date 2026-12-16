@@ -93,8 +93,11 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }, sharedRoot) {
       f.runtime = await registerCapabilities(inner, { actions: f.actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install,
         checkPrepared: (exec, checkpoint) => f.guards.get(exec.callId)?.(checkpoint) })
       registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
+      const simulation = f.simulation && installSimulation(inner, f)
       registerBusinessPolicy(inner, {
-        isManagedChild: verified, isVerifiedChild: verified, isCapabilityDefinition: f.runtime.isDefinition,
+        isManagedChild: verified, isVerifiedChild: verified,
+        isCapabilityDefinition: (agent, def) => f.runtime.isDefinition(agent, def)
+          || (simulation && def === simulation && allowed(agent) && f.runtime.available(agent)),
         isBoundDefinition: (_, def) => bindings.ensure(id).definitions.includes(def), writesLocked: f.runtime.locked,
       })
       inner.tools.guard(exec => f.deny === exec.name ? 'denied' : undefined)
@@ -598,6 +601,70 @@ test('only the autonomous engineer can dispatch a read-only Runner preview', asy
 })
 
 const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
+const simulate = 'rededa_simulate_component_plan'
+
+// Only this test fixture has a copperEditor and a private storage root.
+function installSimulation(ctx, f) {
+  const visible = agent => agent === f.child && f.runtime.available(agent)
+  const definition = {
+    name: simulate, description: '仅在模拟编辑器中调整器件并复核，不代表真实设计结果。',
+    get parameters() { return ctx.tools.get('rededa_preview_component_plan', f.child).parameters },
+    output: { schema: { type: 'object' }, render: (_, result) => [{ type: 'text', text: JSON.stringify(result) }] },
+    presentCall: args => ({ card: 'generic', title: '模拟器件调整', rawInput: args }),
+    async execute(request, exec) {
+      const preview = f.runtime.previewComponent(request, exec)
+      if (preview.status !== 'previewed') return { ...preview, simulated: true }
+      const plan = { status: 'validated', steps: preview.steps }
+      const result = await f.runtime.withSegment(exec, f.simulation.intent, plan, ({ admission, dispatch }) => runSequence(plan, {
+        signal: exec.signal, checks: componentChecks, admission,
+        dispatch: (step, index, guard) => dispatch(step, index, async callId => {
+          f.guards.set(callId, guard)
+          try {
+            const batch = await ctx.tools.execute({ agent: exec.agent, toolStep: exec.toolStep, signal: exec.signal,
+              calls: [{ type: 'tool-call', id: callId, name, arguments: JSON.stringify({ skill: step.skill, input: step.input }) }] })
+            for (const context of batch.additionalContexts) exec.deferContext(context)
+            if (batch.concluded) exec.concludeTurn()
+            const response = batch.results[0].result
+            return batch.concluded || response.isError ? { status: 'unknown', reason: 'dispatch_interrupted' } : response.value
+          } finally { f.guards.delete(callId) }
+        }),
+      }))
+      return { ...result, simulated: true }
+    },
+  }
+  ctx.effect(() => ctx.tools.include({
+    get: (key, agent) => key === simulate && visible(agent) ? definition : undefined,
+    getAll: agent => visible(agent) ? [definition] : [],
+  }), 'rededa: simulated editor only')
+  return definition
+}
+
+for (const drift of [false, true]) {
+  test(`engineer simulation: one outer tool call, drift=${drift}`, async t => {
+    const f = await fixture(t)
+    assert.equal(f.ctx.tools.get(simulate, f.child), undefined)
+    f.simulation = { intent: 'fixture-request' }
+    await f.restart()
+    assert.equal(f.ctx.tools.get(simulate, f.controller), undefined)
+    let reads = 0
+    f.editor.intercept = (tool, data) => {
+      if (tool === lookup && ++reads === 4 && drift) data.objects[0].position = [1, 2]
+      return data
+    }
+    const report = await f.call(simulate, adjustment)
+    assert.equal(report.simulated, true)
+    assert.equal(report.status, drift ? 'stopped' : 'verified')
+    assert.deepEqual(report.steps.map(row => row.status), drift
+      ? ['verified', 'verified', 'blocked', 'not_started'] : Array(4).fill('verified'))
+    if (drift) assert.equal(report.reason, 'placement_changed')
+    else assert.equal(report.steps[3].result.rotation, 270)
+    assert.equal((await f.call(simulate, adjustment)).reason, 'already_processed')
+    assert.deepEqual(f.editor.calls.filter(tool => tool === spin || tool === translate), drift ? [translate] : [translate, spin])
+    f.mode = 'supervised'
+    assert.equal(f.ctx.tools.get(simulate, f.child), undefined)
+  })
+}
+
 async function pilot(f, signal = new AbortController().signal, runId = 'intent-1', request = adjustment, resume = false) {
   const providers = [findComponent, moveComponent, rotateComponent]
   const selected = new Map(providers.map(method => [method.id, f.actions.get(method.id)]))

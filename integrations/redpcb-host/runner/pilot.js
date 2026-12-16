@@ -10,7 +10,7 @@ export async function runSequence(plan, { signal, admission, dispatch, checks, r
   if (plan.status !== 'validated') return { ...plan, steps: [] }
   const steps = plan.steps.map(({ skill, version }) => ({ skill, version, status: 'not_started' }))
   const started = performance.now()
-  const finish = (status, reason) => ({ status, reason, steps, elapsedMs: performance.now() - started })
+  const finish = (status, reason) => ({ status, ...(reason === undefined ? {} : { reason }), steps, elapsedMs: performance.now() - started })
   for (const [index, step] of plan.steps.entries()) {
     const reason = signal.aborted ? 'cancelled' : admission(plan.steps.slice(index))
     if (reason) return finish(index ? 'stopped' : 'blocked', reason)

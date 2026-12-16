@@ -1,5 +1,7 @@
 # RedPCB 工程核验（可选 Host 插件）
 
+执行 `node --test --test-name-pattern="engineer simulation" integrations/redpcb-host/tests/capability.test.mjs` 验证单次工程师工具调用。`rededa_simulate_component_plan` 只在专用模拟测试上下文注册，结果含 `simulated: true`，不用于真实工程。工程师工具调用由测试驱动，不证明模型能自行选择该工具。
+
 模拟器支持显式续行：仅在原任务中断、唯一写入为已核验的第二步移动、原编辑器与独立读回均匹配时恢复旋转和末查。读回不符则终止；普通重投不续行。运行 `node --test --test-name-pattern="Runner crash recovery" integrations/redpcb-host/tests/capability.test.mjs` 验证。
 
 Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为同一次授权保持相同 runId；已登记的请求不自动重试，换编号不是恢复。不同 Host 进程及编辑器手动操作不受此锁约束。
