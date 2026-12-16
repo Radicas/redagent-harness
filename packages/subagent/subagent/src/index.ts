@@ -139,6 +139,13 @@ declare module '@deepseek-ai/cordis' {
 
   interface Events {
     /**
+     * Opt a local child out of parent notices while all accepted inputs are direct user prompts.
+     * @param child - live recipient of the accepted input.
+     * @param direct - false once this activation has received any other source.
+     * @mode bail
+     */
+    'subagent/input-route'(child: Agent, direct: boolean): 'local' | undefined
+    /**
      * A provider became resolvable in the registry.
      * @param provider - the registered provider.
      * @mode emit

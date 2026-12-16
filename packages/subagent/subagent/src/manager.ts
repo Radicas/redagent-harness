@@ -822,6 +822,9 @@ export class SubagentManager {
     )
   }
 
+  /** A delegated input keeps settlement visible to the parent for the rest of this activation. */
+  private readonly directInputs = new WeakMap<Activation, 'mixed' | 'local' | 'default'>()
+
   /** Admit local input synchronously before any teardown can begin. */
   private deliver(activation: Activation, message: UserMessage, delivery: SubagentDelivery): void {
     if (activation.closing !== undefined || activation.maintenance) {
@@ -836,6 +839,14 @@ export class SubagentManager {
     }
     if (delivery === 'steer') local.handle.agent.steer(message)
     else local.handle.agent.followup(message)
+    const direct = message.source.kind === 'user' && this.directInputs.get(activation) !== 'mixed'
+    this.directInputs.set(activation, direct ? 'default' : 'mixed')
+    try {
+      const route = this.ctx.bail('subagent/input-route', local.handle.agent, direct)
+      if (direct && route === 'local' && this.directInputs.get(activation) !== 'mixed') this.directInputs.set(activation, 'local')
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`Using parent delivery after routing failed: ${errorChain(error)}`)
+    }
   }
 
   /**
@@ -1326,6 +1337,7 @@ export class SubagentManager {
   private notifySettlement(activation: Activation, terminal: SubagentResult): void {
     if (!activation.accepted || activation.delivery === 'caller') return
     try {
+      if (this.directInputs.get(activation) === 'local') return
       const parentId = activation.ancestors.at(-1) as SessionId
       const parent = this.ctx.agents.get(parentId)
       if (parent === undefined || parent.ctx.fiber.state !== FiberState.ACTIVE

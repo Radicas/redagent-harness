@@ -38,6 +38,13 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
   isCapabilityDefinition = () => false, writesLocked = () => false, ownsAddress = () => false,
   isStatusDefinition = () => false, isManagedChild, isVerifiedChild, projectCatalog = agent =>
   ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog }) {
+  const directEngineers = new WeakSet()
+  ctx.on('subagent/input-route', (agent, direct) => {
+    directEngineers.delete(agent)
+    if (!direct || !designId.test(agent.id) || !isManagedChild(agent)) return
+    directEngineers.add(agent)
+    return 'local'
+  })
   // The dedicated host denies the generic skill loader. Its automatic catalog can require that very tool.
   ctx.on('agent/pre-step', async (_event, next) => {
     const decision = await next()
@@ -71,7 +78,10 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
       const target = handoffEntry(projectCatalog(agent), args?.agent)
       if (target && ownsAddress(agent, target.id)) return
     }
-    if (name === 'send_message' && engineer && h.origin === 'subagent' && args?.agent === 'lead') return
+    if (name === 'send_message' && engineer && h.origin === 'subagent' && args?.agent === 'lead') {
+      if (directEngineers.has(agent)) return '用户直接提问，请在当前工程会话回答，不向主控发送报告。'
+      return
+    }
     return denied
   })
 }
