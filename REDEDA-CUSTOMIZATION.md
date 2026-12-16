@@ -413,3 +413,5 @@ PERF-012 工程师工具：恢复 [预览工具及定义身份检查](integratio
 工程师直问只在工程会话答复；主控委派由 Host 通过完成通知交付摘要。升级时恢复 packages/subagent/subagent 的 subagent/input-route 事件与 manager 通知处理，以及 integrations/redpcb-host 的 business-policy.js 和 prompt.js。按直问、委派、再次直问顺序检查主控收到的完成通知数为 0、1、0，委派详情留在工程师会话；另测中途求助。
 
 RedEDA 原生集成使用[独立生命周期和窗口探针](integrations/rededa-native/README.md)。升级后分别检查 Home 和 RedPCB 的产品插件目录，恢复可选插件并核对装配和销毁日志。仅在测试进程传入 `REDAGENT_PROBE_UI=1`，对照主窗口类型、Dock 参数和 CEF 父级。探针不替换 Copilot，也不启动 RedAgent 服务。
+
+RedPCB 右侧静态面板需随插件恢复 [panel.py](integrations/rededa-native/r_red_agent_plugin/panel.py)。仅在测试编辑器进程传入 `REDAGENT_PANEL=1`，核对右侧显示、关闭、重开和退出清理；不传开关即关闭该功能。Home 不变。

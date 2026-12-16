@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 class ProbeTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class ProbeTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        environment = patch.dict(os.environ, LOCALAPPDATA=folder.name, REDAGENT_PROBE_UI='0')
+        environment = patch.dict(os.environ, LOCALAPPDATA=folder.name, REDAGENT_PROBE_UI='0', REDAGENT_PANEL='0')
         environment.start()
         self.addCleanup(environment.stop)
         modules = patch.dict(sys.modules, {
@@ -29,6 +29,37 @@ class ProbeTest(unittest.TestCase):
         import r_red_agent_plugin as package
         self.info = package.get_info_module().RInfo()
         self.plugin = package.get_plugin_module().instance()
+
+    def test_panel_requires_pcb_and_opt_in_and_disposes_once(self):
+        class Context:
+            main_window = object()
+
+        ctx = Context()
+        self.plugin.assembled(ctx)
+        with patch('r_red_agent_plugin.r_red_agent_plugin.mount_panel') as mount:
+            with patch.object(sys, 'executable', 'red_pcb.exe'):
+                self.plugin.post_assembled(ctx)
+            os.environ['REDAGENT_PANEL'] = '1'
+            with patch.object(sys, 'executable', 'RedEDA.exe'):
+                self.plugin.post_assembled(ctx)
+            mount.assert_not_called()
+            with patch.object(sys, 'executable', 'red_pcb.exe'):
+                self.plugin.post_assembled(ctx)
+                self.plugin.post_assembled(ctx)
+            mount.assert_called_once()
+            self.plugin.destroy(ctx)
+            mount.return_value.dispose.assert_called_once()
+
+    def test_failed_panel_does_not_block_host(self):
+        ctx = Mock()
+        self.plugin.assembled(ctx)
+        os.environ['REDAGENT_PANEL'] = '1'
+        with patch.object(sys, 'executable', 'red_pcb.exe'), patch(
+                'r_red_agent_plugin.r_red_agent_plugin.mount_panel', side_effect=ImportError('missing Qt')):
+            self.plugin.post_assembled(ctx)
+        self.plugin.destroy(ctx)
+        log, = self.root.rglob('*.jsonl')
+        self.assertIn('panel_error', log.read_text(encoding='utf8'))
 
     def test_optional_plugin_without_commands(self):
         manifest = json.loads((self.folder / 'plugin.info').read_text(encoding='utf8'))

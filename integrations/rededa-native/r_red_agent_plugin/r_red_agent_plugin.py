@@ -66,6 +66,11 @@ def _surface(context):
     return info
 
 
+def mount_panel(window, report):
+    from .panel import Panel
+    return Panel(window, report)
+
+
 def instance():
     return RRedAgentPlugin()
 
@@ -74,6 +79,7 @@ class RRedAgentPlugin(RPlugin):
     def __init__(self):
         super().__init__()
         self.contexts = {}
+        self.panels = {}
         self.sequence = 0
         self.run = uuid4().hex
 
@@ -102,6 +108,24 @@ class RRedAgentPlugin(RPlugin):
     def post_assembled(self, context, *args, **kwargs):
         fields = {'ui': _surface(context)} if os.environ.get('REDAGENT_PROBE_UI') == '1' else {}
         self._record('post_assembled', context, self.contexts.get(context), **fields)
+        if (os.environ.get('REDAGENT_PANEL') != '1' or Path(sys.executable).name.lower() != 'red_pcb.exe'
+                or context not in self.contexts or context in self.panels):
+            return
+        number = self.contexts[context]
+
+        def report(event, **data):
+            self._record(event, context, number, **data)
+
+        try:
+            self.panels[context] = mount_panel(context.main_window, report)
+        except Exception as error:
+            report('panel_error', error=type(error).__name__)
 
     def destroy(self, context, *args, **kwargs):
+        panel = self.panels.pop(context, None)
+        if panel is not None:
+            try:
+                panel.dispose()
+            except Exception as error:
+                self._record('panel_cleanup_error', context, self.contexts.get(context), error=type(error).__name__)
         self._record('destroy', context, self.contexts.pop(context, None))

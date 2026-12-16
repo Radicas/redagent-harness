@@ -17,4 +17,8 @@
 - 两端均有 `create_dock_widget(embedded_widget, title, area, horizontal_size, vertical_size, state, modify)`、`add_dock_widget(area, dock_widget, state)`、`add_dock_widget_tab(area, dock_widget, state)`、`get_dock_list()`、`show_dock_widget(widget_title)` 和 `close_dock_widget(widget_title)`。只核对参数名，未调用，枚举、默认值、所有权和布局持久化行为待验证。
 - 两端各有四个 `RDockWidgetTabBar`。PCB 有六个 `RDockWidget`，可见 `set_widget(widget)`；Home 此时未观察到 `RDockWidget`。两端各有一个 `r_cef_plugin.views.r_cef_view.RCefView` 直接挂在主窗口下，观察到 `set_dispatcher`、`set_service`、`set_model`，未确认页面加载接口或 Copilot 归属。
 
-下一步先用独立静态控件验证 PCB 面板的创建、关闭和布局回退；不要复用或替换现有 CEF 实例。Home 的 AI 区域需单独确认宿主位置。
+## 03｜RedPCB 右侧静态面板
+
+仅在测试用 `red_pcb.exe` 的进程环境传入 `REDAGENT_PANEL=1`。装配完成后插件使用 PySide2 的 `QMainWindow.addDockWidget` 挂载独立的 `QDockWidget`，不替换原 Copilot，不调用模型。关闭后用 `Ctrl+Alt+Shift+R` 切换显示。退出时解除窗口动作、移除面板并请求延迟销毁。正常启动不传开关即不挂载；不保证恢复其他面板尺寸。
+
+自动交互测试仅在临时空板额外传入 `REDAGENT_PANEL_SMOKE=1`。2026-12-16 RedPCB 实测 `panel_shown → panel_closed → panel_reopened → panel_hidden → panel_restored` 的 `visible`、`exposed`、`checked` 均依次为真、假、真、假、真，`right` 始终为真。退出记录 `panel_removed → destroy`。测试触发的是 Qt 动作，不代表实体键盘快捷键、原 Copilot 标签切换或持久布局恢复已经验收。Home 不挂载该面板。
