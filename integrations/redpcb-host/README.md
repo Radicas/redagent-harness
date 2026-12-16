@@ -1,6 +1,6 @@
 # RedPCB 工程核验（可选 Host 插件）
 
-开发 Host 同时启用 `includeDevelopmentActions` 和 `runnerSimulation` 后，已绑定的自主工程师可调用 `rededa_simulate_component_plan`。每次从全新内存板开始，仅有虚拟 U1，初始位置 (4945.6, 4447.5) mils、角度 0°。返回 `simulated: true`，不连接编辑器、不读取当前板、不持久化虚拟写入。主控、受限工程师及默认关闭开关的 Host 不提供此工具。
+开发 Host 同时启用 `includeDevelopmentActions` 和 `runnerSimulation` 后，归属已核验、实例 ready 且任务未关闭的自主工程师可调用 `rededa_simulate_component_plan`，无需等待真实 MCP 重连。每次从全新内存板开始，仅有虚拟 U1，初始位置 (4945.6, 4447.5) mils、角度 0°。返回 `simulated: true`，不连接编辑器、不读取当前板、不持久化虚拟写入。主控、受限工程师及默认关闭开关的 Host 不提供此工具。
 
 在开发测试工程侧窗输入「仅用 rededa_simulate_component_plan 在虚拟板上将 U1 沿 +X 移动 5 mm，顺时针旋转 90°并复核。不得调用其他工具，不可用就停止。」预期末查 (5142.5, 4447.5) mils、270°。核对当轮只有一次模拟调用，没有真实操作。隔离仅适用于该工具，不撤销会话原有权限。只查计划仍使用预览工具。
 

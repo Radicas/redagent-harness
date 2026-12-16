@@ -438,6 +438,11 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
 
   return {
     available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
+    simulationAvailable(agent) {
+      if (!agent || !available(agent)) return false
+      const project = projectState.project(agent.id)
+      return project?.instance.phase === 'ready' && project.taskPhase !== 'closed'
+    },
     reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, withSegment, inspectWrites,
     previewSteps(exec, steps) {
       return captureAdmission(exec)(steps)

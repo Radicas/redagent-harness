@@ -628,6 +628,14 @@ test('development engineer simulation uses a fresh virtual U1 and never dispatch
   const exec = { agent: f.child, signal: new AbortController().signal, toolStep: ToolStep.capture(f.ctx.tools, f.child) }
   assert.equal((await definition.execute({ ...adjustment, path: designPath }, exec)).reason, 'invalid_input')
   assert.equal((await definition.execute(adjustment, { ...exec, signal: AbortSignal.abort() })).reason, 'cancelled')
+  f.bindings.dispose(id)
+  assert.equal(f.ctx.tools.get(simulate, f.child), definition)
+  assert.equal((await definition.execute(adjustment, exec)).status, 'verified')
+  assert.equal(f.bindings.describe(id), undefined)
+  assert.ok(f.ctx.tools.getAll(f.child).includes(definition))
+  f.instance = { phase: 'failed' }
+  assert.equal(f.ctx.tools.get(simulate, f.child), undefined)
+  f.instance = { phase: 'ready' }
   f.mode = 'restricted'
   assert.equal(f.ctx.tools.get(simulate, f.child), undefined)
   assert.equal((await definition.execute(adjustment, exec)).reason, 'not_authorized')

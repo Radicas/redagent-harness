@@ -69,9 +69,10 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
     execute: async (args, exec) => previewComponent(args, exec),
   }
   const visible = agent => !!agent && methods.size > 0 && runtime.available(agent)
+  const componentMethods = [findComponent, moveComponent, rotateComponent].every(method => methods.has(method.id))
   const canPreview = agent => !!agent && options.allowed(agent) && !!options.bindings.currentSession(agent.id)
-    && [findComponent, moveComponent, rotateComponent].every(method => methods.has(method.id)) && visible(agent)
-  const canSimulate = agent => enableSimulation === true && canPreview(agent)
+    && componentMethods && visible(agent)
+  const canSimulate = agent => enableSimulation === true && componentMethods && runtime.simulationAvailable(agent)
   const simulation = {
     name: 'rededa_simulate_component_plan',
     description: '仅在明确要求模拟执行时使用。每次在独立内存板上查找、移动、旋转并复核虚拟 U1；不读写实际设计。报告须标明模拟，禁止改用真实工具补做。仅预览请用 rededa_preview_component_plan。',
@@ -88,8 +89,12 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
     get: (name, agent) => name === simulation.name && canSimulate(agent) ? simulation
       : name === preview.name && canPreview(agent) ? preview
       : name === definition.name && visible(agent) ? definition : undefined,
-    getAll: agent => canPreview(agent) ? enableSimulation === true ? [definition, preview, simulation] : [definition, preview]
-      : visible(agent) ? [definition] : [],
+    getAll(agent) {
+      const tools = visible(agent) ? [definition] : []
+      if (canPreview(agent)) tools.push(preview)
+      if (canSimulate(agent)) tools.push(simulation)
+      return tools
+    },
   }), 'rededa: autonomous engineering capabilities')
   return {
     ...runtime, previewComponent,
