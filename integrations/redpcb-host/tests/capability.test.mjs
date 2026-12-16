@@ -557,26 +557,48 @@ const rotate = (angle_deg = 90, extra = {}) => ({ skill: 'rotate-component', inp
 const spin = 'ecad_rotate_by_token_v1'
 
 const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
-async function pilot(f, signal = new AbortController().signal) {
+async function pilot(f, signal = new AbortController().signal, runId = 'intent-1', request = adjustment) {
   const providers = [findComponent, moveComponent, rotateComponent]
   const selected = new Map(providers.map(method => [method.id, f.actions.get(method.id)]))
   const methods = resolveMethods(selected, capabilities, providers)
-  const plan = checkComponentPlan(adjustment, {
+  const plan = checkComponentPlan(request, {
     methods, authorized: !!f.bindings.currentSession(id) && f.runtime.available(f.child), dependencies: new Set(selected.keys()),
   })
   const toolStep = ToolStep.capture(f.ctx.tools, f.child)
-  return runSequence(plan, {
-    signal, checks: componentChecks,
-    admission: f.runtime.captureAdmission({ agent: f.child, toolStep }),
-    async dispatch({ skill, input }, index, guard) {
-      const callId = `pilot-${index}`
+  return f.runtime.withSegment({ agent: f.child, toolStep }, runId, plan, ({ admission, dispatch }) => runSequence(plan, {
+    signal, checks: componentChecks, admission,
+    dispatch: (step, index, guard) => dispatch(step, index, async callId => {
       f.guards.set(callId, guard)
       try {
-        return await f.call(name, { skill, input }, { signal, toolStep, callId })
+        return await f.call(name, { skill: step.skill, input: step.input }, { signal, toolStep, callId })
       } finally { f.guards.delete(callId) }
-    },
-  })
+    }),
+  }))
 }
+
+test('Runner simulation: exclusive between steps and durable across duplicate delivery', async t => {
+  const f = await fixture(t)
+  const call = f.call
+  let observed = false
+  f.call = async (...args) => {
+    const result = await call(...args)
+    if (result.skill === 'move-component') {
+      observed = true
+      assert.equal(f.runtime.locked(id), true)
+      assert.equal((await pilot(f, undefined, 'other')).reason, 'design_locked')
+      assert.equal(await f.runtime.reserveWrite({ agent: f.child }, {}), undefined)
+      assert.equal((await f.runtime.invokeMethod(move(), { agent: f.child })).reason, 'design_locked')
+    }
+    return result
+  }
+  assert.equal((await pilot(f)).status, 'verified')
+  assert.equal(observed, true)
+  assert.equal(f.runtime.locked(id), false)
+  await f.restart()
+  assert.equal((await pilot(f)).reason, 'already_processed')
+  assert.equal((await pilot(f, undefined, 'intent-1', { ...adjustment, dx: 3 })).reason, 'intent_conflict')
+  assert.equal(f.editor.calls.filter(tool => tool === translate || tool === spin).length, 2)
+})
 
 for (const [scenario, expected, writes] of [
   ['normal', 'verified', 2], ['drift', 'placement_changed', 1],
@@ -615,9 +637,15 @@ for (const [scenario, expected, writes] of [
     }
     const report = await pilot(f, stop.signal)
     const submissions = f.editor.calls.filter(tool => [translate, spin].includes(tool))
-    t.diagnostic(`模拟 ${scenario}: ${report.steps.map(step => step.status).join(' → ')} | 整段 ${report.status} ${report.reason ?? ''} | 写入 ${submissions.length} | 模拟器内部 ${f.editor.position} mils / ${f.editor.rotation}°`)
+    t.diagnostic(`模拟 ${scenario}: ${report.status} ${report.reason ?? ''} | 写入 ${submissions.length}`)
     assert.equal(report.reason ?? report.status, expected)
     assert.deepEqual(submissions, [translate, spin].slice(0, writes))
+    if (scenario === 'missing-tool') return assert.deepEqual(f.editor.calls, [])
+    if (scenario === 'cancel') {
+      await f.restart()
+      assert.equal((await pilot(f)).reason, 'already_processed')
+      assert.equal(f.editor.calls.filter(tool => tool === translate).length, 1)
+    }
     assert.equal(report.steps.length, 4)
     if (scenario === 'normal') {
       assert.equal(reads, 6)
@@ -629,8 +657,7 @@ for (const [scenario, expected, writes] of [
       await f.restart()
       assert.equal((await pilot(f)).reason, 'design_locked')
       assert.equal(f.editor.calls.filter(tool => tool === spin).length, 1)
-    } else if (scenario === 'missing-tool') assert.deepEqual(f.editor.calls, [])
-    else if (scenario === 'final-mismatch') assert.equal(report.status, 'unverified')
+    } else if (scenario === 'final-mismatch') assert.equal(report.status, 'unverified')
     else assert.equal(report.steps[3].status, 'not_started')
   })
 }

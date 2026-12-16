@@ -90,6 +90,15 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     name: 'rededa_capability_runs', version: 1, tables: { latest: { valueSchema: state } },
   })
   const latest = domain.table('latest')
+  let journal
+  const openJournal = () => journal ??= ctx.storageDomain.open({
+    name: 'rededa_runner_intents', version: 1, tables: { runs: { valueSchema: z.strictObject({
+      digest: text, phase: z.enum(['started', 'finished']), completed: z.int().nonnegative(),
+      status: text.optional(),
+    }) } },
+  })
+
+  const segments = new Map()
   // Controller-specific children share one durable checkpoint and one in-flight operation per design.
   const designIdOf = childId => projectState.designIdOf?.(childId) ?? childId
   const active = new Map()
@@ -105,11 +114,11 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   }
 
   function designLocked(id) {
-    return closing.signal.aborted || active.has(id) || pending(latest.get(id))
+    return closing.signal.aborted || segments.has(id) || active.has(id) || pending(latest.get(id))
   }
 
   // Inspect a captured session only. A disconnected editor must not be reopened for a preview.
-  function captureAdmission(exec) {
+  function captureAdmission(exec, owner) {
     const id = exec.agent.id
     const session = bindings.currentSession(id)
     const identity = () => {
@@ -117,13 +126,14 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       return [designIdOf(id), project?.controllerSessionId, project?.designPath, project?.assignment]
     }
     const expected = structuredClone(identity())
-    return steps => isDeepStrictEqual(identity(), expected) ? checkSteps(steps, exec, session) : 'project_changed'
+    return steps => isDeepStrictEqual(identity(), expected) ? checkSteps(steps, exec, session, owner) : 'project_changed'
   }
 
-  function checkSteps(steps, exec, session) {
+  function checkSteps(steps, exec, session, owner) {
     const { agent } = exec
     if (!available(agent)) return 'autonomous_project_required'
-    if (designLocked(designIdOf(agent.id))) return 'design_locked'
+    const design = designIdOf(agent.id)
+    if (segments.get(design) !== owner || active.has(design) || pending(latest.get(design))) return 'design_locked'
     const project = projectState.project(agent.id)
     if (!session || bindings.currentSession(agent.id) !== session) return 'binding_changed'
     const entry = readyBinding(agent.id, project)
@@ -134,6 +144,54 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       if (method.enabled && !method.enabled(project.assignment)) return 'scenario_not_enabled'
       const planned = plan(ctx, exec, entry, method, step.input, false)
       if (!planned.steps) return planned.reason
+    }
+  }
+
+  // Reserve synchronously before any storage await. An interrupted intent is never retried.
+  async function withSegment(exec, runId, plan, execute) {
+    if (plan.status !== 'validated' || !text.safeParse(runId).success) return blocked('invalid_input')
+    const child = exec.agent.id
+    const design = designIdOf(child)
+    const owner = { child, done: Promise.withResolvers() }
+    const admission = captureAdmission(exec, owner)
+    if (designLocked(design)) return blocked('design_locked')
+    segments.set(design, owner)
+    try {
+      const reason = admission(plan.steps)
+      if (reason) return blocked(reason)
+      const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+      const key = hash([design, runId])
+      const project = projectState.project(child)
+      const digest = hash([child, project.controllerSessionId, project.designPath, project.assignment, plan.steps])
+      const runs = (await openJournal()).table('runs')
+      const existing = runs.get(key)
+      if (existing) return { ...blocked(existing.digest !== digest ? 'intent_conflict'
+        : existing.phase === 'finished' ? 'already_processed' : 'recovery_required'), completed: existing.completed }
+      const record = { digest, phase: 'started', completed: 0 }
+      await runs.put(key, { ...record })
+      let next = 0
+      const dispatch = async (step, index, send) => {
+        if (segments.get(design) !== owner || owner.ticket || index !== next || step !== plan.steps[index]) return blocked('invalid_sequence')
+        const issue = admission(plan.steps.slice(index))
+        if (issue) return blocked(issue)
+        const callId = randomUUID()
+        owner.ticket = { callId, step }
+        next++
+        try {
+          const result = await send(callId)
+          if (result.status === 'verified') {
+            record.completed++
+            await runs.put(key, { ...record })
+          }
+          return result
+        } finally { owner.ticket = undefined }
+      }
+      const report = await execute({ admission, dispatch })
+      await runs.put(key, { ...record, phase: 'finished', status: report.status })
+      return report
+    } finally {
+      segments.delete(design)
+      owner.done.resolve()
     }
   }
 
@@ -162,7 +220,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   function status(childId) {
     const id = designIdOf(childId)
     const row = latest.get(id)
-    if (active.has(id)) return { phase: 'running' }
+    if (active.has(id) || segments.has(id)) return { phase: 'running' }
     if (!row) return
     return { phase: row.phase === 'pending' ? 'unknown' : row.phase,
       ...(row.reason ? { failureCode: row.reason } : {}) }
@@ -306,6 +364,13 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     if (!available(exec.agent)) return blocked('autonomous_project_required')
     const id = designIdOf(exec.agent.id)
     if (active.has(id)) return blocked('capability_busy')
+    const owner = segments.get(id)
+    if (owner) {
+      const ticket = owner.ticket
+      if (!ticket || ticket.used || owner.child !== exec.agent.id || ticket.callId !== exec.callId
+        || ticket.step.skill !== method.id || !isDeepStrictEqual(ticket.step.input, input.data)) return blocked('design_locked')
+      ticket.used = true
+    }
     const run = { designId: id, childId: exec.agent.id, trace: [] }
     active.set(id, run)
     try {
@@ -320,10 +385,12 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
 
   return {
     available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
-    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, captureAdmission,
+    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, withSegment,
     async close() {
       closing.abort()
+      await Promise.allSettled([...segments.values()].map(owner => owner.done.promise))
       await Promise.allSettled([...active.values()].map(run => run.completion))
+      if (journal) await (await journal).close()
       await domain.close()
     },
   }

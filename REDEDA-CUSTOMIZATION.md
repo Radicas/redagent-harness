@@ -250,7 +250,7 @@ CAP-04 支持按位号原地相对旋转。升级后恢复[旋转方法](integra
 
 PERF-010 采用[意图与显式步骤分层](rededa_bussiness_package/专题/业务执行效率优化/10-最小Runner设计.md)。升级后恢复[器件配方](integrations/redpcb-host/runner/component-plan.js)、[顺序校验](integrations/redpcb-host/runner/sequence.js)和移动、旋转方法的 `inputProblem`，运行 `node --test integrations/redpcb-host/tests/runner-plan.test.mjs` 核对两条路径及末步无效时整段拒绝。
 
-PERF-011 仅在测试中接入[串行原型](integrations/redpcb-host/runner/pilot.js)。升级后保留 Runtime 的 `captureAdmission` 和 `checkPrepared`，按[模拟演示](integrations/redpcb-host/README.md)验证状态漂移停写、末查拒绝及回执丢失重启后不重发。不要将模拟调度器注册到独立 RedAgent。
+PERF-011 仅在测试中接入[串行原型](integrations/redpcb-host/runner/pilot.js)。升级后保留 Runtime 的 `withSegment`、`checkPrepared` 和 `rededa_runner_intents` 存储，按[模拟演示](integrations/redpcb-host/README.md)验证步骤间拒绝抢占、重启后重复请求不重发。不要清空意图记录或将模拟调度器注册到独立 RedAgent。
 
 [工程师自主工作讨论纪要](rededa_bussiness_package/专题/业务执行效率优化/11-工程师自主工作与复杂任务.md)和 [Runner 业务样本分析](rededa_bussiness_package/专题/业务执行效率优化/12-EDA典型业务流程与执行信息抽象.md)仅用于研发。升级后保留专题链接，不将研究材料加入主控提示、动作目录或 Skill 依赖；临时计划与工程工作记忆仍是设计设想。
 
