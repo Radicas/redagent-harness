@@ -17,7 +17,7 @@ const skills = new Map([
 ])
 const capabilities = new Map([
   ['start-environment', 'query'], ['find-component', 'query'], ['draw-rectangle-outline', 'write'],
-  ['move-component', 'write'], ['merge-copper', 'write'],
+  ['move-component', 'write'], ['rotate-component', 'write'], ['merge-copper', 'write'],
 ])
 const host = new Set(['rededa_project', 'rededa_project_instance', 'rededa_project_status', 'rededa_ask_user',
   'rededa_answer_question', 'rededa_set_interaction_mode', 'pcb_current_design', 'pwsh'])

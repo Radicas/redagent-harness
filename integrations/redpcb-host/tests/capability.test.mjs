@@ -523,6 +523,67 @@ test('missing move receipt never leads to another relative write', async t => {
   assert.equal(f.runtime.locked(id), true)
 })
 
+const rotate = (angle_deg = 90, extra = {}) => ({ skill: 'rotate-component', input: { refdes: 'U1', angle_deg, ...extra } })
+const spin = 'ecad_rotate_by_token_v1'
+
+test('rotation uses the post-move pivot and a fresh handle, then reads the angle across zero', async t => {
+  const f = await fixture(t)
+  f.editor.rotation = 300
+  const moved = await f.call(name, move())
+  const reply = t.mock.method(f.editor, 'reply')
+  const result = await f.call(name, rotate())
+  assert.equal(result.status, 'verified')
+  assert.deepEqual(reply.mock.calls.map(c => c.arguments[0]), [lookup, list, spin, lookup])
+  assert.deepEqual(reply.mock.calls[2].arguments[1], { tokens: ['component-4'], origin_x: 5142.5, origin_y: 4447.5, angle_deg: 90 })
+  assert.deepEqual(result.evidence, { position: moved.evidence.after, units: 'mils', before: 300, after: 30,
+    angle_deg: 90, side: 'top', footprint: 'VRB_D-6W', saved: false })
+  assert.doesNotMatch(JSON.stringify(result), /component-4/u)
+  assert.equal((await f.call(name, rotate(-45.5))).evidence.after, 344.5)
+})
+
+test('rotation rejects invalid angles, pivot overrides, stale or locked targets and incompatible schemas before writing', async t => {
+  const f = await fixture(t)
+  for (const angle of [0, 360, -360, 361, '90', null]) assert.equal((await f.call(name, rotate(angle))).status, 'blocked')
+  for (const extra of [{ origin_x: 0 }, { tokens: ['stale'] }, { refdes: 'U*' }]) {
+    assert.equal((await f.call(name, rotate(90, extra))).reason, 'invalid_input')
+  }
+  assert.deepEqual(f.editor.calls, [])
+  for (const change of [{ locked: true }, { token: 'stale' }, { editable: false }]) {
+    f.editor.intercept = (tool, data) => tool === list ? { ...data, objects: [{ ...data.objects[0], ...change }] } : data
+    assert.equal((await f.call(name, rotate())).status, 'blocked')
+  }
+  f.editor.intercept = undefined
+  f.ctx.tools.get(mcp(spin), f.child).parameters.properties.angle_deg.maximum = 45
+  assert.equal((await f.call(name, rotate())).reason, 'incompatible_schema')
+  assert.equal(f.editor.calls.includes(spin), false)
+})
+
+test('wrong rotation or changed position keeps writes locked until a matching read-only recovery', async t => {
+  const f = await fixture(t)
+  for (const change of [{ rotation: 0 }, { position: [1, 2] }, { side: 'bottom' }, { footprint: 'different' }]) {
+    f.editor.intercept = (tool, data) => tool === lookup && f.editor.calls.includes(spin)
+      ? { ...data, objects: [{ ...data.objects[0], ...change }] } : data
+    assert.equal((await f.call(name, rotate())).status, 'unverified')
+    assert.equal(f.runtime.locked(id), true)
+  }
+  await f.restart()
+  f.editor.intercept = undefined
+  assert.equal((await f.call(name, rotate(-90))).reason, 'different_operation_pending')
+  assert.equal((await f.call(name, rotate())).status, 'verified')
+  assert.equal(f.editor.calls.filter(tool => tool === spin).length, 1)
+  assert.equal(f.runtime.locked(id), false)
+})
+
+test('a missing rotation receipt never repeats the relative edit across restart', async t => {
+  const f = await fixture(t)
+  f.editor.intercept = (tool, data) => tool === spin ? {} : data
+  assert.equal((await f.call(name, rotate())).status, 'unknown')
+  await f.restart()
+  assert.equal((await f.call(name, rotate())).reason, 'missing_receipt_or_checkpoint')
+  assert.deepEqual(f.editor.calls, [lookup, list, spin])
+  assert.equal(f.runtime.locked(id), true)
+})
+
 test('only the autonomous child can merge independently of the development scenario', async t => {
   const f = await fixture(t)
   assert.equal(actions.has('pcb-min-loop'), false)

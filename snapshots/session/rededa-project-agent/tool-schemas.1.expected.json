@@ -312,6 +312,7 @@
               "find-component",
               "merge-copper",
               "move-component",
+              "rotate-component",
               "silkscreen-check",
               "start-environment"
             ]
@@ -475,6 +476,30 @@
                 ],
                 "additionalProperties": false,
                 "description": "move-component: 按位号相对移动一个已放置器件。dx、dy 是带符号偏移量，不是目标坐标。自动换算板单位、按精度取整并读回核验，不保存。结果未知禁止重发移动。"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "refdes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\s*?]+$",
+                    "description": "区分大小写的完整器件位号，例如 U1。"
+                  },
+                  "angle_deg": {
+                    "type": "number",
+                    "exclusiveMinimum": -360,
+                    "exclusiveMaximum": 360,
+                    "description": "相对角度（度），正数逆时针，负数顺时针，不接受零或整圈。"
+                  }
+                },
+                "required": [
+                  "refdes",
+                  "angle_deg"
+                ],
+                "additionalProperties": false,
+                "description": "rotate-component: 按位号绕器件当前位置原地旋转，核验位置和朝向，不保存。结果未知禁止重发。"
               },
               {
                 "type": "object",
@@ -1325,6 +1350,45 @@
         }
       },
       {
+        "name": "mcp__pcb__ecad_rotate_by_token_v1",
+        "description": "RedPCB tool ecad_rotate_by_token_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 1000
+            },
+            "angle_deg": {
+              "type": "number",
+              "minimum": -360,
+              "maximum": 360
+            },
+            "origin_x": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            },
+            "origin_y": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            }
+          },
+          "required": [
+            "tokens",
+            "angle_deg",
+            "origin_x",
+            "origin_y"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "mcp__pcb__get_auto_center_align_infos",
         "description": "RedPCB tool get_auto_center_align_infos.",
         "parameters": {
@@ -1547,6 +1611,7 @@
                 "find-component",
                 "merge-copper",
                 "move-component",
+                "rotate-component",
                 "silkscreen-check",
                 "start-environment"
               ]
@@ -1710,6 +1775,30 @@
                   ],
                   "additionalProperties": false,
                   "description": "move-component: 按位号相对移动一个已放置器件。dx、dy 是带符号偏移量，不是目标坐标。自动换算板单位、按精度取整并读回核验，不保存。结果未知禁止重发移动。"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "refdes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[^\\s*?]+$",
+                      "description": "区分大小写的完整器件位号，例如 U1。"
+                    },
+                    "angle_deg": {
+                      "type": "number",
+                      "exclusiveMinimum": -360,
+                      "exclusiveMaximum": 360,
+                      "description": "相对角度（度），正数逆时针，负数顺时针，不接受零或整圈。"
+                    }
+                  },
+                  "required": [
+                    "refdes",
+                    "angle_deg"
+                  ],
+                  "additionalProperties": false,
+                  "description": "rotate-component: 按位号绕器件当前位置原地旋转，核验位置和朝向，不保存。结果未知禁止重发。"
                 },
                 {
                   "type": "object",
@@ -2559,6 +2648,45 @@
         }
       },
       {
+        "name": "mcp__pcb__ecad_rotate_by_token_v1",
+        "description": "RedPCB tool ecad_rotate_by_token_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 1000
+            },
+            "angle_deg": {
+              "type": "number",
+              "minimum": -360,
+              "maximum": 360
+            },
+            "origin_x": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            },
+            "origin_y": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            }
+          },
+          "required": [
+            "tokens",
+            "angle_deg",
+            "origin_x",
+            "origin_y"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "mcp__pcb__get_auto_center_align_infos",
         "description": "RedPCB tool get_auto_center_align_infos.",
         "parameters": {
@@ -3580,6 +3708,45 @@
             "region",
             "selectable_only",
             "view"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "mcp__pcb__ecad_rotate_by_token_v1",
+        "description": "RedPCB tool ecad_rotate_by_token_v1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 1000
+            },
+            "angle_deg": {
+              "type": "number",
+              "minimum": -360,
+              "maximum": 360
+            },
+            "origin_x": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            },
+            "origin_y": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            }
+          },
+          "required": [
+            "tokens",
+            "angle_deg",
+            "origin_x",
+            "origin_y"
           ],
           "additionalProperties": false
         }

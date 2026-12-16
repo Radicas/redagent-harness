@@ -5,6 +5,7 @@ import { coordinateExport } from './export-fpt-coordinates.js'
 import { findComponent } from './find-component.js'
 import { mergeCopper } from './merge-copper.js'
 import { moveComponent } from './move-component.js'
+import { rotateComponent } from './rotate-component.js'
 import { openCapabilityRuntime, resolveMethods } from './runtime.js'
 import { silkscreenCheck } from './silkscreen-check.js'
 import { startEnvironment } from './start-environment.js'
@@ -18,7 +19,7 @@ import { startEnvironment } from './start-environment.js'
 export async function registerCapabilities(ctx, { actions, capabilities, config, install, ...options }) {
   const methods = resolveMethods(actions, capabilities, [
     coordinateExport(install), drawRectangleOutline(actions.get('pcb-min-loop')), findComponent, mergeCopper,
-    moveComponent, silkscreenCheck, startEnvironment,
+    moveComponent, rotateComponent, silkscreenCheck, startEnvironment,
   ])
   const budget = z.strictObject({
     timeoutMs: z.int().positive().max(2_147_483_647).default(60_000),

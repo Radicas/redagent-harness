@@ -42,12 +42,18 @@ export function copperEditor(designPath) {
       x_delta: { type: 'number', minimum: -1e9, maximum: 1e9 },
       y_delta: { type: 'number', minimum: -1e9, maximum: 1e9 },
     }),
+    tool('ecad_rotate_by_token_v1', {
+      tokens: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 1000 },
+      angle_deg: { type: 'number', minimum: -360, maximum: 360 },
+      origin_x: { type: 'number', minimum: -1e9, maximum: 1e9 },
+      origin_y: { type: 'number', minimum: -1e9, maximum: 1e9 },
+    }),
     tool('design_copper_merge_check_v1', targets), tool('design_copper_merge_apply_v1', targets),
     tool('design_copper_merge_status_v1'), tool('ecad_file_save_v1'),
   ]
   const editor = {
     calls, tools, generation: '1234', applied: false, outlines: [], boardOutline: null,
-    position: [4945.6, 4447.5], units: 'mils', accuracy: 1, componentId: 3,
+    position: [4945.6, 4447.5], units: 'mils', accuracy: 1, componentId: 3, rotation: 0,
     adapter: {
       ...pcbAdapter,
       async discover() { return { designPath, pid: 12, generation: editor.generation, port: 3210 } },
@@ -108,7 +114,7 @@ export function copperEditor(designPath) {
         case 'design_findbyname_query_v1': {
           const objects = args.name === 'U1' ? [{
             type: 'component', name: 'U1', token: `component-${editor.componentId}`, position: editor.position,
-            units: editor.units, rotation: 0, side: 'top', footprint: 'VRB_D-6W', locatable: true, match_count: 1, locatable_count: 1,
+            units: editor.units, rotation: editor.rotation, side: 'top', footprint: 'VRB_D-6W', locatable: true, match_count: 1, locatable_count: 1,
           }] : []
           return { objects, total: objects.length, offset: 0, has_more: false }
         }
@@ -129,6 +135,13 @@ export function copperEditor(designPath) {
           editor.position = [args.x_delta, args.y_delta].map((delta, axis) =>
             Number((editor.position[axis] + delta).toFixed(editor.accuracy)))
           return { moved: 1 }
+        }
+        case 'ecad_rotate_by_token_v1': {
+          if (args.tokens.length !== 1 || args.tokens[0] !== `component-${editor.componentId}`
+            || args.origin_x !== editor.position[0] || args.origin_y !== editor.position[1]) throw new Error('Invalid pivot or target')
+          editor.componentId++
+          editor.rotation = (editor.rotation + args.angle_deg + 360) % 360
+          return { rotated: 1 }
         }
         case 'design_copper_merge_check_v1': return { mergeable: true, shape_count: 2, subclass: 'ETCH/TOP' }
         case 'design_copper_merge_apply_v1':

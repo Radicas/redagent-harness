@@ -16,6 +16,12 @@ description: 按指定角度旋转当前 PCB 中的指定器件。当用户要�
 
 ## 怎么做
 
+自主工程师原地旋转时优先调用一次 `rededa_execute_capability({"skill":"rotate-component","input":{"refdes":"U1","angle_deg":90}})`。按任务替换位号和有符号相对角度，正数逆时针、负数顺时针。角度须大于 -360 且小于 360，不能为零。不要传目标朝向、对象标识或旋转中心。方法以最新位置为原点，核对单件回执、位置、角度、单位、面和封装，不保存。
+
+`verified` 时报告 `evidence` 中的实际前后角度和位置。`blocked` 时停止并说明原因；`unknown` 或 `unverified` 时停止编辑，只能用相同参数复核，不能改用底层工具再旋转。已成功的相对旋转再次调用会叠加。
+
+仅当未提供此方法时按下列步骤原地旋转。指定外部旋转中心不属于此方法，不能擅自改为原地旋转。
+
 1. 用 `design_findbyname_query_v1` 读回唯一已放置器件的当前位置和角度。用 `ecad_objects_list_v1` 按 `refdes` 精确查询 `component`，设 `view: "editable"`、`editable_only: true`，取唯一、未锁定对象的 `token`。RedEDA 3.0 的旋转工具会解析它关联的封装，无需查找 `symbol` 子对象。
 2. 调用 `ecad_rotate_by_token_v1`，将该 `component` 的 token 放进 `tokens` 数组。`angle_deg` 为相对角度，正数逆时针、负数顺时针。原地旋转时用刚读回的器件位置作为 `origin_x`、`origin_y`，不要用移动前的坐标或包围框中心代替。
 

@@ -18,6 +18,9 @@ test('uses dispatch arguments and separates preflight from export and DRC', () =
   assert.equal(capability('draw-rectangle-outline').step, 2)
   assert.equal(capability('find-component').access, 'query')
   assert.equal(capability('move-component').access, 'write')
+  assert.deepEqual(capability('rotate-component', { refdes: 'U1', angle_deg: 90 }), {
+    name: 'rededa_execute_capability', category: 'Capability', step: 7, access: 'write',
+  })
   assert.equal(capability('merge-copper').step, 9)
   assert.deepEqual(classify({ name: 'rededa_read_skill', arguments: { skill: 'create-copper-rectangle' } }), {
     name: 'rededa_read_skill', category: 'Skill', step: 8, access: 'query',

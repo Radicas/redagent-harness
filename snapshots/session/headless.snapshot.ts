@@ -1012,6 +1012,10 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
     skill: 'move-component', status: 'verified', refdes: 'U1',
     evidence: { before: [4945.6, 4447.5], delta: [196.9, 0], after: [5142.5, 4447.5], units: 'mils', saved: false },
   })
+  expect(childResult('call_rededa_rotate')).toMatchObject({
+    skill: 'rotate-component', status: 'verified', refdes: 'U1',
+    evidence: { position: [5142.5, 4447.5], units: 'mils', before: 0, after: 90, angle_deg: 90, saved: false },
+  })
   expect(childResult('call_rededa_merge')).toMatchObject({
     skill: 'merge-copper', status: 'verified', object: 'shape-C', evidence: { saved: false, contourVerified: false },
   })
@@ -1045,6 +1049,7 @@ function verifyRededaProjectAgent(logs: readonly SessionLog[]): void {
     'call_rededa_silk_preflight',
     'call_rededa_find',
     'call_rededa_move',
+    'call_rededa_rotate',
     'VRB_D-6W',
     'call_rededa_merge',
     'shape-C',

@@ -1,17 +1,10 @@
 /** Move one placed component using a fresh editable token and verify the resulting placement. */
 import { z } from 'zod'
-import { boardAccuracy, boardTicks, boardUnit, inputUnits } from './board-units.js'
+import { boardTicks, boardUnit, inputUnits } from './board-units.js'
+import { componentCalls, componentTools, editableComponent } from './editable-component.js'
 import { findComponent } from './find-component.js'
 
 const point = z.tuple([z.number(), z.number()])
-const editable = z.object({
-  total: z.literal(1), next_cursor: z.null(), unsupported_types: z.array(z.string()).length(0),
-  units: boardUnit, accuracy: boardAccuracy,
-  objects: z.tuple([z.object({
-    type: z.literal('component'), editable: z.literal(true), locked: z.literal(false),
-    token: z.string().min(1).max(64).regex(/^\S+$/u),
-  })]),
-})
 const receipt = z.object({ moved: z.literal(1), saved: z.literal(false).optional() })
 const blocked = reason => ({ status: 'blocked', reason })
 
@@ -34,19 +27,9 @@ export const moveComponent = {
   id: 'move-component', version: 1,
   description: '按位号相对移动一个已放置器件。dx、dy 是带符号偏移量，不是目标坐标。自动换算板单位、按精度取整并读回核验，不保存。结果未知禁止重发移动。',
   input: findComponent.input.extend({ dx: z.number(), dy: z.number(), unit: z.enum(Object.keys(inputUnits)) }),
-  tools: { ...findComponent.tools, list: 'ecad_objects_list_v1', apply: 'ecad_move_by_token_v1' },
+  tools: { ...componentTools, apply: 'ecad_move_by_token_v1' },
   write: 'apply', verificationTools: ['lookup'],
-  calls(input) {
-    return {
-      ...findComponent.calls(input),
-      list: {
-        cursor: null, detail: 'summary', editable_only: true,
-        filter: { types: ['component'], nets: null, where: [{ field: 'refdes', op: 'eq', value: input.refdes }] },
-        group_mode: 'member', locked: null, max_objects: 1000, order: 'canonical', page_size: 2,
-        region: { kind: 'all' }, selectable_only: false, view: 'editable',
-      },
-    }
-  },
+  calls: componentCalls,
   checkpoint: z.strictObject({
     position: point, delta: point, target: point, units: boardUnit,
     rotation: z.number(), side: z.string(), footprint: z.string(),
@@ -57,16 +40,11 @@ export const moveComponent = {
   },
   async prepare(input, read) {
     if (input.dx === 0 && input.dy === 0) return blocked('zero_displacement')
-    const raw = await read('lookup')
-    const before = findComponent.interpret(raw, input)
-    if (before.status !== 'verified') return blocked(before.reason ?? before.status)
-    const page = editable.safeParse(await read('list'))
-    if (!page.success) return blocked('unique_editable_component_required')
-    const { position, rotation, side, footprint, units } = before
-    const { token } = page.data.objects[0]
-    // The list predicate is case-insensitive; require the same object as the exact lookup.
-    if (token !== raw.objects[0].token || page.data.units !== units) return blocked('target_mismatch')
-    const move = displacement(input, page.data, position)
+    const target = await editableComponent(input, read)
+    if (target.status !== 'ready') return target
+    const { position, rotation, side, footprint, units } = target.before
+    const { token, accuracy } = target
+    const move = displacement(input, { units, accuracy }, position)
     if (!move) return blocked('invalid_board_coordinates')
     const [x_delta, y_delta] = move.delta
     if (x_delta === 0 && y_delta === 0) return blocked('below_board_precision')
