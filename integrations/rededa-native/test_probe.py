@@ -61,6 +61,28 @@ class ProbeTest(unittest.TestCase):
         log, = self.root.rglob('*.jsonl')
         self.assertIn('panel_error', log.read_text(encoding='utf8'))
 
+    def test_replacement_rejects_ambiguous_docks_and_unrelated_hosts(self):
+        from r_red_agent_plugin.replacement import target, valid_url
+        dock = Mock()
+        dock.objectName.return_value = 'Red Copilot'
+        self.assertIs(target([dock]), dock)
+        self.assertIsNone(target([dock, dock]))
+        dock.objectName.return_value = 'Other'
+        self.assertIsNone(target([dock]))
+        self.assertTrue(valid_url('http://127.0.0.1:3081/#rededaDesign=C%3A%2Fprobe.rpcb'))
+        for url in ('http://127.0.0.1:3081/', 'http://127.0.0.1:3081.evil/#rededaDesign=x',
+                    'http://127.0.0.1:3081/?key=x#rededaDesign=abc', 'http://127.0.0.1:3081/#rededaDesign=x'):
+            self.assertFalse(valid_url(url))
+
+    def test_design_must_still_match_at_launch(self):
+        from r_red_agent_plugin.replacement import matches_board
+        url = 'http://127.0.0.1:3081/#rededaDesign=C%3A%2Ftest%20a.rpcb&rededaController=abc'
+        with patch('os.path.isfile', return_value=True):
+            self.assertTrue(matches_board(url, 'C:\\test a.rpcb'))
+            self.assertFalse(matches_board(url, 'C:\\other.rpcb'))
+        with patch('os.path.isfile', return_value=False):
+            self.assertFalse(matches_board(url, 'C:\\test a.rpcb'))
+
     def test_optional_plugin_without_commands(self):
         manifest = json.loads((self.folder / 'plugin.info').read_text(encoding='utf8'))
         self.assertEqual(manifest['name'], self.info.metadata()['Name'])

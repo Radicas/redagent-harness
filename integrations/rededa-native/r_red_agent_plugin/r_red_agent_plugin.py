@@ -66,9 +66,12 @@ def _surface(context):
     return info
 
 
-def mount_panel(window, report):
+def mount_panel(context, report):
+    if os.environ.get('REDAGENT_REPLACE_COPILOT') == '1':
+        from .replacement import Replacement
+        return Replacement(context, report)
     from .panel import Panel
-    return Panel(window, report)
+    return Panel(context.main_window, report)
 
 
 def instance():
@@ -117,7 +120,7 @@ class RRedAgentPlugin(RPlugin):
             self._record(event, context, number, **data)
 
         try:
-            self.panels[context] = mount_panel(context.main_window, report)
+            self.panels[context] = mount_panel(context, report)
         except Exception as error:
             report('panel_error', error=type(error).__name__)
 

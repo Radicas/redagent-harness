@@ -1,0 +1,118 @@
+"""Opt-in, reversible RedPCB dock handoff. Keep the embedded native view alive."""
+import os
+import re
+from urllib.parse import unquote
+
+
+def target(docks):
+    matches = [dock for dock in docks if dock.objectName() == 'Red Copilot']
+    return matches[0] if len(matches) == 1 else None
+
+
+def valid_url(url):
+    return bool(re.fullmatch(r'http://127\.0\.0\.1:3081/#rededaDesign=[A-Za-z]%3A%2F(?:[\w.~-]|%[0-9A-F]{2})+\.rpcb'
+                             r'(?:&rededaController=[A-Za-z0-9_-]{1,128})?', url, re.ASCII | re.I))
+
+
+def matches_board(url, path):
+    if not valid_url(url) or not isinstance(path, str):
+        return False
+    expected = unquote(url.split('=', 1)[1].split('&', 1)[0])
+    return expected.lower() == path.replace('\\', '/').lower() and os.path.isfile(path)
+
+
+class Replacement:
+    def __init__(self, context, report):
+        from PySide2.QtCore import QTimer
+        self.context = context
+        self.report = report
+        self.url = os.environ.get('REDAGENT_DESIGN_URL', '')
+        self.original = None
+        self.attempts = 0
+        self.timer = QTimer(context.main_window)
+        self.timer.timeout.connect(self.check)
+        self.timer.start(500)
+
+    def check(self):
+        from PySide2.QtWidgets import QDockWidget, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+        self.attempts += 1
+        try:
+            window = self.context.main_window
+            dock = target(window.findChildren(QDockWidget))
+            if dock is None:
+                if self.attempts >= 90:
+                    self.timer.stop()
+                    self.report('replacement_skipped', reason='no_unique_dock')
+                return
+            self.timer.stop()
+            if not matches_board(self.url, self.context.board_path):
+                self.report('replacement_skipped', reason='board_mismatch')
+                return
+            areas = dock.findChildren(QScrollArea)
+            embeds = [item for item in dock.findChildren(QWidget) if type(item).__name__ == 'REmbedWidget']
+            if (len(areas) != 1 or len(embeds) != 1 or not areas[0].isAncestorOf(embeds[0])
+                    or areas[0].widget() is None):
+                self.report('replacement_skipped', reason='unexpected_content')
+                return
+            self.area = area = areas[0]
+            self.body = QWidget()
+            layout = QVBoxLayout(self.body)
+            layout.setContentsMargins(18, 22, 18, 18)
+            layout.setSpacing(14)
+            title = QLabel('RedAgent  ·  PCB 工程师')
+            title.setStyleSheet('font-size: 16px; font-weight: 600;')
+            layout.addWidget(title)
+            self.status = QLabel('在浏览器中打开当前设计的工程师会话。首次使用需登录 RedAgent。')
+            self.status.setWordWrap(True)
+            layout.addWidget(self.status)
+            launch = QPushButton('打开 RedAgent 工程师')
+            launch.clicked.connect(self.launch)
+            layout.addWidget(launch)
+            layout.addStretch()
+            restore = QPushButton('恢复 Red Copilot')
+            restore.clicked.connect(self.restore)
+            layout.addWidget(restore)
+            self.labels = [label for label in dock.findChildren(QLabel) if label.text() == 'Red Copilot']
+            self.original = area.takeWidget()
+            self.original.hide()
+            self.original.setParent(dock)
+            area.setWidget(self.body)
+            for label in self.labels:
+                label.setText('RedAgent')
+            self.report('replacement_attached', active=area.widget() is self.body)
+        except Exception as error:
+            self.timer.stop()
+            self.report('replacement_error', error=type(error).__name__, line=error.__traceback__.tb_lineno)
+            self.restore()
+
+    def launch(self):
+        from PySide2.QtCore import QUrl
+        from PySide2.QtGui import QDesktopServices
+        if not matches_board(self.url, self.context.board_path):
+            self.status.setText('当前工程已变化，请重新打开工程。')
+            return
+        if not QDesktopServices.openUrl(QUrl(self.url)):
+            self.status.setText('无法启动浏览器，请检查默认浏览器设置。')
+
+    def restore(self):
+        from shiboken2 import isValid
+        if self.original is None or not isValid(self.area) or not isValid(self.original):
+            return
+        if self.area.widget() is self.body:
+            self.area.takeWidget()
+            self.body.deleteLater()
+        if self.area.widget() is None:
+            self.area.setWidget(self.original)
+            self.original.show()
+        for label in self.labels:
+            if isValid(label) and label.text() == 'RedAgent':
+                label.setText('Red Copilot')
+        self.report('replacement_restored', restored=self.area.widget() is self.original)
+        self.original = None
+
+    def dispose(self):
+        from shiboken2 import isValid
+        if isValid(self.timer):
+            self.timer.stop()
+            self.timer.deleteLater()
+        self.restore()

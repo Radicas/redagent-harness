@@ -22,3 +22,9 @@
 仅在测试用 `red_pcb.exe` 的进程环境传入 `REDAGENT_PANEL=1`。装配完成后插件使用 PySide2 的 `QMainWindow.addDockWidget` 挂载独立的 `QDockWidget`，不替换原 Copilot，不调用模型。关闭后用 `Ctrl+Alt+Shift+R` 切换显示。退出时解除窗口动作、移除面板并请求延迟销毁。正常启动不传开关即不挂载；不保证恢复其他面板尺寸。
 
 自动交互测试仅在临时空板额外传入 `REDAGENT_PANEL_SMOKE=1`。2026-12-16 RedPCB 实测 `panel_shown → panel_closed → panel_reopened → panel_hidden → panel_restored` 的 `visible`、`exposed`、`checked` 均依次为真、假、真、假、真，`right` 始终为真。退出记录 `panel_removed → destroy`。测试触发的是 Qt 动作，不代表实体键盘快捷键、原 Copilot 标签切换或持久布局恢复已经验收。Home 不挂载该面板。
+
+## 04a｜原侧栏工程入口试点
+
+仅对独立测试板进程同时设置 `REDAGENT_PANEL=1`、`REDAGENT_REPLACE_COPILOT=1` 和 `REDAGENT_DESIGN_URL`。最后一项使用独立 RedAgent 配置目录下的路由，由仓库 [session-url.ps1](../../scripts/rededa-companion/session-url.ps1) 按当前文件生成，不能传入凭据。普通启动不切换。装配后最多检查 90 次，每次间隔 500 ms，要求唯一的 `Red Copilot` 停靠面板、预期的嵌入控件和一致的现有设计路径。
+
+工程入口使用默认浏览器访问独立 RedAgent（本机 3081），仍需正常登录和 Host 工程核验。未接管登录或嵌入聊天，不关闭原后台服务。切换期间保留原控件，使用“恢复 Red Copilot”或退出测试实例回退。工程另存或主控切换后应重新生成路由并重开测试进程。
