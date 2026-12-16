@@ -1,5 +1,20 @@
 # PERF-010｜器件连续操作的最小 Runner
 
+## PERF-010-01｜Runner 的六条设计原则（2026-12-16 已确认）
+
+工程师 Agent 决定做什么，Runner 按明确规则执行当前已确定的一段工作。
+
+1. Runner 不调用大模型。
+2. Runner 不自主制定或修改工程方案。
+3. Runner 可以连续组织已有 Capability，不局限于某一个 Business。
+4. Runner 按明确规则传递参数、处理步骤依赖并判断确定性验收条件。
+5. 遇到需要专业判断的问题，Runner 暂停相关步骤，将已完成事项、证据和待决问题交还工程师 Agent。
+6. Runner 接受 Host 统一的权限管理、工程绑定、执行保护和性能观测。
+
+例如，移动已核验但旋转前发现器件锁定，Runner 应保留移动证据、停止旋转并报告原因，不擅自解锁、回滚或重做移动。由工程师决定下一步。
+
+器件四步计划是首个验证样本，不是 Runner 的能力上限。通用计划格式和临时计划准入规则尚未确定；本决策不开放执行权限。
+
 ## 离线检查范围
 
 [checkComponentPlan](../../../integrations/redpcb-host/runner/component-plan.js) 是 Host 内部纯函数。Business 指定位号、带单位位移和有符号角度，定义顺序与跨步验收；本试点的固定映射随 Host 交付。Runner 只负责按顺序传递已核验结果和停止。Capability 持有查询、单位换算、取新句柄、写入和读回算法。通用 Agent Loop 不变。

@@ -248,7 +248,7 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 CAP-04 支持按位号原地相对旋转。升级后恢复[旋转方法](integrations/redpcb-host/capabilities/rotate-component.js)、[移动与旋转共享查询](integrations/redpcb-host/capabilities/editable-component.js)、注册、目录版本、[旋转 Skill](rededa_bussiness_package/redpcb/skills/rotate-component/SKILL.md)和第 7 步归属。重启独立 Host，在新授权测试板上按[器件回归判据](rededa_bussiness_package/专题/业务执行效率优化/实验记录/器件连续操作实机回归.md)独立查找复核角度和移动后原点，不重放历史相对写入。用离线测试复查回执缺失后不重发。
 
-PERF-010 仅提供[离线计划校验](integrations/redpcb-host/runner/component-plan.js)，没有新增模型工具或编辑器调用。升级后恢复该模块并运行 `node --test integrations/redpcb-host/tests/runner-plan.test.mjs`，核对四步映射、权限拒绝与版本不符时整段阻断。
+PERF-010 的[六条 Runner 设计原则](rededa_bussiness_package/专题/业务执行效率优化/10-最小Runner设计.md)已确认。目前仅提供[离线计划校验](integrations/redpcb-host/runner/component-plan.js)，没有新增模型工具或编辑器调用。升级后恢复该模块并运行 `node --test integrations/redpcb-host/tests/runner-plan.test.mjs`，核对四步映射、权限拒绝与版本不符时整段阻断。
 
 [工程师自主工作讨论纪要](rededa_bussiness_package/专题/业务执行效率优化/11-工程师自主工作与复杂任务.md)仅用于研发交接。升级后保留专题链接，不将纪要加入主控提示、动作目录或 Skill 依赖；临时计划与工程工作记忆仍是设计设想。
 
