@@ -95,6 +95,13 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   const available = agent => !closing.signal.aborted && allowed(agent)
     && projectState.mode(agent.session.header.parentSession) === 'autonomous'
 
+  function readyBinding(id, project) {
+    if (project?.instance.phase !== 'ready' || project.taskPhase === 'closed') return
+    const entry = bindings.ensure(id)
+    if (bindings.currentSession(id) && entry.autonomous && editor.safeParse(entry.editor).success
+      && key(entry.designPath) === key(project.designPath)) return entry
+  }
+
   function locked(id) {
     return closing.signal.aborted || active.has(id) || pending(latest.get(id))
   }
@@ -132,10 +139,9 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     const { agent } = exec
     const id = agent.id
     const project = projectState.project(id)
-    const entry = bindings.ensure(id)
+    const entry = readyBinding(id, project)
+    if (!entry) return blocked('binding_not_ready')
     const session = bindings.currentSession(id)
-    if (!session || !entry.autonomous || project.instance.phase !== 'ready' || !editor.safeParse(entry.editor).success
-      || key(entry.designPath) !== key(project.designPath)) return blocked('binding_not_ready')
     const signal = AbortSignal.any([exec.signal, closing.signal, AbortSignal.timeout(timeoutMs)])
     const previous = latest.get(id)
     const resume = pending(previous)
@@ -277,7 +283,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   }
 
   return {
-    available, reserveWrite, locked, status, invokeMethod,
+    available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
+    reserveWrite, locked, status, invokeMethod,
     async close() {
       closing.abort()
       await Promise.allSettled([...active.values()].map(run => run.completion))

@@ -64,6 +64,26 @@ test('design tools appear only for the conversation with a ready binding', async
   }
 })
 
+test('a stale binding failure takes precedence over a live tool list in the project prompt', () => {
+  let section
+  const session = { id: targetId, header: { origin: 'subagent' } }
+  const project = { instance: { phase: 'failed', failureCode: 'BINDING_NOT_READY' }, assignment: { action: 'create' }, designPath: 'C:/demo.rpcb' }
+  const info = { status: 'ready', autonomous: true, tools: ['mcp__pcb__edit'], designPath: project.designPath }
+  registerBindingPrompt({ effect: f => f(), systemPrompt: { section: s => { section = s } } }, {
+    bindings: { ensure: () => info, describe: () => info }, projectSessionId: s => s.id, projectOf: () => project,
+  })
+  const render = () => section.text({ session })
+  assert.match(render(), /rededa_project_instance.*create.*demo\.rpcb/u)
+  assert.doesNotMatch(render(), /Tools available|invoke the available bound operation/u)
+  project.instance = { phase: 'ready' }
+  info.status = 'connecting'
+  assert.match(render(), /rededa_project_instance/u)
+  info.status = 'ready'
+  assert.match(render(), /Tools available/u)
+  project.instance = { phase: 'unknown' }
+  assert.doesNotMatch(render(), /rededa_project_instance|Tools available/u)
+})
+
 test('the binding prompt states the design and forbids asking the user for environment facts', () => {
   let options
   let described = { status: 'ready', reason: undefined, designPath: 'C:/pcb/123.rpcb', tools: ['mcp__pcb__ecad_list'], totalTools: 1 }

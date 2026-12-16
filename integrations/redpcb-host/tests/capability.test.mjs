@@ -63,7 +63,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
     actions, assignment: { action: 'open' } }
   const projectState = {
     mode: () => f.mode,
-    project: () => ({ controllerSessionId: controller.id, designPath, instance: { phase: 'ready' }, assignment: f.assignment }),
+    project: () => ({ controllerSessionId: controller.id, designPath, instance: f.instance ?? { phase: 'ready' }, assignment: f.assignment }),
   }
   const verified = agent => agent === child
   const allowed = agent => verified(agent) && f.mode === 'autonomous'
@@ -525,6 +525,28 @@ test('missing move receipt never leads to another relative write', async t => {
 
 const rotate = (angle_deg = 90, extra = {}) => ({ skill: 'rotate-component', input: { refdes: 'U1', angle_deg, ...extra } })
 const spin = 'ecad_rotate_by_token_v1'
+
+test('a resumed child sees the capability only after both live binding and instance recovery', async t => {
+  const f = await fixture(t)
+  const old = f.ctx.tools.get(name, f.child)
+  f.bindings.dispose(id)
+  const gate = Promise.withResolvers()
+  const discover = f.editor.adapter.discover
+  f.editor.adapter.discover = async (...args) => { await gate.promise; return discover(...args) }
+  try {
+    f.bindings.ensure(id)
+    assert.equal(f.ctx.tools.getAll(f.child).some(tool => tool.name === name), false)
+    assert.equal(f.ctx.tools.get(name, f.child), undefined)
+  } finally { gate.resolve() }
+  assert.ok(await waitForBinding(f.bindings, id, AbortSignal.timeout(1000), 1000, 1))
+  f.instance = { phase: 'failed', failureCode: 'BINDING_NOT_READY' }
+  assert.equal(f.ctx.tools.get(name, f.child), undefined)
+  assert.equal((await old.execute(rotate(), { agent: f.child, signal: new AbortController().signal })).reason, 'binding_not_ready')
+  assert.deepEqual(f.editor.calls, [])
+  f.instance = { phase: 'ready' }
+  assert.equal((await f.call(name, rotate())).status, 'verified')
+  assert.equal(f.editor.calls.filter(tool => tool === spin).length, 1)
+})
 
 test('rotation uses the post-move pivot and a fresh handle, then reads the angle across zero', async t => {
   const f = await fixture(t)

@@ -242,6 +242,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 [CAP-02 退出评审](rededa_bussiness_package/专题/业务执行效率优化/09-退出能力可行性.md)未放行自动退出能力。升级后核对保存后再改、延后导出和断连恢复的证明条件；不得将已有退出工具声明误作已注册的单项方法，原有退出 Skill 保持不变。
 
+恢复受管工程时，[绑定提示](integrations/redpcb-host/prompt.js)引导工程师按原分配核验实例；[Host](integrations/redpcb-host/index.js)和[能力执行器](integrations/redpcb-host/capabilities/runtime.js)在实例与连接就绪后才提供编辑工具。升级后恢复这三处，重启独立 Host，打开原主控与已有测试板，确认上次仅绑定失败时先复核绑定，不重复启动编辑器；用只读查找确认新步骤可用，不自动重发旧写入。
+
 CAP-04 支持按位号原地相对旋转。升级后恢复[旋转方法](integrations/redpcb-host/capabilities/rotate-component.js)、[移动与旋转共享查询](integrations/redpcb-host/capabilities/editable-component.js)、注册、目录版本、[旋转 Skill](rededa_bussiness_package/redpcb/skills/rotate-component/SKILL.md)和第 7 步归属。重启独立 Host，在获授权测试板上先移动再逆时针旋转 90°，确认一次能力调用、一次旋转、原点为移动后坐标、角度正确且未保存。用离线测试复查回执缺失后不重发。
 
 最小闭环统计区分并发墙钟、外层工具累计和内部 MCP 调用。升级后恢复[统计模块](integrations/redpcb-host/performance/stats.js)和[本地报告输出](integrations/redpcb-host/performance/output.js)，用 `node --test integrations/redpcb-host/tests/performance-*.test.mjs` 核对等待扣除、未完成区间和报告写入失败隔离。

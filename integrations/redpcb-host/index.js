@@ -41,6 +41,7 @@ export function apply(ctx, config = {}) {
   // A minimal profile retains its legacy read-only companion sessions even if project handoff services are absent.
   let checkAssignedChild = () => false
   let checkVerifiedChild = () => false
+  let projectOf = () => undefined
   let interactionDefinitionCheck = () => false
   let statusDefinitionCheck = () => false
   let authorizeExternal = () => false
@@ -106,7 +107,14 @@ export function apply(ctx, config = {}) {
     const session = bindings.currentSession(id)
     return () => !!session && !exec.signal.aborted && bindingId(exec.agent) === id && bindings.currentSession(id) === session
   }, id => bindings.ensure(id))
-  registerMcpTools(ctx, { bindings, projectSessionId })
+  registerMcpTools(ctx, { bindings, projectSessionId: agent => {
+    const id = projectSessionId(agent)
+    if (id && agent.session.header.origin === 'subagent') {
+      const project = projectOf(id)
+      if (project?.instance.phase !== 'ready' || project.taskPhase === 'closed') return undefined
+    }
+    return id
+  } })
   ctx.inject(['systemPrompt'], inner => {
     const source = new URL('../../rededa_bussiness_package/主控Agent/skill.md', import.meta.url)
     const body = readFileSync(source, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '').trim()
@@ -120,7 +128,7 @@ export function apply(ctx, config = {}) {
       text: ({ session }) => session?.header && session.header.origin === undefined && !projectSessionPattern.test(session.id)
         ? `${body}${development ? `\n\n${development}` : ''}` : '',
     })
-    registerBindingPrompt(inner, { bindings, projectSessionId })
+    registerBindingPrompt(inner, { bindings, projectSessionId, projectOf: id => projectOf(id) })
   })
   ctx.on('agent/created', ({ agent }) => {
     const id = agent?.session?.id
@@ -158,7 +166,8 @@ export function apply(ctx, config = {}) {
     inner.effect(() => {
       checkAssignedChild = agent => isAssignedProjectChild(inner, projectState, agent)
       checkVerifiedChild = agent => isVerifiedProjectChild(inner, projectState, agent)
-      return () => { checkAssignedChild = () => false; checkVerifiedChild = () => false }
+      projectOf = id => projectState.project(id)
+      return () => { checkAssignedChild = () => false; checkVerifiedChild = () => false; projectOf = () => undefined }
     })
     registerProjectTaskLifecycle(inner, projectState)
     const interactionRouter = registerInteractionRouter(inner, {

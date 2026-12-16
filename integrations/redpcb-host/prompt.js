@@ -43,10 +43,9 @@ function render(info) {
 /**
  * Register the single session-resolved section that describes each bound design.
  * @param ctx - plugin context; the section is registered once and renders per Session.
- * @param bindings - design bindings keyed by Session id.
- * @param projectSessionId - resolves the bound Session id, or undefined for every other conversation.
+ * @param options - bindings, authorized session resolver and managed project state lookup.
  */
-export function registerBindingPrompt(ctx, { bindings, projectSessionId }) {
+export function registerBindingPrompt(ctx, { bindings, projectSessionId, projectOf }) {
   ctx.effect(() => ctx.systemPrompt.section({
     name: section,
     order,
@@ -54,7 +53,19 @@ export function registerBindingPrompt(ctx, { bindings, projectSessionId }) {
     text: ({ session }) => {
       const id = session === undefined ? undefined : projectSessionId(session)
       if (id === undefined) return ''
-      bindings.ensure(id)
+      const project = session.header?.origin === 'subagent' ? projectOf?.(id) : undefined
+      if (project) {
+        const { phase, failureCode } = project.instance
+        const retryBinding = phase === 'binding' || phase === 'failed' && failureCode === 'BINDING_NOT_READY'
+        if (project.taskPhase === 'closed' || ['unknown', 'closing', 'closed', 'launching'].includes(phase)) {
+          return 'The project instance is not available for editing. Stop and report its state; do not relaunch.'
+        }
+        if (retryBinding || phase === 'ready' && bindings.ensure(id).status !== 'ready') {
+          const args = JSON.stringify({ action: project.assignment.action, path: project.designPath })
+          return `Before a requested PCB operation, call rededa_project_instance with ${args} once to recheck the binding. Wait for ready and use the next step's tools. If unavailable, report the reason and stop. Never replay an earlier edit.`
+        }
+        if (phase !== 'ready') return 'The project instance is not ready. Follow the assigned instance instructions before editing.'
+      } else bindings.ensure(id)
       const info = bindings.describe(id)
       if (info === undefined) return ''
       const text = render(info)

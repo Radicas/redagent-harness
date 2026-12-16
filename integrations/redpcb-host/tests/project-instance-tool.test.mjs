@@ -150,3 +150,11 @@ test('an interrupted binding wait records a retryable binding failure without re
   assert.equal(launches, 1)
   assert.equal(bindingCalls, 2)
 })
+
+test('an already open board recovers a failed binding without another launch or reservation', async () => {
+  const f = await mount()
+  await f.state.setInstance(f.child.id, { phase: 'failed', failureCode: 'BINDING_NOT_READY' })
+  assert.equal((await f.execute()).status, 'ready')
+  assert.deepEqual(f.sequence, ['binding'])
+  assert.deepEqual(f.state.project(f.child.id).instance, { phase: 'ready' })
+})

@@ -99,6 +99,8 @@ Gerber 导出的 `films[].subclasses[].subname` 可使用编辑器返回的 `ETC
 
 ## 在普通主控对话中创建或打开工程
 
+恢复受管工程侧窗时，持久实例与当前编辑器连接都就绪后才提供单项能力。仅连接成功不能清除上次的 `BINDING_NOT_READY`。实例仍在绑定、上次仅绑定失败，或就绪实例正在重连时，工程师先按原分配参数调用一次 `rededa_project_instance`。这些状态只复核绑定，不重新启动编辑器。返回 `ready` 后在下一步使用新声明的工具；仍失败则停止并报告，不重放历史编辑。
+
 Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在当前工作目录新建名为 demo 的 PCB」或「打开 `D:\Boards\demo.rpcb`」。可提交完整路径，也可给文件名和可选目录；省略目录时使用主控会话的实际工作目录。主控只解析路径、保存完整任务背景并创建或恢复唯一的持久工程子 Agent，不执行文件存在性检查、窗口预留或原生启动。返回 `status: "assigned"` 表示任务已交给子 Agent，不表示编辑器或 MCP 已就绪。
 
 新建子 Agent 的首条任务要求它先调用仅受管工程子 Agent 可见的 `rededa_project_instance`，随后立即开始完整工程任务，不等待用户到侧窗重复描述。该工具重新推导设计 hash，要求它等于调用子 Agent 的 ID，并核对所属主控、持久任务、子 Agent 工作区、Windows 平台和 `danger-full-access` sandbox；通过后才检查目录和文件、预留精确设计窗口、启动或复用 RedPCB、核验实际文档并等待 MCP 绑定。实例阶段依次记录 `launching`、`binding`、`ready` 或结构化失败。恢复会话时沿用原任务的 `action` 和路径。即使文件已存在，原分配的 `create` 也不改成 `open`；`ready` 实例只重新核验绑定。启动调用已经发出但结果无法确认时记录 `unknown`，同一工具拒绝再次启动；必须先检查编辑器和目标文件，再使用后续恢复控制。
