@@ -399,3 +399,5 @@ bash scripts/rededa-audit.sh
 > 分支：`rededa-branding`；备份分支：`backup-rededa-v1`（品牌提交 rebase 前的版本）。
 
 Runner 异常退出回归：升级后运行 `node --test --test-name-pattern="Runner crash recovery" integrations/redpcb-host/tests/capability.test.mjs`。核对[两个中断窗口](rededa_bussiness_package/专题/业务执行效率优化/10-最小Runner设计.md)重开存储后均不重发。保留单项检查点和整段意图两份记录；进度计数不能作为续行依据。
+
+Runner 检查点关联：升级保留 `rededa_capability_runs` 的可选 runner 字段及 `rededa_runner_intents` 的 writes 归档。按异常退出回归核对移动对应第 2 步、旋转对应第 3 步，旧数据不补猜。仅模拟环境使用，不开放自动续行。

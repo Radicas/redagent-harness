@@ -615,6 +615,12 @@ if (crashCase && process.env.REDEDA_TEST_CRASH_ROOT) {
       const writes = readFileSync(join(root, 'writes.log'), 'utf8').trim().split('\n')
       assert.deepEqual(writes, moved ? [translate] : [translate, spin])
       const f = await fixture(t, undefined, root)
+      const linked = await f.runtime.inspectWrites(id, 'intent-1')
+      assert.deepEqual(linked.map(({ step, skill, phase }) => [step, skill, phase]), moved
+        ? [[2, 'move-component', 'verified']]
+        : [[2, 'move-component', 'verified'], [3, 'rotate-component', 'unknown']])
+      assert.equal(new Set(linked.map(row => row.call)).size, writes.length)
+      assert.deepEqual(await f.runtime.inspectWrites(id, 'different-intent'), [])
       assert.equal(f.runtime.status(id).phase, moved ? 'verified' : 'unknown')
       for (let attempt = 0; attempt < 2; attempt++) {
         const report = await pilot(f)
@@ -647,6 +653,9 @@ test('Runner simulation: exclusive between steps and durable across duplicate de
   assert.equal(observed, true)
   assert.equal(f.runtime.locked(id), false)
   await f.restart()
+  const linked = await f.runtime.inspectWrites(id, 'intent-1')
+  assert.deepEqual(linked.map(row => [row.step, row.phase]), [[2, 'verified'], [3, 'verified']])
+  assert.notEqual(linked[0].call, linked[1].call)
   assert.equal((await pilot(f)).reason, 'already_processed')
   assert.equal((await pilot(f, undefined, 'intent-1', { ...adjustment, dx: 3 })).reason, 'intent_conflict')
   assert.equal(f.editor.calls.filter(tool => tool === translate || tool === spin).length, 2)

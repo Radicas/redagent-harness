@@ -149,3 +149,5 @@ node --test integrations/redpcb-host/registration.test.mjs integrations/redpcb-h
 ```
 
 注册测试使用真实 Cordis、Native 工具注册及执行管线，在内存中提供 Agent 注册表与检查器；适配器测试单独验证本机服务的查找与核验。均不代替运行中的 PCB 侧窗验收。Host 的查询需要 Windows、PowerShell 7 及可用的本地 RedPCB MCP；更换软件实例或端口后会重新核验。受管工程子 Agent 的直接写入只适用于业务包声明且与当前 MCP schema 兼容的能力，不扩大到未声明工具或其他会话。
+
+Runner 的 `inspectWrites(childId, runId)` 仅返回指定设计与任务的写入步骤、步内序号、调用、能力版本与状态。未关联的历史记录不会被推断为已完成。该内部查询不访问编辑器，也不解除设计锁。

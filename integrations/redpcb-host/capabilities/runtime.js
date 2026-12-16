@@ -5,7 +5,10 @@ import { z } from 'zod'
 
 const text = z.string().min(1)
 const editor = z.strictObject({ pid: z.int().positive(), generation: text, port: z.int().positive() })
+const intentKey = (design, runId) => createHash('sha256').update(JSON.stringify([design, runId])).digest('hex')
+const link = z.strictObject({ intent: text, step: z.int().positive(), ordinal: z.int().positive() })
 const state = z.strictObject({
+  runner: link.optional(),
   project: text, controller: text, design: text, editor, assignment: text, call: text,
   skill: text, version: z.int().positive(), input: z.json(), checkpoint: z.json(), receipt: z.json().optional(),
   phase: z.enum(['pending', 'unknown', 'unverified', 'verified', 'mocked', 'failed']),
@@ -94,11 +97,27 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   const openJournal = () => journal ??= ctx.storageDomain.open({
     name: 'rededa_runner_intents', version: 1, tables: { runs: { valueSchema: z.strictObject({
       digest: text, phase: z.enum(['started', 'finished']), completed: z.int().nonnegative(),
-      status: text.optional(),
+      status: text.optional(), writes: z.array(state).optional(),
     }) } },
   })
 
   const segments = new Map()
+  // Keep earlier writes after latest advances. The native checkpoint is authoritative
+  // if the process exits before its matching journal entry is refreshed.
+  async function inspectWrites(childId, runId) {
+    const design = designIdOf(childId)
+    const intent = intentKey(design, runId)
+    const runs = (await openJournal()).table('runs')
+    const rows = [...(runs.get(intent)?.writes ?? [])]
+    const current = latest.get(design)
+    if (current?.runner?.intent === intent && current.project === design) {
+      const index = rows.findIndex(row => row.call === current.call && row.runner.ordinal === current.runner.ordinal)
+      if (index < 0) rows.push(current)
+      else rows[index] = current
+    }
+    return rows.map(row => ({ step: row.runner.step, ordinal: row.runner.ordinal, call: row.call,
+      skill: row.skill, version: row.version, phase: row.phase === 'pending' ? 'unknown' : row.phase }))
+  }
   // Controller-specific children share one durable checkpoint and one in-flight operation per design.
   const designIdOf = childId => projectState.designIdOf?.(childId) ?? childId
   const active = new Map()
@@ -160,14 +179,22 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       const reason = admission(plan.steps)
       if (reason) return blocked(reason)
       const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-      const key = hash([design, runId])
+      const key = intentKey(design, runId)
       const project = projectState.project(child)
       const digest = hash([child, project.controllerSessionId, project.designPath, project.assignment, plan.steps])
       const runs = (await openJournal()).table('runs')
       const existing = runs.get(key)
       if (existing) return { ...blocked(existing.digest !== digest ? 'intent_conflict'
         : existing.phase === 'finished' ? 'already_processed' : 'recovery_required'), completed: existing.completed }
-      const record = { digest, phase: 'started', completed: 0 }
+      const record = { digest, phase: 'started', completed: 0, writes: [] }
+      owner.intent = key
+      owner.archive = async row => {
+        const index = record.writes.findIndex(item => item.call === row.call && item.runner.ordinal === row.runner.ordinal)
+        record.writes = [...record.writes]
+        if (index < 0) record.writes.push(row)
+        else record.writes[index] = row
+        await runs.put(key, { ...record })
+      }
       await runs.put(key, { ...record })
       let next = 0
       const dispatch = async (step, index, send) => {
@@ -175,7 +202,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
         const issue = admission(plan.steps.slice(index))
         if (issue) return blocked(issue)
         const callId = randomUUID()
-        owner.ticket = { callId, step }
+        owner.ticket = { callId, step, number: index + 1 }
         next++
         try {
           const result = await send(callId)
@@ -208,12 +235,16 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     // Configuration changes command options only. It must never replace a pending design receipt.
     if (!permit.row) return run.live
     try {
+      if (run.owner) {
+        permit.row.runner = { intent: run.owner.intent, step: run.owner.ticket.number, ordinal: ++run.ordinal }
+      }
       await latest.put(id, permit.row)
+      run.record = permit.row
+      if (run.owner) await run.owner.archive(permit.row)
     } catch (error) {
       run.failure = 'checkpoint_unavailable'
       throw error
     }
-    run.record = permit.row
     return run.live
   }
 
@@ -347,8 +378,10 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     if (run.record) {
       const { reason: _priorFailure, ...record } = run.record
       try {
-        await latest.put(run.designId, { ...record, phase: result.status, trace: run.trace,
-          ...(result.reason ? { reason: result.reason } : {}), ...(result.evidence ? { evidence: result.evidence } : {}) })
+        const settled = { ...record, phase: result.status, trace: run.trace,
+          ...(result.reason ? { reason: result.reason } : {}), ...(result.evidence ? { evidence: result.evidence } : {}) }
+        await latest.put(run.designId, settled)
+        if (run.owner) await run.owner.archive(settled)
       } catch (error) {
         console.warn(`RedEDA ${method.id}: verification checkpoint unavailable`, error)
         return unknown('checkpoint_unavailable')
@@ -371,7 +404,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
         || ticket.step.skill !== method.id || !isDeepStrictEqual(ticket.step.input, input.data)) return blocked('design_locked')
       ticket.used = true
     }
-    const run = { designId: id, childId: exec.agent.id, trace: [] }
+    const run = { designId: id, childId: exec.agent.id, trace: [], owner, ordinal: 0 }
     active.set(id, run)
     try {
       run.completion = settle(method, input.data, exec, run)
@@ -385,7 +418,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
 
   return {
     available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
-    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, withSegment,
+    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, withSegment, inspectWrites,
     async close() {
       closing.abort()
       await Promise.allSettled([...segments.values()].map(owner => owner.done.promise))
