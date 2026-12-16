@@ -1,5 +1,7 @@
 /** Real native dispatch, durable JSON checkpoints, and a simulated editor. */
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -57,9 +59,9 @@ const ping = 'bridge_ping_v1'
 const inspect = 'ecad_design_inspect_v1'
 const settings = 'design_setting_design_inspect_v1'
 
-async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
-  const root = await mkdtemp(join(tmpdir(), 'rededa-capability-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
+async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }, sharedRoot) {
+  const root = sharedRoot ?? await mkdtemp(join(tmpdir(), 'rededa-capability-'))
+  if (!sharedRoot) t.after(() => rm(root, { recursive: true, force: true }))
   const editor = copperEditor(designPath)
   const controller = { id: 'main', session: { id: 'main', header: {} } }
   const child = { id, session: { id, header: { origin: 'subagent', parentSession: controller.id } } }
@@ -574,6 +576,56 @@ async function pilot(f, signal = new AbortController().signal, runId = 'intent-1
       } finally { f.guards.delete(callId) }
     }),
   }))
+}
+
+// The parent owns the temporary storage. Exit 73 skips teardown and Runner finally blocks.
+const crashCase = process.env.REDEDA_TEST_CRASH_POINT
+if (crashCase && process.env.REDEDA_TEST_CRASH_ROOT) {
+  test('isolated Runner crash worker', async t => {
+    const f = await fixture(t, undefined, process.env.REDEDA_TEST_CRASH_ROOT)
+    f.editor.intercept = (tool, reply) => {
+      if (tool === translate || tool === spin) {
+        appendFileSync(join(f.root, 'writes.log'), `${tool}\n`, { flush: true })
+        if (tool === spin && crashCase === 'before-receipt') process.exit(73)
+      }
+      return reply
+    }
+    const call = f.call
+    f.call = async (...args) => {
+      const result = await call(...args)
+      if (crashCase === 'after-move' && result.skill === 'move-component' && result.status === 'verified') process.exit(73)
+      return result
+    }
+    await pilot(f)
+    assert.fail('crash point not reached')
+  })
+} else {
+  for (const point of ['after-move', 'before-receipt']) {
+    test(`Runner crash recovery: ${point}`, async t => {
+      const root = await mkdtemp(join(tmpdir(), 'rededa-crash-'))
+      t.after(() => rm(root, { recursive: true, force: true }))
+      const env = { ...process.env, REDEDA_TEST_CRASH_POINT: point, REDEDA_TEST_CRASH_ROOT: root }
+      delete env.NODE_TEST_CONTEXT
+      const child = spawnSync(process.execPath, ['--test-name-pattern=^isolated Runner crash worker$', import.meta.filename], {
+        env, stdio: 'inherit', timeout: 20000,
+      })
+      assert.ifError(child.error)
+      assert.equal(child.status, 73)
+      const moved = point === 'after-move'
+      const writes = readFileSync(join(root, 'writes.log'), 'utf8').trim().split('\n')
+      assert.deepEqual(writes, moved ? [translate] : [translate, spin])
+      const f = await fixture(t, undefined, root)
+      assert.equal(f.runtime.status(id).phase, moved ? 'verified' : 'unknown')
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const report = await pilot(f)
+        assert.equal(report.reason, moved ? 'recovery_required' : 'design_locked')
+        if (moved) assert.equal(report.completed, 1)
+        else assert.equal((await pilot(f, undefined, 'different-intent')).reason, 'design_locked')
+      }
+      assert.deepEqual(f.editor.calls, [])
+      t.diagnostic(`Before crash: ${writes.length} simulated writes. After reopen: zero editor calls.`)
+    })
+  }
 }
 
 test('Runner simulation: exclusive between steps and durable across duplicate delivery', async t => {

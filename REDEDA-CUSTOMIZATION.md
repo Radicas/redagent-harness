@@ -397,3 +397,5 @@ bash scripts/rededa-audit.sh
 `REDEDA-CUSTOMIZATION.md` 自身不在双语范围内（根目录非 README 文档），但**不能写提交号**：`verify-repository-references` 拒绝能解析到本地提交的十六进制串，用阶段名或日期代替。
 
 > 分支：`rededa-branding`；备份分支：`backup-rededa-v1`（品牌提交 rebase 前的版本）。
+
+Runner 异常退出回归：升级后运行 `node --test --test-name-pattern="Runner crash recovery" integrations/redpcb-host/tests/capability.test.mjs`。核对[两个中断窗口](rededa_bussiness_package/专题/业务执行效率优化/10-最小Runner设计.md)重开存储后均不重发。保留单项检查点和整段意图两份记录；进度计数不能作为续行依据。
