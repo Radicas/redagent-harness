@@ -27,9 +27,11 @@ export const rotateComponent = {
   }),
   receiptSchema: receipt,
   receipt(data) { return receipt.safeParse(data).data },
+  inputProblem: ({ angle_deg }) => sameAngle(angle_deg, 0) ? 'no_rotation' : undefined,
   async prepare(input, read) {
     const { angle_deg } = input
-    if (sameAngle(angle_deg, 0)) return { status: 'blocked', reason: 'no_rotation' }
+    const problem = rotateComponent.inputProblem(input)
+    if (problem) return { status: 'blocked', reason: problem }
     const target = await editableComponent(input, read)
     if (target.status !== 'ready') return target
     const { position, rotation, side, footprint, units } = target.before

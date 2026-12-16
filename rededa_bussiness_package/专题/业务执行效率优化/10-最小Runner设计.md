@@ -15,11 +15,26 @@
 
 器件四步计划是首个验证样本，不是 Runner 的能力上限。通用计划格式和临时计划准入规则尚未确定；本决策不开放执行权限。
 
-## 离线检查范围
+## PERF-010-02｜意图表达与显式步骤（C+A，已确认）
+
+1. 工程师表达操作意图、必要参数、约束和验收要求。
+2. 工程师也可显式组织已有 Capability，不强制预先登记每种 Business 组合。
+3. 由确定性规则展开步骤，不调用模型补猜参数或规则。
+4. Runner 核心处理通用步骤，不实现 EDA 算法。
+5. Capability 统一执行不可省略的单项检查与核验。
+6. Business 或工程师计划指定跨步验收，由程序按已登记判据检查。
+7. 专业决策和综合评价交给工程师。
+8. 新增普通业务或能力原则上不改 Runner 核心。
+
+### 离线检查范围
 
 [checkComponentPlan](../../../integrations/redpcb-host/runner/component-plan.js) 是 Host 内部纯函数。Business 指定位号、带单位位移和有符号角度，定义顺序与跨步验收；本试点的固定映射随 Host 交付。Runner 只负责按顺序传递已核验结果和停止。Capability 持有查询、单位换算、取新句柄、写入和读回算法。通用 Agent Loop 不变。
 
-请求仅含 `refdes, dx, dy, unit, angle_deg`。独立的可信上下文提供 `authorized`、Business 声明的 `dependencies` 集合及 [resolveMethods](../../../integrations/redpcb-host/capabilities/runtime.js) 解析的 `methods`。测试用离线快照；未连接工程授权服务。拒绝输入携带权限、句柄或任意操作。检查全部 v1 方法和输入后返回 `validated` 与四项预览，否则只返回 `blocked` 和原因。预览不代表工具可用、目标可编辑或执行获准。板精度和近零角度等判据仍由方法在运行时检查。
+器件请求仅含 `refdes, dx, dy, unit, angle_deg`。该配方固定展开首查、移动、旋转、独立复查，不由模型选择是否省略。它与显式清单共用 [checkSequence](../../../integrations/redpcb-host/runner/sequence.js)：`{ version: 1, steps: [{ skill, version, input }] }`。外层版本标识计划格式，内层版本匹配能力方法。数组顺序表示串行顺序；仅支持非空清单和已给定的参数，不解释表达式或动态引用。
+
+可信上下文独立提供 `authorized`、允许的方法集合 `dependencies` 及 [resolveMethods](../../../integrations/redpcb-host/capabilities/runtime.js) 解析的 `methods`。校验全部方法、版本、输入及能力可选的纯参数检查 `inputProblem`，包括零位移和近零角度。返回 `validated` 与全量预览，或 `blocked` 和原因，不返回部分步骤。实际板精度仍需现场检查。
+
+当前只用离线快照。显式清单不推断业务目的，不能证明必要步骤齐备。自定义验收、跨步状态比对、现场准入和执行均未接入；预览不是执行许可。待验证的依赖见[业务样本](12-EDA典型业务流程与执行信息抽象.md)。
 
 ## 后续模拟执行协议（未实现）
 

@@ -38,8 +38,10 @@ export const moveComponent = {
   receipt(data) {
     return receipt.safeParse(data).data
   },
+  inputProblem: ({ dx, dy }) => dx === 0 && dy === 0 ? 'zero_displacement' : undefined,
   async prepare(input, read) {
-    if (input.dx === 0 && input.dy === 0) return blocked('zero_displacement')
+    const problem = moveComponent.inputProblem(input)
+    if (problem) return blocked(problem)
     const target = await editableComponent(input, read)
     if (target.status !== 'ready') return target
     const { position, rotation, side, footprint, units } = target.before

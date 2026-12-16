@@ -1,5 +1,7 @@
 # RedPCB 工程核验（可选 Host 插件）
 
+开发验证：[顺序计划校验](runner/sequence.js)与[器件配方](runner/component-plan.js)仅供离线预览，不注册工具。`node --test integrations/redpcb-host/tests/runner-plan.test.mjs` 从仓库根目录检查步骤映射和整段拒绝；通过不表示现场可执行。
+
 `pcb_current_design()` 仅在 PCB 工程侧窗的 Agent 会话里声明。它返回 MCP 核验后的 `designName` 和 `designPath`，或带原因的 `unavailable`；不修改设计。工程身份来自执行中的 Agent 和宿主会话，不接受会话 ID、路径、PID 或地址参数。普通主对话、未绑定的通用子 Agent 和无 Agent 的调用不能借用此工具。主控创建的正式工程子 Agent 需同时匹配真实主控及其持久子会话目录。专用宿主另有业务执行白名单：主控可澄清和发起工程任务；工程子 Agent 可启动自己的实例、读取完整的已启用领域 skill 目录、调用本设计能力并向主控回报。已核验工程师的文件、终端和编辑器权限取决于所属主控的权限预设；任意委派仍被拒绝。此配置不用于日常开发 DSH。工程子 Agent 用 `rededa_list_skills` 发现目录，再用 `rededa_read_skill` 按需读取正文；读取某一个 skill 不会缩减后续目录或编辑器能力。不要单独复制插件目录部署：主控正文、动作目录、技能正文和能力声明均相对仓库定位，读取失败、依赖无效或正文为空会使插件加载失败。编辑规则后重启独立 RedAgent；不需要启动 PCB 或调用全局 skill 工具。
 
 业务动作由[动作目录](../../rededa_bussiness_package/redpcb/catalog.json)登记入口、类型、生命周期和依赖；[能力声明](../../rededa_bussiness_package/redpcb/capabilities.json)只把编辑器工具归给原子技能。宿主根据动作依赖自动形成工具并集，不在能力声明中重复组合动作名。正式动作默认加载；开发场景只有 `includeDevelopmentActions: true` 时可见。仓库本地 bundle 显式打开该开关，因此 `pcb-min-loop` 可用于[一次性测试工程的编辑链路冒烟](../../rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)；未打开该开关的产品配置不暴露该动作，也不注入主控的开发场景说明。该场景不判断制造就绪或可交付。
