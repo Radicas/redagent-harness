@@ -407,3 +407,5 @@ PERF-012：升级后保留 [Host 内部工程师预检](integrations/redpcb-host
 PERF-012 工程师工具：恢复 [预览工具及定义身份检查](integrations/redpcb-host/capabilities/index.js)，重启独立 Host，绑定自主工程师后要求仅预览，确认 `rededa_preview_component_plan` 返回 `executable: false`，主控不可见。回放 `pnpm run test:snapshot snapshots/session/headless.snapshot.ts -t rededa-project-agent`。
 
 按 [Host 模拟说明](integrations/redpcb-host/README.md)恢复开发版双开关和[隔离内存板](integrations/redpcb-host/runner/simulation.js)。重启独立 Host，核对自主工程师在实例 ready、MCP 尚未重连时仍可模拟，受限模式撤下，重复模拟从同一初始状态开始；生产配置不启用 `runnerSimulation`。模拟入口不向编辑器派发工具，真实能力及预览仍要求当前绑定。
+
+升级后的研发验收参照[真实模型模拟记录](rededa_bussiness_package/专题/业务执行效率优化/实验记录/工程师驱动Runner模拟.md)：检查无历史示范时的工具选择、缺失目标停写及实际调用次数。通过[研发交接页](rededa_bussiness_package/专题/业务执行效率优化/研发主线与当前进度.md)恢复开发上下文，不注入工程师提示。
