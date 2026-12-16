@@ -2,9 +2,28 @@
 import { moveComponent } from '../capabilities/move-component.js'
 import { rotateComponent } from '../capabilities/rotate-component.js'
 import { checkSequence } from './sequence.js'
+import { isDeepStrictEqual } from 'node:util'
 
 const parameters = moveComponent.input.extend({ angle_deg: rotateComponent.input.shape.angle_deg })
 const blocked = reason => ({ status: 'blocked', reason })
+
+function matches(actual, initial, position, rotation) {
+  return actual.units === initial.units && actual.side === initial.side && actual.footprint === initial.footprint
+    && isDeepStrictEqual(actual.position, position) && actual.rotation === rotation
+}
+
+/** Compare fresh checkpoints and independent readback to verified component evidence. */
+export const componentChecks = {
+  before(index, checkpoint, steps) {
+    const initial = steps[0].result
+    const position = index === 1 ? initial.position : steps[1].result.evidence.after
+    if (!matches(checkpoint, initial, position, initial.rotation)) return 'placement_changed'
+  },
+  final([first, moved, rotated, last]) {
+    if (last.result.refdes !== first.result.refdes || !matches(last.result, first.result,
+      moved.result.evidence.after, rotated.result.evidence.after)) return 'final_mismatch'
+  },
+}
 
 /**
  * Check a fixed segment against a trusted snapshot. Success never authorizes execution.

@@ -16,6 +16,10 @@ import { registerCapabilities } from '../capabilities/index.js'
 import { prepareMinLoop } from '../min-loop.js'
 import { resolveMethods } from '../capabilities/runtime.js'
 import { findComponent } from '../capabilities/find-component.js'
+import { moveComponent } from '../capabilities/move-component.js'
+import { rotateComponent } from '../capabilities/rotate-component.js'
+import { checkComponentPlan, componentChecks } from '../runner/component-plan.js'
+import { runSequence } from '../runner/pilot.js'
 import { mergeCopper } from '../capabilities/merge-copper.js'
 import { copperEditor, mergeRequest } from './copper-editor.mjs'
 import { registerPerformance } from '../performance/host.js'
@@ -84,7 +88,8 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
       autonomousAccess: () => allowed(child), reserveWrite: (...args) => f.runtime.reserveWrite(...args),
     })
     await ctx.plugin({ inject: ['tools', 'agents', 'storageDomain'], async apply(inner) {
-      f.runtime = await registerCapabilities(inner, { actions: f.actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install })
+      f.runtime = await registerCapabilities(inner, { actions: f.actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install,
+        checkPrepared: (exec, checkpoint) => f.guards.get(exec.callId)?.(checkpoint) })
       registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
       registerBusinessPolicy(inner, {
         isManagedChild: verified, isVerifiedChild: verified, isCapabilityDefinition: f.runtime.isDefinition,
@@ -94,6 +99,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
     } })
     assert.ok(await waitForBinding(bindings, id, AbortSignal.timeout(1000), 1000, 1))
   }
+  f.guards = new Map()
   t.after(() => f.ctx.fiber.dispose())
   await f.restart()
   f.call = async (tool = name, args = mergeRequest, options = {}) => {
@@ -549,6 +555,85 @@ test('missing move receipt never leads to another relative write', async t => {
 
 const rotate = (angle_deg = 90, extra = {}) => ({ skill: 'rotate-component', input: { refdes: 'U1', angle_deg, ...extra } })
 const spin = 'ecad_rotate_by_token_v1'
+
+const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
+async function pilot(f, signal = new AbortController().signal) {
+  const providers = [findComponent, moveComponent, rotateComponent]
+  const selected = new Map(providers.map(method => [method.id, f.actions.get(method.id)]))
+  const methods = resolveMethods(selected, capabilities, providers)
+  const plan = checkComponentPlan(adjustment, {
+    methods, authorized: !!f.bindings.currentSession(id) && f.runtime.available(f.child), dependencies: new Set(selected.keys()),
+  })
+  const toolStep = ToolStep.capture(f.ctx.tools, f.child)
+  return runSequence(plan, {
+    signal, checks: componentChecks,
+    admission: f.runtime.captureAdmission({ agent: f.child, toolStep }),
+    async dispatch({ skill, input }, index, guard) {
+      const callId = `pilot-${index}`
+      f.guards.set(callId, guard)
+      try {
+        return await f.call(name, { skill, input }, { signal, toolStep, callId })
+      } finally { f.guards.delete(callId) }
+    },
+  })
+}
+
+for (const [scenario, expected, writes] of [
+  ['normal', 'verified', 2], ['drift', 'placement_changed', 1],
+  ['lost-receipt', 'invalid_write_receipt', 2], ['final-mismatch', 'final_mismatch', 2],
+  ['cancel', 'cancelled', 1], ['missing-tool', 'required_tool_unavailable', 0],
+  ['disconnect', 'binding_changed', 1], ['reassign', 'project_changed', 1],
+]) {
+  test(`Runner simulation: ${scenario}`, async t => {
+    const f = await fixture(t)
+    const stop = new AbortController()
+    if (scenario === 'missing-tool') {
+      f.editor.tools.splice(f.editor.tools.findIndex(tool => tool.rawName === spin), 1)
+      await f.restart()
+    }
+    let reads = 0
+    f.editor.intercept = (tool, data) => {
+      if (tool === lookup) {
+        reads++
+        if (scenario === 'drift' && reads === 4) data.objects[0].position = [1, 2]
+        if (scenario === 'final-mismatch' && reads === 6) data.objects[0].rotation = 45
+      }
+      if (tool === spin && scenario === 'lost-receipt') return {}
+      return data
+    }
+    if (['cancel', 'disconnect', 'reassign'].includes(scenario)) {
+      const call = f.call
+      f.call = async (...args) => {
+        const result = await call(...args)
+        if (result.skill === 'move-component') {
+          if (scenario === 'cancel') stop.abort()
+          if (scenario === 'disconnect') f.bindings.dispose(id)
+          if (scenario === 'reassign') f.assignment.action = 'other'
+        }
+        return result
+      }
+    }
+    const report = await pilot(f, stop.signal)
+    const submissions = f.editor.calls.filter(tool => [translate, spin].includes(tool))
+    t.diagnostic(`模拟 ${scenario}: ${report.steps.map(step => step.status).join(' → ')} | 整段 ${report.status} ${report.reason ?? ''} | 写入 ${submissions.length} | 模拟器内部 ${f.editor.position} mils / ${f.editor.rotation}°`)
+    assert.equal(report.reason ?? report.status, expected)
+    assert.deepEqual(submissions, [translate, spin].slice(0, writes))
+    assert.equal(report.steps.length, 4)
+    if (scenario === 'normal') {
+      assert.equal(reads, 6)
+      assert.deepEqual(report.steps[3].result.position, [5142.5, 4447.5])
+      assert.equal(report.steps[3].result.rotation, 270)
+      assert.ok(report.steps.every(step => step.status === 'verified' && step.elapsedMs >= 0))
+    } else if (scenario === 'lost-receipt') {
+      assert.equal(report.status, 'unknown')
+      await f.restart()
+      assert.equal((await pilot(f)).reason, 'design_locked')
+      assert.equal(f.editor.calls.filter(tool => tool === spin).length, 1)
+    } else if (scenario === 'missing-tool') assert.deepEqual(f.editor.calls, [])
+    else if (scenario === 'final-mismatch') assert.equal(report.status, 'unverified')
+    else assert.equal(report.steps[3].status, 'not_started')
+  })
+}
 
 test('a resumed child sees the capability only after both live binding and instance recovery', async t => {
   const f = await fixture(t)

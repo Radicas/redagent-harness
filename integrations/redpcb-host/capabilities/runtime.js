@@ -85,7 +85,7 @@ function plan(ctx, exec, entry, method, input, resume) {
  * @param options - project access, current editor bindings, trusted methods and timing policy.
  * @returns execution, write admission, supervision and shutdown operations.
  */
-export async function openCapabilityRuntime(ctx, { projectState, bindings, methods, allowed, timeoutMs, pollMs }) {
+export async function openCapabilityRuntime(ctx, { projectState, bindings, methods, allowed, timeoutMs, pollMs, checkPrepared }) {
   const domain = await ctx.storageDomain.open({
     name: 'rededa_capability_runs', version: 1, tables: { latest: { valueSchema: state } },
   })
@@ -106,6 +106,35 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
 
   function designLocked(id) {
     return closing.signal.aborted || active.has(id) || pending(latest.get(id))
+  }
+
+  // Inspect a captured session only. A disconnected editor must not be reopened for a preview.
+  function captureAdmission(exec) {
+    const id = exec.agent.id
+    const session = bindings.currentSession(id)
+    const identity = () => {
+      const project = projectState.project(id)
+      return [designIdOf(id), project?.controllerSessionId, project?.designPath, project?.assignment]
+    }
+    const expected = structuredClone(identity())
+    return steps => isDeepStrictEqual(identity(), expected) ? checkSteps(steps, exec, session) : 'project_changed'
+  }
+
+  function checkSteps(steps, exec, session) {
+    const { agent } = exec
+    if (!available(agent)) return 'autonomous_project_required'
+    if (designLocked(designIdOf(agent.id))) return 'design_locked'
+    const project = projectState.project(agent.id)
+    if (!session || bindings.currentSession(agent.id) !== session) return 'binding_changed'
+    const entry = readyBinding(agent.id, project)
+    if (!entry || bindings.currentSession(agent.id) !== session) return 'binding_not_ready'
+    for (const step of steps) {
+      const method = methods.get(step.skill)
+      if (!method || method.version !== step.version) return 'method_mismatch'
+      if (method.enabled && !method.enabled(project.assignment)) return 'scenario_not_enabled'
+      const planned = plan(ctx, exec, entry, method, step.input, false)
+      if (!planned.steps) return planned.reason
+    }
   }
 
   // Only the exact nested dispatch can consume the write permit. A wrapper retry cannot consume it twice.
@@ -215,6 +244,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     if (!resume) {
       const prepared = await method.prepare(input, read, { assignment: project.assignment, previous })
       if (prepared.status !== 'ready') return prepared
+      const mismatch = checkPrepared?.(exec, prepared.checkpoint)
+      if (mismatch) return blocked(mismatch)
       const write = planned.steps.get(method.write)
       if (write.args === undefined) {
         if (!accepts(write.definition, prepared.writeArgs)) return blocked('incompatible_schema')
@@ -289,7 +320,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
 
   return {
     available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
-    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod,
+    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, captureAdmission,
     async close() {
       closing.abort()
       await Promise.allSettled([...active.values()].map(run => run.completion))
