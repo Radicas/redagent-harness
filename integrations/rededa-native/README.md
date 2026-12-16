@@ -6,3 +6,15 @@
 2. 将完整的 `r_red_agent_plugin` 子目录分别放入 `C:\RedEDA\3.0\HOME\product\plugins` 和 `C:\RedEDA\3.0\RedECAD\product\plugins`。已有同名目录时先核对来源，切勿覆盖。正常退出后再启动目标产品，不对运行中的实例热加载。
 3. 在 `%LOCALAPPDATA%\RedAgent\probe` 按文件检查新记录。每个插件实例独立写入一份 JSONL。按 UTC 时间、PID 和进程名区分宿主；新实例应先出现 `initialize`，再按同一个非空 context 编号检查 `assembled`、`post_assembled`，正常关闭后检查 `destroy`。上下文只记录类型和局部序号，不代表已绑定设计。没有记录时核对产品日志和插件启用状态，不把宿主正常启动当作加载成功。
 4. 回退时关闭相关产品，将本次新增的两个 `r_red_agent_plugin` 目录移到插件搜索路径之外，再启动并确认不再产生新实例日志。原 Copilot 无需恢复。
+
+## 02｜只读窗口观测
+
+仅在目标进程启动时传入 `REDAGENT_PROBE_UI=1`，不要全局设置。普通启动仍只记生命周期。仓库启动器过滤环境变量，测试 RedPCB 时需在 `createNativeAction` 注入的 `start` 中将该变量加入 `spec.env`，不放宽生产启动器。`post_assembled` 的 `ui` 字段记录主窗口类型、成员名、部分方法的参数名、每类控件数量和首次出现的祖先类型（最多六层）。不记录路径值、标题、URL 或聊天内容。观测上限 5000 个对象，`truncated` 为真或存在 `error` 时不能推断控件缺失。
+
+2026-12-16，RedEDA 3.0 R3，两轮 Home 和临时空板 RedPCB 实测均完成装配和销毁。第二轮 Home 遍历 43 个对象，PCB 遍历 3980 个，均未截断。以下仅描述装配时刻，不代表窗口打开后的最终布局。
+
+- 两端的 `RContext.main_window` 均为 `UIREDEDAEditor → RDockMainWindow → QMainWindow`。上下文暴露 `product_type`、`board_id`、`board_path`、`cmd_manager`、`message_bus` 等名称。两端 `board_path` 都是非空字符串，不能凭此确认工程身份。
+- 两端均有 `create_dock_widget(embedded_widget, title, area, horizontal_size, vertical_size, state, modify)`、`add_dock_widget(area, dock_widget, state)`、`add_dock_widget_tab(area, dock_widget, state)`、`get_dock_list()`、`show_dock_widget(widget_title)` 和 `close_dock_widget(widget_title)`。只核对参数名，未调用，枚举、默认值、所有权和布局持久化行为待验证。
+- 两端各有四个 `RDockWidgetTabBar`。PCB 有六个 `RDockWidget`，可见 `set_widget(widget)`；Home 此时未观察到 `RDockWidget`。两端各有一个 `r_cef_plugin.views.r_cef_view.RCefView` 直接挂在主窗口下，观察到 `set_dispatcher`、`set_service`、`set_model`，未确认页面加载接口或 Copilot 归属。
+
+下一步先用独立静态控件验证 PCB 面板的创建、关闭和布局回退；不要复用或替换现有 CEF 实例。Home 的 AI 区域需单独确认宿主位置。
