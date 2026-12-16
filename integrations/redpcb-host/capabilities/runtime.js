@@ -90,6 +90,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     name: 'rededa_capability_runs', version: 1, tables: { latest: { valueSchema: state } },
   })
   const latest = domain.table('latest')
+  // Controller-specific children share one durable checkpoint and one in-flight operation per design.
+  const designIdOf = childId => projectState.designIdOf?.(childId) ?? childId
   const active = new Map()
   const closing = new AbortController()
   const available = agent => !closing.signal.aborted && allowed(agent)
@@ -102,15 +104,16 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       && key(entry.designPath) === key(project.designPath)) return entry
   }
 
-  function locked(id) {
+  function designLocked(id) {
     return closing.signal.aborted || active.has(id) || pending(latest.get(id))
   }
 
   // Only the exact nested dispatch can consume the write permit. A wrapper retry cannot consume it twice.
   async function reserveWrite(exec, args) {
-    const id = exec.agent.id
+    const id = designIdOf(exec.agent.id)
     const run = active.get(id)
-    if (!run) return locked(id) ? undefined : () => !locked(id)
+    if (!run) return designLocked(id) ? undefined : () => designIdOf(exec.agent.id) === id && !designLocked(id)
+    if (run.childId !== exec.agent.id) return
     const permit = run.permit
     if (!permit || permit.id !== exec.callId || permit.definition !== exec.definition || !isDeepStrictEqual(permit.args, args)
       || !run.live() || permit.prior !== run.record) return
@@ -127,7 +130,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     return run.live
   }
 
-  function status(id) {
+  function status(childId) {
+    const id = designIdOf(childId)
     const row = latest.get(id)
     if (active.has(id)) return { phase: 'running' }
     if (!row) return
@@ -143,13 +147,13 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     if (!entry) return blocked('binding_not_ready')
     const session = bindings.currentSession(id)
     const signal = AbortSignal.any([exec.signal, closing.signal, AbortSignal.timeout(timeoutMs)])
-    const previous = latest.get(id)
+    const previous = latest.get(run.designId)
     const resume = pending(previous)
     if (method.enabled && !method.enabled(project.assignment)) {
       return resume ? unknown('scenario_not_enabled') : blocked('scenario_not_enabled')
     }
     if (resume) {
-      if (previous.project !== id || previous.controller !== project.controllerSessionId || previous.design !== key(entry.designPath)
+      if (previous.project !== run.designId || previous.controller !== project.controllerSessionId || previous.design !== key(entry.designPath)
         || !isDeepStrictEqual(previous.editor, entry.editor)) return unknown('editor_changed')
       if (method.query !== undefined || previous.skill !== method.id || previous.version !== method.version || !isDeepStrictEqual(previous.input, input)) {
         return unknown('different_operation_pending')
@@ -160,7 +164,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       run.record = previous
     }
     const assignment = JSON.stringify(project.assignment)
-    run.live = () => !signal.aborted && active.get(id) === run && available(agent) && bindings.currentSession(id) === session
+    run.live = () => !signal.aborted && active.get(run.designId) === run && available(agent) && designIdOf(id) === run.designId
+      && bindings.currentSession(id) === session
       && JSON.stringify(projectState.project(id).assignment) === assignment
     const planned = plan(ctx, exec, entry, method, input, resume)
     if (!planned.steps) return resume ? unknown(planned.reason) : planned
@@ -216,7 +221,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
         write.args = prepared.writeArgs
       }
       const row = {
-        project: id, controller: project.controllerSessionId, design: key(entry.designPath), editor: entry.editor,
+        project: run.designId, controller: project.controllerSessionId, design: key(entry.designPath), editor: entry.editor,
         assignment: createHash('sha256').update(assignment).digest('hex'), call: exec.callId, skill: method.id, version: method.version, input,
         checkpoint: method.checkpoint.parse(prepared.checkpoint), phase: 'pending',
       }
@@ -233,7 +238,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
         const receipt = method.receipt(data, input, row.checkpoint, prior?.receipt)
         if (!receipt) return unknown('invalid_write_receipt')
         run.record = { ...run.record, receipt: method.receiptSchema.parse(receipt), trace }
-        await latest.put(id, run.record)
+        await latest.put(run.designId, run.record)
       }
     }
     const result = await method.verify(run.record, read, { signal, pollMs })
@@ -253,7 +258,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     if (run.record) {
       const { reason: _priorFailure, ...record } = run.record
       try {
-        await latest.put(exec.agent.id, { ...record, phase: result.status, trace: run.trace,
+        await latest.put(run.designId, { ...record, phase: result.status, trace: run.trace,
           ...(result.reason ? { reason: result.reason } : {}), ...(result.evidence ? { evidence: result.evidence } : {}) })
       } catch (error) {
         console.warn(`RedEDA ${method.id}: verification checkpoint unavailable`, error)
@@ -268,9 +273,9 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     const input = method?.input.safeParse(args.input)
     if (!input?.success || Object.keys(args).length !== 2) return blocked('invalid_input')
     if (!available(exec.agent)) return blocked('autonomous_project_required')
-    const id = exec.agent.id
+    const id = designIdOf(exec.agent.id)
     if (active.has(id)) return blocked('capability_busy')
-    const run = { trace: [] }
+    const run = { designId: id, childId: exec.agent.id, trace: [] }
     active.set(id, run)
     try {
       run.completion = settle(method, input.data, exec, run)
@@ -284,7 +289,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
 
   return {
     available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
-    reserveWrite, locked, status, invokeMethod,
+    reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod,
     async close() {
       closing.abort()
       await Promise.allSettled([...active.values()].map(run => run.completion))

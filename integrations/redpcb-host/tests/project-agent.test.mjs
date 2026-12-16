@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { attachProject, isAssignedProjectChild, isProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle } from '../project-agent.js'
 import { rededaDesignIdentity } from '../identity.mjs'
+import { createProjectState } from '../project-state.js'
 
 const designPath = 'C:/board/5.rpcb'
 const { id } = await rededaDesignIdentity(designPath)
@@ -124,10 +125,10 @@ test('project task lifecycle records completed, interrupted, and failed terminal
   ])
 })
 
-test('only the original controller can resume the durable project child', async () => {
+test('a resident engineer cannot be replaced by another controller', async () => {
   const f = fixture()
   await f.attach()
-  assert.equal((await f.attach(f.other)).reason, 'parent_conflict')
+  assert.equal((await f.attach(f.other)).reason, 'project_busy')
   f.byId.delete(id)
   const restored = await f.attach()
   assert.equal(restored.action, 'restored')
@@ -137,6 +138,72 @@ test('only the original controller can resume the durable project child', async 
   assert.deepEqual(f.sequence, ['assign', 'start', 'assign', 'send'])
   f.catalog.length = 0
   assert.equal((await f.attach()).reason, 'identity_conflict')
+})
+
+test('a new controller schedules two cold designs through isolated children and restores its own address', async () => {
+  const f = fixture()
+  const old = await f.attach()
+  f.byId.delete(old.sessionId)
+  f.byId.delete(f.root.id)
+  const secondPath = 'C:/board/6.rpcb'
+  const second = await rededaDesignIdentity(secondPath)
+  f.headers.set(second.id, { header: { ...f.headers.get(id).header, parentSession: 'another-root' } })
+  const catalog = []
+  const routes = []
+  const records = new Map()
+  const state = createProjectState({ table: () => ({
+    entries: () => records.entries(), get: key => records.get(key),
+    put: async (key, value) => records.set(key, value),
+    update: async (key, change) => records.set(key, change(records.get(key))),
+  }) })
+  const originalCatalog = [...f.catalog]
+  f.ctx.sessionProjections.snapshot = session => ({ values: { subagentCatalog: session === f.root.session ? originalCatalog : catalog } })
+  const start = f.ctx.subagents.startActivation
+  f.ctx.subagents.startActivation = async spec => {
+    assert.equal(spec.parent, f.other)
+    assert.equal(spec.delivery, 'parent')
+    const activation = await start(spec)
+    catalog.push(f.catalog.at(-1))
+    return activation
+  }
+  const sent = []
+  f.ctx.subagents.sendMessage = async (parent, childId) => { sent.push([parent.id, childId]); return 'accepted' }
+  const dispatch = (path, locked = () => false) => attachProject({ ctx: f.ctx, agent: f.other, designPath: path,
+    signal: new AbortController().signal, assignment, projectState: state, locked, publishRoute: async route => routes.push(route) })
+  assert.equal((await dispatch(designPath, key => key === id)).reason, 'pending_capability')
+  assert.equal(f.starts.length, 1)
+  const a = await dispatch(designPath)
+  const b = await dispatch(secondPath)
+  assert.equal(a.status, 'assigned')
+  assert.equal(b.status, 'assigned')
+  assert.equal(a.designId, id)
+  assert.equal(b.designId, second.id)
+  assert.notEqual(a.sessionId, old.sessionId)
+  assert.notEqual(a.sessionId, b.sessionId)
+  assert.equal(f.headers.get(id).header.parentSession, f.root.id)
+  assert.deepEqual(routes.map(r => r.designId), [id, second.id])
+  assert.equal(routes[0].childId, a.sessionId)
+  f.byId.delete(a.sessionId)
+  await state.setTaskPhase(a.sessionId, 'completed')
+  const restored = await dispatch(designPath)
+  assert.equal(restored.action, 'restored')
+  assert.deepEqual(sent, [[f.other.id, a.sessionId]])
+  assert.equal(f.starts.length, 3)
+  await state.setTaskPhase(a.sessionId, 'completed')
+  const warning = await attachProject({ ctx: f.ctx, agent: f.other, designPath, signal: new AbortController().signal,
+    assignment, projectState: state, publishRoute: async () => { throw Error('write failed') } })
+  assert.equal(warning.status, 'assigned')
+  assert.equal(warning.warning, 'companion_route_unavailable')
+  assert.equal(sent.length, 2)
+  await state.setTaskPhase(a.sessionId, 'completed')
+  f.byId.set(f.root.id, f.root)
+  const returned = await attachProject({ ctx: f.ctx, agent: f.root, designPath, signal: new AbortController().signal,
+    assignment, projectState: state, publishRoute: async route => routes.push(route) })
+  assert.equal(returned.sessionId, old.sessionId)
+  assert.deepEqual(sent.at(-1), [f.root.id, old.sessionId])
+  assert.equal(state.project(a.sessionId), undefined)
+  assert.deepEqual(state.list(f.other.id).map(p => p.childSessionId), [b.sessionId])
+  assert.equal(routes.at(-1).childId, old.sessionId)
 })
 
 test('legacy ordinary sessions require explicit migration and are never adopted', async () => {

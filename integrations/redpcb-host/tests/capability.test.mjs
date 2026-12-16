@@ -61,7 +61,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }) {
   const child = { id, session: { id, header: { origin: 'subagent', parentSession: controller.id } } }
   const f = { editor, child, controller, mode: 'autonomous', config, root, install: t.mock.fn(async () => ({ root })),
     actions, assignment: { action: 'open' } }
-  const projectState = {
+  const projectState = f.projectState = {
     mode: () => f.mode,
     project: () => ({ controllerSessionId: controller.id, designPath, instance: f.instance ?? { phase: 'ready' }, assignment: f.assignment }),
   }
@@ -498,6 +498,30 @@ test('a successful move receipt cannot substitute for the expected coordinates',
   assert.equal(result.reason, 'move_readback_mismatch')
   assert.equal(f.runtime.locked(id), true)
   assert.deepEqual(f.editor.calls, [lookup, list, translate, lookup])
+})
+
+test('a routed child shares the design lock and checkpoint across restart without replaying its write', async t => {
+  const f = await fixture(t)
+  const design = `rededa-${'a'.repeat(64)}`
+  const sibling = `rededa-${'c'.repeat(64)}`
+  f.projectState.designIdOf = child => child === id || child === sibling ? design : undefined
+  const initial = f.editor.reply(lookup, { name: 'U1' })
+  let running
+  f.editor.intercept = (tool, data) => {
+    if (tool === translate) running = f.runtime.status(design)
+    return tool === lookup ? initial : data
+  }
+  assert.equal((await f.call(name, move())).status, 'unverified')
+  assert.deepEqual(running, { phase: 'running' })
+  assert.equal(f.runtime.locked(design), true)
+  await f.restart()
+  assert.equal(f.runtime.status(sibling).phase, 'unverified')
+  assert.equal(await f.runtime.reserveWrite({ agent: { id: sibling } }, {}), undefined)
+  f.editor.intercept = undefined
+  assert.equal((await f.call(name, move())).status, 'verified')
+  assert.equal(f.runtime.locked(design), false)
+  assert.equal(f.runtime.status(design).phase, 'verified')
+  assert.deepEqual(f.editor.calls, [lookup, list, translate, lookup, lookup])
 })
 
 test('a changed angle blocks editing even with the right coordinates; restart verifies without moving again', async t => {

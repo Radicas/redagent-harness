@@ -1,5 +1,5 @@
 /** Bind one durable RedEDA project child to its exact controller, workspace, and assignment. */
-import { rededaDesignIdentity } from './identity.mjs'
+import { executionId, rededaDesignIdentity } from './identity.mjs'
 
 const key = value => typeof value === 'string' ? value.replaceAll('\\', '/').toLowerCase() : undefined
 const projectLabel = id => `RedPCB project ${id}`
@@ -112,15 +112,33 @@ async function markAssignmentFailure(projectState, id, code) {
 }
 
 /** Create or resume the exact durable child and deliver the full project assignment. */
-export async function attachProject({ ctx, agent, designPath, signal, assignment, projectState, reportToController = false, timings }) {
+export async function attachProject({ ctx, agent, designPath, signal, assignment, projectState, reportToController = false, timings,
+  locked = () => false, publishRoute }) {
   if (!agent || ctx.agents.get(agent.id) !== agent || agent.session.id !== agent.id || agent.session.header.origin || projectId(agent.id)) {
     return unavailable('not_controller')
   }
-  const { id, cwd } = await rededaDesignIdentity(designPath)
+  const { id: designId, cwd } = await rededaDesignIdentity(designPath)
   const registry = ctx.workspaceRegistry
   signal.throwIfAborted()
+  const header = async childId => ctx.sessions.get(childId)?.header ?? (await ctx.sessionPersistence.stat(childId, { signal }))?.header
+  const original = await header(designId)
+  const current = projectState.design?.(designId)
+  const previousId = current?.childSessionId ?? designId
+  const switching = (current?.controllerSessionId ?? original?.parentSession ?? agent.id) !== agent.id
+  const canSwitch = () => !signal.aborted && ctx.agents.get(agent.id) === agent && !ctx.agents.get(previousId)
+    && !locked(designId) && (projectState.design?.(designId)?.childSessionId ?? designId) === previousId
+  if (registry.archivedSessionIds.includes(designId) || registry.archivedSessionIds.includes(previousId)) return unavailable('archived')
+  if (original && key(original.cwd) !== key(cwd)) return unavailable('directory_conflict')
+  if (original && !original.origin) return unavailable('legacy_session_requires_migration')
+  if (original && (original.origin !== 'subagent' || !original.parentSession || original.isSeeded || original.delegationDepth !== 1)) {
+    return unavailable('identity_conflict')
+  }
+  if (switching && assignment.action !== 'open') return unavailable('already_exists')
+  if (switching && locked(designId)) return unavailable('pending_capability')
+  if (switching && !canSwitch()) return unavailable('project_busy')
+  const id = original && original.parentSession !== agent.id ? executionId(designId, agent.id) : designId
   if (registry.archivedSessionIds.includes(id)) return unavailable('archived', id)
-  const record = ctx.sessions.get(id)?.header ?? (await ctx.sessionPersistence.stat(id, { signal }))?.header
+  const record = id === designId ? original : await header(id)
   const entry = catalogEntry(ctx, agent, id)
   if (record && key(record.cwd) !== key(cwd)) return unavailable('directory_conflict', id)
   if (record?.origin === 'subagent' && record.parentSession !== agent.id) return unavailable('parent_conflict', id)
@@ -139,19 +157,20 @@ export async function attachProject({ ctx, agent, designPath, signal, assignment
     assignment,
   }
   try {
-    await projectState.assign(persisted)
+    await projectState.assign(persisted, { designId, canSwitch })
   } catch (error) {
     const reason = ({ OWNERSHIP_CONFLICT: 'ownership_conflict', PROJECT_BUSY: 'project_busy',
-      QUESTION_PENDING: 'question_pending', PROJECT_CLOSED: 'project_closed' })[error?.code] ?? 'state_unavailable'
+      QUESTION_PENDING: 'question_pending', PROJECT_CLOSED: 'project_closed', OUTCOME_UNKNOWN: 'outcome_unknown',
+      ALREADY_EXISTS: 'already_exists' })[error?.code] ?? 'state_unavailable'
     return unavailable(reason, id)
   }
-  const result = { workspaceId: workspace.id, sessionId: id, mode: 'child', parentSessionId: agent.id, agentName: nameFor(id) }
+  const result = { designId, workspaceId: workspace.id, sessionId: id, mode: 'child', parentSessionId: agent.id, agentName: nameFor(id) }
   let action = 'restored'
   try {
     if (assignment.scenario === 'pcb-min-loop') timings?.assign(agent.id, id)
     if (!record) {
       const activation = await ctx.subagents.startActivation({ parent: agent, childId: id, cwd, workspaceFromCwd: true, name: nameFor(id),
-        label: projectLabel(id), provider: 'spawn', delivery: reportToController ? 'parent' : 'caller', maxDepth: Math.min(maxDepth ?? 1, 1), signal,
+        label: projectLabel(id), provider: 'spawn', delivery: reportToController || switching ? 'parent' : 'caller', maxDepth: Math.min(maxDepth ?? 1, 1), signal,
         prompt: [{ type: 'text', text: projectHandoff({ designPath, cwd, assignment }) }],
       })
       void activation.result.catch(async error => {
@@ -164,7 +183,12 @@ export async function attachProject({ ctx, agent, designPath, signal, assignment
         { type: 'text', text: projectHandoff({ designPath, cwd, assignment }) },
       ], { signal })
     }
-    await workspace.attachSession(id)
+    try {
+      await workspace.attachSession(id)
+      if (publishRoute) await publishRoute({ designId, childId: id, controllerId: agent.id })
+    } catch {
+      return { status: 'assigned', action, ...result, warning: 'companion_route_unavailable' }
+    }
     return { status: 'assigned', action, ...result }
   } catch {
     try { await markAssignmentFailure(projectState, id, 'CHILD_ASSIGNMENT_FAILED') }

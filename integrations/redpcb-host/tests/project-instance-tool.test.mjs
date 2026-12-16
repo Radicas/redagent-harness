@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { rededaDesignIdentity } from '../identity.mjs'
+import { executionId, rededaDesignIdentity } from '../identity.mjs'
 import { registerProjectInstanceTool } from '../project-instance-tool.js'
 import { createProjectState } from '../project-state.js'
 
@@ -20,7 +20,8 @@ function memoryDomain() {
 
 async function mount(options = {}) {
   let registry
-  const child = { id: identity.id, session: { id: identity.id,
+  const childId = options.childId ?? identity.id
+  const child = { id: childId, session: { id: childId,
     header: { origin: 'subagent', parentSession: controller.id, cwd: identity.cwd } } }
   const other = { id: `rededa-${'b'.repeat(64)}`, session: { id: `rededa-${'b'.repeat(64)}`,
     header: { origin: 'subagent', parentSession: controller.id, cwd: 'C:/Boards' } } }
@@ -28,7 +29,8 @@ async function mount(options = {}) {
   const sequence = []
   const state = createProjectState(memoryDomain(), { now: (() => { let value = 1; return () => value++ })() })
   await state.assign({ projectId: child.id, childSessionId: child.id, controllerSessionId: controller.id,
-    designPath, workspacePath: identity.cwd, assignment: { action: 'open', objective: 'Inspect the power tree.' } })
+    designPath, workspacePath: identity.cwd, assignment: { action: 'open', objective: 'Inspect the power tree.' } },
+  { designId: identity.id, canSwitch: () => true })
   const settings = { workspace: identity.cwd, mode: 'danger-full-access' }
   const file = options.file ?? { isFile: () => true, size: 1 }
   const ctx = {
@@ -54,6 +56,17 @@ async function mount(options = {}) {
     definition().execute(args, { agent, signal })
   return { registry, child, other, live, sequence, state, settings, execute }
 }
+
+test('a routed child reserves the physical board and binds its own session, never a different design', async () => {
+  const childId = executionId(identity.id, controller.id)
+  const f = await mount({ childId, reserve: async key => { assert.equal(key, identity.id); return async () => {} } })
+  assert.equal((await f.execute({ action: 'open', path: 'C:/Boards/wrong.rpcb' })).reason, 'design_identity_mismatch')
+  assert.equal((await f.execute()).status, 'ready')
+  assert.deepEqual(f.sequence, ['launch', 'binding'])
+  const foreign = await mount({ childId: executionId(identity.id, 'unrelated') })
+  assert.equal((await foreign.execute()).reason, 'design_identity_mismatch')
+  assert.deepEqual(foreign.sequence, [])
+})
 
 test('the launch definition belongs only to the exact managed project child', async () => {
   const fixture = await mount()

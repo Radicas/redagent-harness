@@ -53,6 +53,16 @@ function stubAdapter() {
   return { adapter, state }
 }
 
+test('a routed session discovers the physical design without sharing its tool registry', async () => {
+  const { adapter } = stubAdapter()
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), designIdOf: id => id === second ? first : id })
+  const entry = bindings.ensure(second)
+  await waitFor(() => entry.status === 'ready')
+  assert.equal(entry.designPath, 'C:/pcb/123.rpcb')
+  assert.equal(bindings.describe(first), undefined)
+  bindings.dispose(second)
+})
+
 test('each conversation exposes only its own read-only design tools and releases them with the Agent', async () => {
   const { adapter, state } = stubAdapter()
   const bindings = createBindings({ adapters: createAdapterRegistry([adapter]), authorize:()=>true })

@@ -53,6 +53,7 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
   const inputs = { read: { file_path: 'C:/inputs/netlist.txt' }, glob: { path: 'C:/business', pattern: '**/SKILL.md' } }
   let preset = 'rededa-restricted'
   let verified = true
+  let currentAddress = true
   try {
     ctx.provide('agents', { get: id => agents.get(id) })
     ctx.provide('permissionPresets', { current: session => session === root.session ? preset : 'danger-full-access' })
@@ -78,6 +79,7 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
       isManagedChild: agent => agent === child,
       isVerifiedChild: agent => verified && agent === child,
       projectCatalog: agent => agent === root ? catalog : [],
+      ownsAddress: (agent, target) => currentAddress && agent === root && target === id,
     }) } })
     await fiber
     const run = async (agent, name, args = {}) => {
@@ -147,6 +149,9 @@ test('RedAgent permits controller file inspection and keeps design tools on the 
     assert.equal(await run(child, 'ask_user_question'), false)
     agents.delete(child.id)
     assert.equal(await run(root, 'send_message', { agent: name }), true, 'cold continuation follows durable catalog')
+    currentAddress = false
+    assert.equal(await run(root, 'send_message', { agent: name }), false)
+    assert.equal(await run(root, 'interrupt_agent', { agent: name }), false)
     catalog.length = 0
     assert.equal(await run(root, 'send_message', { agent: name }), false)
     const before = calls.length

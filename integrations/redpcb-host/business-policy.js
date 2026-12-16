@@ -35,7 +35,7 @@ export function handoffEntry(entries, name) {
  * @param options - checkers for host-owned definitions, managed-child identity, and durable child catalog reads.
  */
 export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefinition = () => false, isInteractionDefinition = () => false,
-  isCapabilityDefinition = () => false, writesLocked = () => false,
+  isCapabilityDefinition = () => false, writesLocked = () => false, ownsAddress = () => false,
   isStatusDefinition = () => false, isManagedChild, isVerifiedChild, projectCatalog = agent =>
   ctx.get('sessionProjections')?.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog }) {
   // The dedicated host denies the generic skill loader. Its automatic catalog can require that very tool.
@@ -67,11 +67,11 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     if (engineer && (name === 'pcb_current_design' || name.startsWith('mcp__pcb__')) && definition && isBoundDefinition(agent, definition)) return
     if (engineer && (name === 'rededa_list_skills' || name === 'rededa_read_skill') && definition && isBusinessDefinition(agent, definition)) return
     if (engineer && name === 'rededa_ask_user' && definition && isInteractionDefinition(agent, definition)) return
-    if (name === 'send_message') {
-      if (root && handoffEntry(projectCatalog(agent), args?.agent)) return
-      if (engineer && h.origin === 'subagent' && args?.agent === 'lead') return
+    if (root && (name === 'send_message' || name === 'interrupt_agent')) {
+      const target = handoffEntry(projectCatalog(agent), args?.agent)
+      if (target && ownsAddress(agent, target.id)) return
     }
-    if (name === 'interrupt_agent' && root && handoffEntry(projectCatalog(agent), args?.agent)) return
+    if (name === 'send_message' && engineer && h.origin === 'subagent' && args?.agent === 'lead') return
     return denied
   })
 }

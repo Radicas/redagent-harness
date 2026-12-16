@@ -2,9 +2,16 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 interface RededaDesignIdentity {
-  readonly id: string
+  readonly id: SessionId
+  readonly controllerId?: SessionId
   readonly cwd: string
   readonly filename: string
+}
+
+async function rededaId(key: string): Promise<SessionId> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
+  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  return `rededa-${hex}` as SessionId
 }
 
 /** Derive the Host-compatible identity without crossing the Client package boundary. */
@@ -15,21 +22,28 @@ async function rededaDesignIdentity(designPath: string): Promise<RededaDesignIde
     || parts.slice(1).some(part => !part || /[\u0000-\u001f<>:"|?*]/u.test(part) || /[. ]$/u.test(part))) {
     throw new Error('Invalid RedEDA design path')
   }
-  const bytes = new TextEncoder().encode(`rededa-design:v1:${path.toLowerCase()}`)
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  const id = await rededaId(`rededa-design:v1:${path.toLowerCase()}`)
   const cwd = parts.length === 2 ? `${parts[0]}/` : parts.slice(0, -1).join('/')
-  return { id: `rededa-${hex}`, cwd, filename: path.slice(path.lastIndexOf('/') + 1) }
+  return { id, cwd, filename: path.slice(path.lastIndexOf('/') + 1) }
 }
 
 /**
  * Read the companion URL's design reference.
  * @param fragment - Browser fragment including the `#rededaDesign=` prefix.
- * @returns Stable Session identity and the design's working directory and filename.
+ * @returns The path-based Session or, with `rededaController`, an existing child target requiring parent verification.
+ * @throws If the path or controller is invalid or improperly encoded.
  */
-export async function designTarget(fragment: string): Promise<{ id: SessionId; cwd: string; filename: string }> {
+export async function designTarget(fragment: string): Promise<RededaDesignIdentity> {
   const prefix = '#rededaDesign='
   if (!fragment.startsWith(prefix)) throw new Error('Invalid RedEDA design path')
-  const target = await rededaDesignIdentity(decodeURIComponent(fragment.slice(prefix.length)))
-  return { ...target, id: target.id as SessionId }
+  const [path, controller, ...extra] = fragment.slice(prefix.length).split('&')
+  if (!path) throw new Error('Invalid RedEDA design path')
+  const target = await rededaDesignIdentity(decodeURIComponent(path))
+  if (controller === undefined) return target
+  const key = 'rededaController='
+  if (!controller.startsWith(key) || extra.length > 0) throw new Error('Invalid RedEDA controller')
+  const controllerId = decodeURIComponent(controller.slice(key.length))
+  if (!/^[A-Za-z0-9_-]{1,128}$/u.test(controllerId)) throw new Error('Invalid RedEDA controller')
+  const id = await rededaId(`rededa-execution:v1:${target.id}:${controllerId}`)
+  return { ...target, id, controllerId: controllerId as SessionId }
 }

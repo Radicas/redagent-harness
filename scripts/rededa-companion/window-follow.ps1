@@ -25,10 +25,10 @@ if ($ListDesigns) { Get-DesignWindows; return }
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
 $windows = @{}
 $retryAfter = @{}
-function Open-Companion($design) {
+function Open-Companion($design, $fragment) {
     $link = [uri](& "$PSScriptRoot/session-url.ps1" -DesignPath $design.Path -BaseUrl $BaseUrl.AbsoluteUri)
     if (!$link.IsAbsoluteUri -or $link.Authority -ne $BaseUrl.Authority -or $link.Scheme -ne $BaseUrl.Scheme -or $link.UserInfo -or
-        $link.Query -or $link.AbsolutePath -ne '/' -or $link.Fragment -ine ('#rededaDesign=' + [uri]::EscapeDataString($design.Path.Replace('\','/')))) { throw 'Rejected invalid or non-local design link.' }
+        $link.Query -or $link.AbsolutePath -ne '/' -or $link.Fragment -cne $fragment) { throw 'Rejected invalid or non-local design link.' }
     $info = [Diagnostics.ProcessStartInfo]::new($node)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -38,34 +38,33 @@ function Open-Companion($design) {
     foreach ($arg in @("$PSScriptRoot/auth-browser.cjs",$link.AbsoluteUri)) { $info.ArgumentList.Add($arg) }
     $process = [Diagnostics.Process]::Start($info)
     try {
-        $deadline = [datetime]::UtcNow.AddSeconds(50)
-        $read = $process.StandardOutput.ReadLineAsync()
-        $meta = $null
-        do {
-            if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { throw 'Follower stop requested.' }
-            if ($process.HasExited) { throw 'Isolated browser exited before its design session was ready. Check companion authorization.' }
-            if (!$meta -and $read.IsCompleted) {
-                $meta = $read.GetAwaiter().GetResult() | ConvertFrom-Json -ErrorAction Stop
-                if (!$meta -or $meta.pid -le 0) { throw 'Invalid browser readiness report.' }
-            }
-            if ($meta) {
-                $handle = [RededaWindows]::CompanionWindow([uint32]$meta.pid)
-                if ($handle -ne [IntPtr]::Zero) { return @{Handle=$handle; BrowserId=[uint32]$meta.pid; Process=$process; Shown=$false; Sized=$false; UserMin=$false; Rect=''} }
-            }
-            Start-Sleep -Milliseconds 100
-        } while ([datetime]::UtcNow -lt $deadline)
-        throw 'No unique verified design window appeared.'
+        # Never block route checks for other designs while Edge authenticates.
+        return @{Fragment=$fragment; Process=$process; Read=$process.StandardOutput.ReadLineAsync(); Deadline=[datetime]::UtcNow.AddSeconds(50);
+            Handle=[IntPtr]::Zero; Shown=$false; Sized=$false; UserMin=$false; Rect=''}
     } catch { $process.StandardInput.Close(); $process.Dispose(); throw }
 }
 function Has-Companion($w) {
+    if ($w.Handle -eq [IntPtr]::Zero) {
+        if ($w.Process.HasExited) { throw 'Isolated browser exited before its design session was ready. Check companion authorization.' }
+        if ([datetime]::UtcNow -ge $w.Deadline) { throw 'No unique verified design window appeared.' }
+        if (!$w.Read.IsCompleted) { return $true }
+        if (!$w.BrowserId) {
+            $meta = $w.Read.GetAwaiter().GetResult() | ConvertFrom-Json -ErrorAction Stop
+            if (!$meta -or $meta.pid -le 0) { throw 'Invalid browser readiness report.' }
+            $w.BrowserId = [uint32]$meta.pid
+        }
+    }
     if ($w.Process.HasExited) { return $false }
     $handle = [RededaWindows]::CompanionWindow($w.BrowserId)
-    if ($handle -eq [IntPtr]::Zero) { return $false }
+    if ($handle -eq [IntPtr]::Zero) { return $w.Handle -eq [IntPtr]::Zero }
     if ($handle -ne $w.Handle) { $w.Handle=$handle; $w.Rect=''; $w.Sized=$false }
     return $true
 }
 function Close-Companion($w) {
     # EOF releases only the transient guest context owned by our helper, never a pre-existing Edge window.
+    if ($w.Handle -ne [IntPtr]::Zero -and !$w.Process.HasExited -and [RededaWindows]::Pid($w.Handle) -eq $w.BrowserId) {
+        $null = [RededaWindows]::ShowWindowAsync($w.Handle,0)
+    }
     $w.Process.StandardInput.Close()
     $w.Process.Dispose()
 }
@@ -83,11 +82,24 @@ try {
         $fg = [RededaWindows]::GetForegroundWindow(); $root = [RededaWindows]::GetAncestor($fg,3)
         $fgDesign = $designs | Where-Object { $_.Handle -in @($fg,$root) -and ![RededaWindows]::IsIconic($_.Handle) } | Select-Object -First 1
 
-        # Drop companions whose editor closed or whose isolated browser exited.
+        $fragments = @{}
+        foreach ($d in $designs) {
+            try { $fragments[$d.Path] = Get-DesignFragment $d.Path }
+            catch {
+                if (!$retryAfter.ContainsKey($d.Path)) { Write-Warning 'Invalid RedEDA execution route. Waiting for the host to publish a valid route.' }
+                $retryAfter[$d.Path] = @{Fragment=$null}
+            }
+        }
+        # Discard stale guests, including those still waiting for browser readiness.
         foreach ($path in @($windows.Keys)) {
             $w = $windows[$path]
-            $owners = @($designs | Where-Object Path -EQ $path)
-            if (!(Has-Companion $w) -or !$owners.Count) { Close-Companion $w; $windows.Remove($path); $null = $openOrder.Remove($path) }
+            try {
+                if ($w.Fragment -ceq $fragments[$path] -and (Has-Companion $w)) { continue }
+            } catch {
+                Write-Warning $_.Exception.Message
+                $retryAfter[$path] = @{Fragment=$w.Fragment; Until=[datetime]::UtcNow.AddSeconds(30)}
+            }
+            Close-Companion $w; $windows.Remove($path); $null = $openOrder.Remove($path)
         }
 
         # Create the side window as soon as the design exists and its handoff released the pending lock,
@@ -95,13 +107,15 @@ try {
         foreach ($d in $designs) {
             if ([RededaWindows]::IsIconic($d.Handle)) { continue }
             $path = $d.Path
-            if (!$windows.ContainsKey($path) -and (!$retryAfter.ContainsKey($path) -or $retryAfter[$path] -le [datetime]::UtcNow) -and
+            $fragment = $fragments[$path]
+            if (!$fragment -or ($retryAfter[$path].Fragment -ceq $fragment -and $retryAfter[$path].Until -gt [datetime]::UtcNow)) { continue }
+            if (!$windows.ContainsKey($path) -and
                 !(Test-ProjectWindowPending $path (Join-Path $env:LOCALAPPDATA 'RedEDA\Companion\pending'))) {
                 try {
-                    $windows[$path] = Open-Companion $d
+                    $windows[$path] = Open-Companion $d $fragment
                     $retryAfter.Remove($path)
                     if (!$openOrder.Contains($path)) { $openOrder.Add($path) }
-                } catch { Write-Warning $_.Exception.Message; $retryAfter[$path] = [datetime]::UtcNow.AddSeconds(30) }
+                } catch { Write-Warning $_.Exception.Message; $retryAfter[$path] = @{Fragment=$fragment; Until=[datetime]::UtcNow.AddSeconds(30)} }
             }
         }
 
@@ -120,6 +134,7 @@ try {
 
         foreach ($path in @($windows.Keys)) {
             $w = $windows[$path]
+            if ($w.Handle -eq [IntPtr]::Zero) { continue }
             if (!$active -or $path -ne $active.Path) {
                 if ([RededaWindows]::IsWindowVisible($w.Handle)) { $null = [RededaWindows]::ShowWindowAsync($w.Handle,0) }
                 $w.Shown = $false; $w.UserMin = $false

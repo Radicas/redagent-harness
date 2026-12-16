@@ -19,6 +19,17 @@ test('derives the published RedEDA v1 identities from encoded browser paths',()=
   assert.equal(binding(`${host}#rededaDesign=${encodeURIComponent('D:/设计%41.rpcb')}`).id,
     'rededa-8a4fe89e9040fd2b277597bef3dd6292a116fd22d6d5175bff3c3462d99c34fc')
 })
+test('binds the exact controller execution without treating encoded path characters as parameters',()=>{
+  const link='http://127.0.0.1:3081/#rededaDesign='+encodeURIComponent('C:/Repos/EDA_Designs/RedEDADesign/123.rpcb')
+  const routed=binding(link+'&rededaController=controller%2DB')
+  assert.equal(routed.id,'rededa-1c76bce51abb27c92c8f3bafa7b39b468eb6f234f2d58f4d9e68b4bb4b5e565f')
+  assert.equal(routed.designId,binding(link).id)
+  assert.equal(routed.cookie,binding(link).cookie)
+  assert.equal(binding(link.replace('123.rpcb','a%26rededaController%3Dx.rpcb')).name,'a&rededaController=x.rpcb')
+  for(const suffix of ['','%0A','A%26B','x&rededaController=y','x&token=test','a'.repeat(129)]) {
+    assert.throws(()=>binding(link+'&rededaController='+suffix))
+  }
+})
 test('reject credentials, nonlocal URLs and non-design paths',()=>{
   for(const value of ['http://example.org/#rededaDesign=C%3A%2Fdemo.rpcb','http://127.0.0.1/?token=test#rededaDesign=C%3A%2Fdemo.rpcb','http://127.0.0.1/#rededaDesign=relative.rpcb']) assert.throws(()=>binding(value))
 })
@@ -35,6 +46,7 @@ test('dedicated cookie authenticates guest; only a unique verified design window
   });await new Promise(r=>srv.listen(0,'127.0.0.1',r));target=binding(`http://127.0.0.1:${srv.address().port}/#rededaDesign=C%3A%2Fdemo.rpcb`)
   try{
     await assert.rejects(authorizedCookie(target,'',profile));await authorizedCookie(target,'fixture-only',profile)
+    target=binding(target.url.href+'&rededaController=controller-B')
     const cookie=await authorizedCookie(target,'',profile);assert.equal(exchanges,1)
     let stop;const stopped=new Promise(r=>{stop=r})
     await startGuest(target,cookie,async(meta,page)=>{

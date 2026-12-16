@@ -1,7 +1,7 @@
 /** Child-owned RedEDA instance launch, exact-document verification, and binding readiness. */
 import { lstat, stat } from 'node:fs/promises'
 import { win32 as path } from 'node:path'
-import { rededaDesignIdentity } from './identity.mjs'
+import { executionId, rededaDesignIdentity } from './identity.mjs'
 
 const toolName = 'rededa_project_instance'
 const pathKey = value => path.normalize(value).replaceAll('\\', '/').toLowerCase()
@@ -55,7 +55,10 @@ export function registerProjectInstanceTool(ctx, {
       }
       let identity
       try { identity = await rededaDesignIdentity(args.path) } catch { return unavailable('validate', 'invalid_path') }
-      if (identity.id !== agent.id) return unavailable('validate', 'design_identity_mismatch')
+      if (identity.id !== agent.id && (projectState.designIdOf(agent.id) !== identity.id
+        || executionId(identity.id, agent.session.header.parentSession) !== agent.id)) {
+        return unavailable('validate', 'design_identity_mismatch')
+      }
       if (!matchesWorkspace(agent, identity)) {
         return unavailable('validate', 'workspace_mismatch')
       }
@@ -114,7 +117,7 @@ export function registerProjectInstanceTool(ctx, {
         const claimed = await projectState.beginLaunch({ projectId: agent.id, childSessionId: agent.id,
           controllerSessionId: agent.session.header.parentSession, designPath: args.path, workspacePath: identity.cwd, action: args.action })
         if (!claimed) return unavailable('validate', 'assignment_mismatch', { designPath: args.path })
-        try { release = await reserve(agent.id) } catch {
+        try { release = await reserve(identity.id) } catch {
           await recordFailure(projectState, agent.id, 'RESERVATION_UNAVAILABLE')
           return unavailable('reserve', 'reservation_unavailable', { designPath: args.path })
         }

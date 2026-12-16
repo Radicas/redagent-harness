@@ -1,3 +1,17 @@
+import { createHash } from 'node:crypto'
+
+/**
+ * @param designId Stable design identity, independent of the issuing controller.
+ * @param controllerId Live root whose own child history will receive the assignment.
+ * @returns A deterministic execution address, never an authorization grant.
+ */
+export function executionId(designId, controllerId) {
+  if (!/^rededa-[a-f0-9]{64}$/u.test(designId) || !/^[A-Za-z0-9_-]{1,128}$/u.test(controllerId)) {
+    throw new RangeError('Invalid RedEDA execution identity')
+  }
+  return 'rededa-' + createHash('sha256').update(`rededa-execution:v1:${designId}:${controllerId}`).digest('hex')
+}
+
 /**
  * Derive a companion Session identity from the same local design path seen by the editor and browser.
  * @param {string} designPath Absolute Windows drive path of a saved .rpcb file, not URL encoded.

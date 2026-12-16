@@ -12,10 +12,19 @@ function binding(address) {
   const url = new URL(address)
   const prefix = '#rededaDesign='
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.pathname !== '/' || url.search || !url.hash.startsWith(prefix)) throw Error('invalid design URL')
-  const path = decodeURIComponent(url.hash.slice(prefix.length)).replaceAll('\\', '/')
+  const parts = url.hash.slice(prefix.length).split('&')
+  const path = decodeURIComponent(parts[0]).replaceAll('\\', '/')
   if (!/^[a-z]:\/(?:[^/]+\/)*[^/]+\.rpcb$/iu.test(path) || path.split('/').slice(1).some(p=> /[\u0000-\u001f<>:"|?*]|[. ]$/u.test(p))) throw Error('invalid design path')
-  const id = 'rededa-' + createHash('sha256').update('rededa-design:v1:' + path.toLowerCase()).digest('hex')
-  return {url, id, name: win32.basename(path), cookie: 'dsh-auth-' + createHash('sha256').update(url.host).digest('base64url')}
+  const designId = 'rededa-' + createHash('sha256').update('rededa-design:v1:' + path.toLowerCase()).digest('hex')
+  let id = designId
+  if (parts.length > 1) {
+    const key = 'rededaController='
+    if (parts.length !== 2 || !parts[1].startsWith(key)) throw Error('invalid design URL')
+    const controllerId = decodeURIComponent(parts[1].slice(key.length))
+    if (!/^[A-Za-z0-9_-]{1,128}$/u.test(controllerId)) throw Error('invalid controller')
+    id = 'rededa-' + createHash('sha256').update(`rededa-execution:v1:${designId}:${controllerId}`).digest('hex')
+  }
+  return {url, id, designId, name: win32.basename(path), cookie: 'dsh-auth-' + createHash('sha256').update(url.host).digest('base64url')}
 }
 
 // Only this new, auth-only data directory persists. Never import a personal or previous app profile.
@@ -118,10 +127,13 @@ async function main() {
   const target=binding(process.argv[2]),token=process.env.REDEDA_COMPANION_TOKEN
   delete process.env.REDEDA_COMPANION_TOKEN
   // Never launch Chromium with a token-bearing environment, even in its short headless authentication phase.
-  const profile=join(process.env.LOCALAPPDATA,'RedEDA','Companion','auth-v2',target.url.port||'80',target.id)
+  const profile=join(process.env.LOCALAPPDATA,'RedEDA','Companion','auth-v2',target.url.port||'80',target.designId)
   const stop=Promise.race([once(process.stdin,'end'),once(process,'SIGINT'),once(process,'SIGTERM')]);process.stdin.resume()
+  let stopped=false
+  void stop.then(()=>{stopped=true})
   const cookie=await authorizedCookie(target,token,profile)
-  try { await startGuest(target,cookie,meta=>{process.stdout.write(JSON.stringify(meta)+'\n')},stop) }
+  if(stopped)return
+  try { await startGuest(target,cookie,meta=>{if(!stopped)process.stdout.write(JSON.stringify(meta)+'\n')},stop) }
   finally {process.stdin.destroy()}
 }
 if(require.main===module)main().catch(()=>{console.error('RedEDA guest could not authorize or verify the bound local page. Check Edge, the service, and companion authorization.');process.stdin.destroy();process.exitCode=1})

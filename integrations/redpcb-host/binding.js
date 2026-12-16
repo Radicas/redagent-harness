@@ -18,6 +18,7 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  * @param directWrites - identifies managed project children whose package-declared writes need no controller approval.
  * @param autonomousAccess - checks the current owner's permission for this project session at discovery and dispatch.
  * @param reserveWrite - admits one editor mutation and returns a check for the final socket dispatch.
+ * @param designIdOf - map an authorized execution session to the stable physical design identity.
  * @param timeoutMs - budget for one discover, connect, verify, and list attempt.
  * @param retryDelayMs - quiet period before a failed binding retries.
  * @param now - clock used for the retry delay.
@@ -25,7 +26,7 @@ const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconn
  */
 export function createBindings({ adapters, allowWrites = false, tools, capabilities = new Map(), authorize, directWrites = () => false, autonomousAccess = () => false,
   supportsTool = () => true, fileOperationScope = () => undefined, onSessionClosed, ownsSession = (agent, id) => agent?.session?.id === id,
-  reserveWrite,
+  reserveWrite, designIdOf = id => id,
   timeoutMs = ATTEMPT_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS, now = () => Date.now() }) {
   const entries = new Map()
   const exposureFor = adapter => {
@@ -61,7 +62,7 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
     if (adapter === undefined) return settle(entry, 'unbound')
     let endpoint
     try {
-      endpoint = await adapter.discover(entry.sessionId, signal)
+      endpoint = await adapter.discover(designIdOf(entry.sessionId), signal)
       entry.designPath = endpoint.designPath
       entry.editor = { pid: endpoint.pid, generation: endpoint.generation, port: endpoint.port }
       const session = await adapter.open(endpoint, signal)

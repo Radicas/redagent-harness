@@ -6,11 +6,42 @@ function Get-DesignPath([string]$Title) {
     [IO.Path]::GetFullPath($Title)
 }
 
-# Match the stable rededa-design:v1 identity; the marker only defers launch and never grants access.
-function Test-ProjectWindowPending([string]$DesignPath, [string]$Directory) {
-    $key = 'rededa-design:v1:' + $DesignPath.Replace('\','/').ToLowerInvariant()
+function Get-RededaId([string]$key) {
     $hex = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($key))).ToLowerInvariant()
-    Test-Path -LiteralPath (Join-Path $Directory "rededa-$hex.lock") -PathType Leaf
+    "rededa-$hex"
+}
+
+function Get-DesignId([string]$DesignPath) {
+    Get-RededaId ('rededa-design:v1:' + $DesignPath.Replace('\','/').ToLowerInvariant())
+}
+
+# A missing route supports older hosts. An unreadable or inconsistent route must never select the original session.
+function Get-DesignFragment([string]$DesignPath) {
+    $fragment = '#rededaDesign=' + [uri]::EscapeDataString($DesignPath.Replace('\','/'))
+    $designId = Get-DesignId $DesignPath
+    $profileRoot = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh-redagent' }
+    $file = Join-Path $profileRoot "rededa-routes/$designId.json"
+    try {
+        $text = [IO.File]::ReadAllText($file)
+    } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $fragment }
+    catch { throw 'Invalid RedEDA execution route.' }
+    $doc = $null
+    try {
+        $doc = [Text.Json.JsonDocument]::Parse($text, [Text.Json.JsonDocumentOptions]::new())
+        $route = $doc.RootElement
+        $controllerId = $route.GetProperty('controllerId').GetString()
+        $childId = $route.GetProperty('childId').GetString()
+        if ($route.GetProperty('designId').GetString() -cne $designId -or $controllerId -cnotmatch '\A[A-Za-z0-9_-]{1,128}\z') { throw 'Invalid route fields.' }
+        if ($childId -ceq $designId) { return $fragment }
+        if ($childId -cne (Get-RededaId "rededa-execution:v1:${designId}:${controllerId}")) { throw 'Unexpected child.' }
+        $fragment + '&rededaController=' + [uri]::EscapeDataString($controllerId)
+    } catch { throw 'Invalid RedEDA execution route.' }
+    finally { if ($doc) { $doc.Dispose() } }
+}
+
+# The marker only defers launch and never grants access.
+function Test-ProjectWindowPending([string]$DesignPath, [string]$Directory) {
+    Test-Path -LiteralPath (Join-Path $Directory "$(Get-DesignId $DesignPath).lock") -PathType Leaf
 }
 
 # Dock the side window fully outside the editor, never overlapping it and never resizing the editor.

@@ -126,12 +126,16 @@ function requireMode(value) {
   return result.data
 }
 
+function sameDesign(current, next) {
+  return pathKey(current.designPath) === pathKey(next.designPath)
+    && pathKey(current.workspacePath) === pathKey(next.workspacePath)
+}
+
 function sameOwnership(current, next) {
   return current.projectId === next.projectId
     && current.childSessionId === next.childSessionId
     && current.controllerSessionId === next.controllerSessionId
-    && pathKey(current.designPath) === pathKey(next.designPath)
-    && pathKey(current.workspacePath) === pathKey(next.workspacePath)
+    && sameDesign(current, next)
 }
 
 function questionRequest(question) {
@@ -160,6 +164,32 @@ export function createProjectState(domain, options = {}) {
   const defaultMode = requireMode(options.defaultMode ?? 'autonomous')
   const now = options.now ?? Date.now
   const verifiedProjects = new Set()
+  // Only current children can address a design through the execution API.
+  const designByChild = new Map()
+  const checkRoute = (designId, childId) => {
+    const existing = designByChild.get(childId)
+    if ((existing !== undefined && existing !== designId)
+        || (childId !== designId && projects.get(childId) !== undefined)
+        || (designByChild.has(designId) && projects.get(designId) === undefined)) {
+      throw new ProjectStateError('OWNERSHIP_CONFLICT', `Ambiguous RedEDA design or child identity: ${childId}`)
+    }
+  }
+  for (const [designId, project] of projects.entries()) {
+    projectIdentity.parse(designId)
+    checkRoute(designId, project.childSessionId)
+    const question = project.pendingQuestion
+    if (question && (question.childSessionId !== project.childSessionId || question.controllerSessionId !== project.controllerSessionId)) {
+      throw new ProjectStateError('OWNERSHIP_CONFLICT', `RedEDA question does not belong to the assigned child: ${project.childSessionId}`)
+    }
+    designByChild.set(project.childSessionId, designId)
+  }
+  const projectOf = childId => {
+    const designId = designByChild.get(childId)
+    if (designId === undefined) return undefined
+    const current = projects.get(designId)
+    return current?.childSessionId === childId ? current : undefined
+  }
+  const updateProject = (childId, change) => projects.update(designByChild.get(childId), change)
   let operationTail = Promise.resolve()
   const enqueue = operation => {
     const result = operationTail.then(operation)
@@ -172,7 +202,7 @@ export function createProjectState(domain, options = {}) {
     return value
   }
   const requireProject = projectId => {
-    const project = projects.get(projectId)
+    const project = projectOf(projectId)
     if (project === undefined) throw new ProjectStateError('PROJECT_NOT_FOUND', `Unknown RedEDA project: ${projectId}`)
     return project
   }
@@ -213,40 +243,87 @@ export function createProjectState(domain, options = {}) {
 
     project(projectId) {
       identity.parse(projectId)
-      return projects.get(projectId)
+      return projectOf(projectId)
+    },
+
+    design(designId) {
+      return projects.get(projectIdentity.parse(designId))
+    },
+
+    designIdOf(childId) {
+      identity.parse(childId)
+      return designByChild.get(childId)
     },
 
     isOwnershipVerified(projectId) {
       projectIdentity.parse(projectId)
-      return projects.get(projectId) !== undefined && verifiedProjects.has(projectId)
+      return projectOf(projectId) !== undefined && verifiedProjects.has(projectId)
     },
 
-    async assign(input) {
+    /** Without routing, retain the existing owner. Routed opens claim only idle designs. */
+    async assign(input, routing) {
       const assignment = assignmentIdentity.parse(input)
+      const routedId = routing === undefined ? undefined : projectIdentity.parse(routing.designId)
       if (assignment.projectId !== assignment.childSessionId) {
         throw new ProjectStateError('INVALID_OWNERSHIP', 'RedEDA projectId and childSessionId must match')
       }
       return await enqueue(async () => {
-        const current = projects.get(assignment.projectId)
-        if (current !== undefined && !sameOwnership(current, assignment)) {
-          throw new ProjectStateError('OWNERSHIP_CONFLICT', `RedEDA project ${assignment.projectId} already has another owner or design identity`)
+        const childId = assignment.childSessionId
+        const designId = routedId ?? designByChild.get(childId) ?? childId
+        checkRoute(designId, childId)
+        const current = projects.get(designId)
+        const switching = current !== undefined && current.controllerSessionId !== assignment.controllerSessionId
+        if (current === undefined) {
+          const path = pathKey(assignment.designPath)
+          for (const [, project] of projects.entries()) {
+            if (pathKey(project.designPath) === path) {
+              throw new ProjectStateError('OWNERSHIP_CONFLICT', `RedEDA design already has a different key: ${designId}`)
+            }
+          }
+        } else if (!sameOwnership(current, assignment)) {
+          if (!routing || !switching || current.childSessionId === childId || !sameDesign(current, assignment)
+              || assignment.assignment.action !== 'open') {
+            throw new ProjectStateError('OWNERSHIP_CONFLICT', `RedEDA project ${childId} already has another owner or design identity`)
+          }
         }
         if (current?.pendingQuestion !== undefined) {
           throw new ProjectStateError('QUESTION_PENDING', `RedEDA project ${assignment.projectId} still has a restricted question`)
         }
-        if (current?.taskPhase === 'closed' || ['closing', 'closed'].includes(current?.instance.phase)) {
+        if (current?.taskPhase === 'closed' || (!routing && ['closing', 'closed'].includes(current?.instance.phase))) {
           throw new ProjectStateError('PROJECT_CLOSED', `RedEDA project ${assignment.projectId} is closed`)
         }
-        if (['launching', 'binding'].includes(current?.instance.phase)) {
+        if (['launching', 'binding', 'closing'].includes(current?.instance.phase)) {
           throw new ProjectStateError('PROJECT_BUSY', `RedEDA project ${assignment.projectId} is changing instance state`)
         }
+        if (routing && current) {
+          if (current.instance.phase === 'unknown') {
+            throw new ProjectStateError('OUTCOME_UNKNOWN', `RedEDA design ${designId} has an unknown native outcome`)
+          }
+          if (assignment.assignment.action !== 'open') {
+            throw new ProjectStateError('ALREADY_EXISTS', `RedEDA design ${designId} already exists`)
+          }
+          if (!['completed', 'failed'].includes(current.taskPhase) || routing.canSwitch() !== true) {
+            throw new ProjectStateError('PROJECT_BUSY', `RedEDA design ${designId} is still in use`)
+          }
+        }
         const updatedAt = time()
-        const next = current === undefined
+        const next = current === undefined || routing !== undefined
           ? { ...assignment, taskPhase: 'assigned', instance: { phase: 'not-started' }, assignedAt: updatedAt, updatedAt }
           : { ...current, assignment: assignment.assignment, taskPhase: 'assigned', updatedAt }
         projectRecord.parse(next)
-        await projects.put(assignment.projectId, next)
-        verifiedProjects.add(assignment.projectId)
+        // A cold child may wake while storage is committing the new address.
+        if (switching) designByChild.delete(current.childSessionId)
+        try {
+          await projects.put(designId, next)
+        } catch (error) {
+          if (switching) designByChild.set(current.childSessionId, designId)
+          throw error
+        }
+        if (switching) {
+          verifiedProjects.delete(current.childSessionId)
+        }
+        designByChild.set(childId, designId)
+        verifiedProjects.add(childId)
         return next
       })
     },
@@ -254,7 +331,7 @@ export function createProjectState(domain, options = {}) {
     verifyOwnership(input) {
       const candidate = ownershipIdentity.parse(input)
       if (candidate.projectId !== candidate.childSessionId) return false
-      const current = projects.get(candidate.projectId)
+      const current = projectOf(candidate.projectId)
       if (current === undefined || !sameOwnership(current, candidate)) return false
       verifiedProjects.add(candidate.projectId)
       return true
@@ -270,7 +347,7 @@ export function createProjectState(domain, options = {}) {
         if (current.pendingQuestion !== undefined && current.pendingQuestion.answer === undefined && phase !== 'waiting') {
           throw new ProjectStateError('QUESTION_PENDING', `RedEDA project ${projectId} is waiting for a restricted answer`)
         }
-        return await projects.update(projectId, project => ({ ...project, taskPhase: phase, updatedAt: time() }))
+        return await updateProject(projectId, project => ({ ...project, taskPhase: phase, updatedAt: time() }))
       })
     },
 
@@ -278,7 +355,7 @@ export function createProjectState(domain, options = {}) {
       instanceState.parse(instance)
       return await enqueue(async () => {
         requireOperableProject(projectId)
-        return await projects.update(projectId, project => ({ ...project, instance, updatedAt: time() }))
+        return await updateProject(projectId, project => ({ ...project, instance, updatedAt: time() }))
       })
     },
 
@@ -303,7 +380,7 @@ export function createProjectState(domain, options = {}) {
           throw new ProjectStateError('INSTANCE_ALREADY_ACTIVE', `RedEDA project ${candidate.projectId} already has an active instance`)
         }
         const updatedAt = time()
-        await projects.update(candidate.projectId, project => ({
+        await updateProject(candidate.projectId, project => ({
           ...project,
           taskPhase: 'working',
           instance: { phase: 'launching' },
@@ -346,7 +423,7 @@ export function createProjectState(domain, options = {}) {
           createdAt,
         }
         restrictedQuestion.parse(pendingQuestion)
-        await projects.update(projectId, project => ({ ...project, taskPhase: 'waiting', pendingQuestion, updatedAt: createdAt }))
+        await updateProject(projectId, project => ({ ...project, taskPhase: 'waiting', pendingQuestion, updatedAt: createdAt }))
         return request
       })
     },
@@ -362,7 +439,7 @@ export function createProjectState(domain, options = {}) {
         if (current.controllerSessionId !== controllerSessionId || pending?.id !== questionId) return false
         if (pending.answer !== undefined) return isDeepStrictEqual(pending.answer, answer)
         const answeredAt = time()
-        await projects.update(projectId, project => ({
+        await updateProject(projectId, project => ({
           ...project,
           taskPhase: pending.resumeTaskPhase,
           pendingQuestion: { ...pending, answer, answeredAt },
@@ -381,7 +458,7 @@ export function createProjectState(domain, options = {}) {
       return await enqueue(async () => {
         const current = requireOperableProject(projectId)
         if (current.pendingQuestion?.id !== questionId || current.pendingQuestion.answer === undefined) return false
-        await projects.update(projectId, project => {
+        await updateProject(projectId, project => {
           const { pendingQuestion: _completed, ...rest } = project
           return { ...rest, updatedAt: time() }
         })
@@ -400,5 +477,10 @@ export function createProjectState(domain, options = {}) {
 /** Open the RedEDA host state through the profile's durable storage domain. */
 export async function openProjectState(ctx, options = {}) {
   const domain = await ctx.storageDomain.open(rededaProjectStateSpec)
-  return createProjectState(domain, options)
+  try {
+    return createProjectState(domain, options)
+  } catch (error) {
+    await domain.close()
+    throw error
+  }
 }

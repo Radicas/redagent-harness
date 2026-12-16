@@ -11,7 +11,7 @@ import { registerProjectTool } from './project-tool.js'
 import { registerProjectInstanceTool } from './project-instance-tool.js'
 import { launchRedPcb } from './launcher.js'
 import { attachProject, isAssignedProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle } from './project-agent.js'
-import { reserveProjectWindow } from './reservation.js'
+import { publishProjectRoute, reserveProjectWindow } from './reservation.js'
 import { createAdapterRegistry } from './adapters/registry.js'
 import { pcbAdapter } from './adapters/pcb.js'
 import { createBindings, waitForBinding } from './binding.js'
@@ -42,6 +42,7 @@ export function apply(ctx, config = {}) {
   let checkAssignedChild = () => false
   let checkVerifiedChild = () => false
   let projectOf = () => undefined
+  let designIdOf = id => id
   let interactionDefinitionCheck = () => false
   let statusDefinitionCheck = () => false
   let authorizeExternal = () => false
@@ -53,6 +54,7 @@ export function apply(ctx, config = {}) {
     adapters: createAdapterRegistry([pcbAdapter]),
     allowWrites: config.exposeWrites === true,
     capabilities,
+    designIdOf: id => designIdOf(id),
     ownsSession: (agent, id) => bindingId(agent) === id,
     directWrites: agent => checkVerifiedChild(agent),
     reserveWrite: (exec, args) => runtime ? runtime.reserveWrite(exec, args)
@@ -78,6 +80,7 @@ export function apply(ctx, config = {}) {
 
   registerBusinessPolicy(ctx, {
     isManagedChild: agent => checkAssignedChild(agent),
+    ownsAddress: (agent, id) => projectOf(id)?.controllerSessionId === agent.id,
     isVerifiedChild: agent => checkVerifiedChild(agent),
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined
       && (definition === designDefinition || bindings.ensure(agent.id).definitions.includes(definition)),
@@ -167,7 +170,13 @@ export function apply(ctx, config = {}) {
       checkAssignedChild = agent => isAssignedProjectChild(inner, projectState, agent)
       checkVerifiedChild = agent => isVerifiedProjectChild(inner, projectState, agent)
       projectOf = id => projectState.project(id)
-      return () => { checkAssignedChild = () => false; checkVerifiedChild = () => false; projectOf = () => undefined }
+      designIdOf = id => projectState.designIdOf(id) ?? id
+      return () => {
+        checkAssignedChild = () => false
+        checkVerifiedChild = () => false
+        projectOf = () => undefined
+        designIdOf = id => id
+      }
     })
     registerProjectTaskLifecycle(inner, projectState)
     const interactionRouter = registerInteractionRouter(inner, {
@@ -189,7 +198,12 @@ export function apply(ctx, config = {}) {
         metadata: buildMetadata(actions, capabilities),
         output: createOutput(join(process.env.DSH_HOME, 'performance', 'pcb-min-loop')),
       }) : undefined
-    registerProjectTool(inner, { attach: request => attachProject({ ...request, projectState, timings }), minLoop })
+    const routes = process.env.DSH_HOME && join(process.env.DSH_HOME, 'rededa-routes')
+    registerProjectTool(inner, {
+      attach: request => attachProject({ ...request, projectState, timings, locked: methods.locked,
+        publishRoute: routes ? route => publishProjectRoute(route, routes) : undefined }),
+      minLoop,
+    })
     registerProjectInstanceTool(inner, {
       projectState,
       isManagedChild: agent => isAssignedProjectChild(inner, projectState, agent),

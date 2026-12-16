@@ -504,11 +504,14 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   private async restoreSelection(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
     if (this.designFragment !== undefined) {
-      const { id, cwd } = await designTarget(this.designFragment)
+      const { id, cwd, controllerId } = await designTarget(this.designFragment)
       this.lifetime.signal.throwIfAborted()
       const pathKey = (path: string): string => path.replaceAll('\\', '/').toLowerCase()
       if (workspaces.archivedSessionIds.includes(id)) throw new Error('The design Session is archived')
       const existing = sessions.byId[id]
+      if (controllerId !== undefined && (existing?.origin !== 'subagent' || existing.parentId !== controllerId)) {
+        throw new Error('The requested controller has no matching project Agent')
+      }
       if (existing === undefined) {
         const workspace = workspaces.items.find(item => pathKey(item.path) === pathKey(cwd)) ?? await this.workspaces.create({ path: cwd })
         this.lifetime.signal.throwIfAborted()

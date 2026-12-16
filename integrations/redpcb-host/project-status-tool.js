@@ -43,6 +43,7 @@ export function registerProjectStatusTool(ctx, { projectState, bindings, project
           const binding = bindings.describe(project.childSessionId)
           const capability = capabilityStatus?.(project.childSessionId)
           return {
+            designId: projectState.designIdOf(project.childSessionId),
             projectId: project.projectId,
             childSessionId: project.childSessionId,
             agentName: nameFor(project.projectId),

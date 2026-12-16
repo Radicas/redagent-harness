@@ -1,15 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { rededaDesignIdentity } from '../identity.mjs'
-import { reserveProjectWindow } from '../reservation.js'
+import { executionId, rededaDesignIdentity } from '../identity.mjs'
+import { publishProjectRoute, reserveProjectWindow } from '../reservation.js'
 
 const exec = promisify(execFile)
+test('companion hints contain only the current execution address and can return to the original controller', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'rededa-routes-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const { id: designId } = await rededaDesignIdentity('C:/EDA/板1.rpcb')
+  const route = { designId, controllerId: 'new-root', childId: executionId(designId, 'new-root') }
+  const read = async () => JSON.parse(await readFile(join(directory, designId + '.json'), 'utf8'))
+  await publishProjectRoute({ ...route, task: 'not for navigation' }, directory)
+  assert.deepEqual(await read(), route)
+  await assert.rejects(publishProjectRoute({ ...route, controllerId: 'other' }, directory))
+  await assert.rejects(publishProjectRoute({ ...route, designId: '../other' }, directory))
+  const original = { designId, controllerId: 'original', childId: designId }
+  await publishProjectRoute(original, directory)
+  assert.deepEqual(await read(), original)
+})
 test('only the reserved design waits until handoff is released', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'rededa-reservation-'))
   t.after(() => rm(directory, { recursive: true, force: true }))

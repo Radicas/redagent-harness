@@ -103,7 +103,7 @@ Gerber 导出的 `films[].subclasses[].subname` 可使用编辑器返回的 `ETC
 
 Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在当前工作目录新建名为 demo 的 PCB」或「打开 `D:\Boards\demo.rpcb`」。可提交完整路径，也可给文件名和可选目录；省略目录时使用主控会话的实际工作目录。主控只解析路径、保存完整任务背景并创建或恢复唯一的持久工程子 Agent，不执行文件存在性检查、窗口预留或原生启动。返回 `status: "assigned"` 表示任务已交给子 Agent，不表示编辑器或 MCP 已就绪。
 
-新建子 Agent 的首条任务要求它先调用仅受管工程子 Agent 可见的 `rededa_project_instance`，随后立即开始完整工程任务，不等待用户到侧窗重复描述。该工具重新推导设计 hash，要求它等于调用子 Agent 的 ID，并核对所属主控、持久任务、子 Agent 工作区、Windows 平台和 `danger-full-access` sandbox；通过后才检查目录和文件、预留精确设计窗口、启动或复用 RedPCB、核验实际文档并等待 MCP 绑定。实例阶段依次记录 `launching`、`binding`、`ready` 或结构化失败。恢复会话时沿用原任务的 `action` 和路径。即使文件已存在，原分配的 `create` 也不改成 `open`；`ready` 实例只重新核验绑定。启动调用已经发出但结果无法确认时记录 `unknown`，同一工具拒绝再次启动；必须先检查编辑器和目标文件，再使用后续恢复控制。
+工程师先调用 `rededa_project_instance`，再执行完整任务。宿主按路径重新计算设计标识，核对当前执行地址、主控、持久任务、工作区、Windows 平台和 `danger-full-access` sandbox，再检查文件、预留窗口、启动或复用 RedPCB 并核验绑定。恢复同一任务沿用原 `action` 和路径；`ready` 只重新核验绑定。显式 `open` 是新任务，会重新检查原生实例。启动结果未知时不允许再次启动。
 
 打开要求目标是已有普通文件；新建要求目标尚不存在，并由 RedPCB 在目标路径直接生成空白板。创建遇到已有目标会拒绝，不能改用空文件占位、直接覆盖或未经用户选择切换到打开模式。宿主等文件写盘非空后才进入绑定阶段，并用实际返回路径排除启动到错误文档。
 
@@ -113,7 +113,13 @@ Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在�
 
 `rededa_project` 派发本身不启动原生程序。两个 RedEDA 预设均提供启动原生 GUI 所需的 `danger-full-access` sandbox；单靠该 sandbox 不会授予自主权限。默认预设为 `rededa-restricted`，在所属主控会话选择 `/permission rededa-autonomous` 可启用自主权限。独立设计侧窗不是受管工程子 Agent，仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance` 或绑定编辑器工具，即使缓存了定义也会在任何原生操作前被拒绝。
 
-**首版限制：** 本机 RedEDA 3.0 R3 的原生新建在非 ASCII 路径出现了标题已显示但没有落盘的情况。因此新建需要现有本地目录、支持硬链接的卷，且完整路径只含可打印 ASCII 字符；打开已存在的设计不受 ASCII 限制，仍需匹配实际编辑器标题。子会话与侧窗共用稳定 ID，已有子会话归原主控，其他主控不能接管；宿主重启后需先打开原主控，再向冷态工程子 Agent 投递完整任务。旧版主控启动的工程会话和独立设计会话返回 `legacy_session_requires_migration`，不会被静默改造成受管子 Agent；迁移必须通过主控重新创建工程任务。
+新建需要现有本地目录、支持硬链接的卷和纯可打印 ASCII 路径；打开已有设计不受 ASCII 限制。独立设计会话仍返回 `legacy_session_requires_migration`，不自动转成受管子会话。
+
+### 跨主控调度
+
+同一独立 Host 中，主控可按完整路径对不同工程分别发起 `open`，无需先打开旧主控。稳定 `designId` 对应物理设计、窗口预留和能力检查点；`sessionId`、状态中的 `projectId` 和 `childSessionId` 对应当前执行会话。原创建者沿用原地址，其他主控按设计和主控确定各自的子会话。切回时恢复该主控自己的历史，既不复制其他主控对话，也不修改 Session 的创建关系。问题与结果由当前主控及其子会话处理。
+
+只有上轮已完成或失败、工程师不在运行、没有待处理问题、没有未决能力写入且实例状态可确认的工程才可重新分派。占用或结果未知时停止；原主控不能凭过期目录向移交后的工程发消息或中断它。任务已投递但侧窗登记失败时返回 `assigned` 和 `companion_route_unavailable`，先查任务状态，不重复派发。侧窗切换将重建临时来宾窗口，切换前保留未发草稿。
 
 ## 在独立 RedAgent 中启用
 

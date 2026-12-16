@@ -14,5 +14,5 @@ $design = Get-Item -LiteralPath $DesignPath -ErrorAction Stop
 if ($design -isnot [System.IO.FileInfo] -or $design.Extension -ine '.rpcb' -or $design.FullName -notmatch '^[A-Za-z]:\\') {
     throw 'Expected an existing local .rpcb file.'
 }
-$path = $design.FullName.Replace('\','/')
-$BaseUrl.AbsoluteUri + '#rededaDesign=' + [uri]::EscapeDataString($path)
+. "$PSScriptRoot/window-core.ps1"
+$BaseUrl.AbsoluteUri + (Get-DesignFragment $design.FullName)

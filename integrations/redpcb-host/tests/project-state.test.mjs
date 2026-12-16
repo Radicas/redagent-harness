@@ -101,6 +101,157 @@ const assignment = {
   },
 }
 
+const routing = { designId: assignment.projectId, canSwitch: () => true }
+const secondId = `rededa-${'b'.repeat(64)}`
+const second = { ...assignment, projectId: secondId, childSessionId: secondId, controllerSessionId: 'controller-two' }
+
+test('a routed child survives restore under the design key without granting access to the old child', async () => {
+  const { domain, medium } = memoryDomain()
+  const state = createProjectState(domain)
+  await state.assign(assignment)
+  await state.setTaskPhase(assignment.projectId, 'completed')
+  await state.setInstance(assignment.projectId, { phase: 'ready' })
+  const switched = await state.assign(second, routing)
+  assert.deepEqual([...medium.projects.keys()], [routing.designId])
+  assert.equal(switched.instance.phase, 'not-started')
+  assert.deepEqual(state.list(assignment.controllerSessionId), [])
+  assert.equal(state.isOwnershipVerified(assignment.projectId), false)
+  await state.close()
+
+  const reopened = createProjectState(memoryDomain(medium).domain)
+  assert.deepEqual(reopened.design(routing.designId), switched)
+  assert.deepEqual(reopened.project(secondId), switched)
+  assert.equal(reopened.designIdOf(secondId), routing.designId)
+  assert.equal(reopened.project(routing.designId), undefined)
+  assert.equal(reopened.designIdOf(routing.designId), undefined)
+  assert.equal(reopened.status(secondId).ownershipState, 'unverified')
+  const { assignment: brief, ...owner } = second
+  assert.equal(reopened.verifyOwnership({ ...owner, projectId: routing.designId, childSessionId: routing.designId }), false)
+  assert.equal(reopened.verifyOwnership(owner), true)
+  assert.equal(await reopened.beginLaunch({ ...owner, action: brief.action }), true)
+  await assert.rejects(reopened.beginLaunch({ ...owner, action: brief.action }), { code: 'PROJECT_BUSY' })
+  await reopened.setInstance(secondId, { phase: 'ready' })
+  await reopened.setTaskPhase(secondId, 'failed')
+  await reopened.assign(assignment, routing)
+  assert.equal(reopened.project(secondId), undefined)
+  assert.equal(reopened.designIdOf(assignment.projectId), routing.designId)
+  await assert.rejects(reopened.setTaskPhase(secondId, 'completed'), { code: 'PROJECT_NOT_FOUND' })
+  await assert.rejects(reopened.assign(second), { code: 'OWNERSHIP_CONFLICT' })
+  assert.equal(reopened.status(assignment.projectId).taskPhase, 'assigned')
+})
+
+test('a failed write leaves the old child verified and the queued retry rechecks live activity', async () => {
+  let fail = false
+  const { domain } = memoryDomain(undefined, { beforePut: () => {
+    if (fail) throw new Error('write failed')
+  } })
+  const state = createProjectState(domain)
+  await state.assign(assignment)
+  await state.setTaskPhase(assignment.projectId, 'completed')
+  fail = true
+  await assert.rejects(state.assign(second, routing), /write failed/u)
+  fail = false
+  let idle = true
+  const retry = state.assign(second, { ...routing, canSwitch: () => idle })
+  idle = false
+  await assert.rejects(retry, { code: 'PROJECT_BUSY' })
+  assert.equal(state.isOwnershipVerified(assignment.projectId), true)
+  assert.equal(state.designIdOf(secondId), undefined)
+  assert.equal(state.design(routing.designId).childSessionId, assignment.projectId)
+})
+
+test('neither execution address admits work while a controller change is being persisted', async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  let pause = false
+  const state = createProjectState(memoryDomain(undefined, { beforePut: async () => {
+    if (pause) { entered.resolve(); await release.promise }
+  } }).domain)
+  await state.assign(assignment)
+  await state.setTaskPhase(assignment.projectId, 'completed')
+  pause = true
+  const switching = state.assign(second, routing)
+  await entered.promise
+  try {
+    assert.equal(state.project(assignment.projectId), undefined)
+    assert.equal(state.project(secondId), undefined)
+    assert.equal(state.isOwnershipVerified(assignment.projectId), false)
+  } finally { release.resolve(); await switching }
+  assert.equal(state.isOwnershipVerified(secondId), true)
+})
+
+test('only one competing open can claim an idle design and stale writes cannot change the winner', async () => {
+  const state = createProjectState(memoryDomain().domain)
+  await state.assign(assignment, routing)
+  await state.setTaskPhase(assignment.projectId, 'completed')
+  const winner = state.assign(second, routing)
+  const loser = assert.rejects(state.assign(assignment, routing), { code: 'PROJECT_BUSY' })
+  const late = assert.rejects(state.setInstance(assignment.projectId, { phase: 'ready' }), { code: 'PROJECT_NOT_FOUND' })
+  await Promise.all([winner, loser, late])
+  assert.deepEqual(state.design(routing.designId), await winner)
+  await assert.rejects(state.assign(second, routing), { code: 'PROJECT_BUSY' })
+  await state.setInstance(secondId, { phase: 'ready' })
+  await state.setTaskPhase(secondId, 'completed')
+  assert.equal((await state.assign(second, routing)).instance.phase, 'not-started')
+})
+
+test('routing protects ongoing tasks, native transitions, and uncertain outcomes', async () => {
+  const state = createProjectState(memoryDomain().domain)
+  await state.assign(assignment)
+  for (const phase of ['assigned', 'working', 'paused', 'interrupted']) {
+    await state.setTaskPhase(assignment.projectId, phase)
+    await assert.rejects(state.assign(second, routing), { code: 'PROJECT_BUSY' })
+  }
+  await state.setTaskPhase(assignment.projectId, 'completed')
+  await assert.rejects(state.assign(second, { ...routing, canSwitch: () => false }), { code: 'PROJECT_BUSY' })
+  await assert.rejects(state.assign({ ...assignment, assignment: { action: 'create' } }, routing), { code: 'ALREADY_EXISTS' })
+  await assert.rejects(state.assign({ ...assignment, controllerSessionId: 'controller-two' }, routing), { code: 'OWNERSHIP_CONFLICT' })
+  await assert.rejects(state.assign({ ...second, assignment: { action: 'create' } }, routing), { code: 'OWNERSHIP_CONFLICT' })
+  await assert.rejects(state.assign({ ...second, designPath: 'C:/Boards/other.rpcb' }, routing), { code: 'OWNERSHIP_CONFLICT' })
+  for (const phase of ['launching', 'binding', 'closing']) {
+    await state.setInstance(assignment.projectId, { phase })
+    await assert.rejects(state.assign(second, routing), { code: 'PROJECT_BUSY' })
+  }
+  await state.setInstance(assignment.projectId, { phase: 'unknown', failureCode: 'TIMEOUT' })
+  await assert.rejects(state.assign(second, routing), { code: 'OUTCOME_UNKNOWN' })
+  await assert.rejects(state.assign(assignment, routing), { code: 'OUTCOME_UNKNOWN' })
+})
+
+test('questions stay with the current child and block handover until consumed', async () => {
+  const state = createProjectState(memoryDomain().domain)
+  const otherId = `rededa-${'c'.repeat(64)}`
+  const other = { ...assignment, designPath: 'C:/Boards/other.rpcb', projectId: otherId, childSessionId: otherId }
+  await state.assign(other)
+  await state.assign(second, routing)
+  await assert.rejects(
+    state.assign({ ...other, projectId: secondId, childSessionId: secondId }, { ...routing, designId: otherId }),
+    { code: 'OWNERSHIP_CONFLICT' },
+  )
+  await state.requestRestrictedQuestion(secondId, { id: 'q', question: 'Keep placement?' })
+  await assert.rejects(state.assign(assignment, routing), { code: 'QUESTION_PENDING' })
+  const response = { projectId: secondId, controllerSessionId: assignment.controllerSessionId, questionId: 'q', answer: { custom: 'Yes' } }
+  assert.equal(await state.answerRestrictedQuestion(response), false)
+  await assert.rejects(state.answerRestrictedQuestion({ ...response, projectId: routing.designId }), { code: 'PROJECT_NOT_FOUND' })
+  assert.equal(await state.answerRestrictedQuestion({ ...response, controllerSessionId: second.controllerSessionId }), true)
+  await state.setTaskPhase(secondId, 'completed')
+  await assert.rejects(state.assign(assignment, routing), { code: 'QUESTION_PENDING' })
+  assert.equal(state.answeredRestrictedQuestion(secondId).answer.custom, 'Yes')
+  assert.equal(await state.completeRestrictedQuestion(secondId, 'q'), true)
+  await state.assign(assignment, routing)
+  assert.equal(state.answeredRestrictedQuestion(assignment.projectId), undefined)
+  assert.equal(state.status(otherId).taskPhase, 'assigned')
+  assert.equal(state.list(assignment.controllerSessionId).length, 2)
+})
+
+test('restored child ids cannot identify two designs or shadow another design key', async () => {
+  const { domain, medium } = memoryDomain()
+  const record = await createProjectState(domain).assign(assignment)
+  medium.projects.set(secondId, { ...record, designPath: 'C:/Boards/other.rpcb' })
+  assert.throws(() => createProjectState(domain), { code: 'OWNERSHIP_CONFLICT' })
+  const thirdId = `rededa-${'c'.repeat(64)}`
+  medium.projects.set(assignment.projectId, { ...record, projectId: thirdId, childSessionId: thirdId })
+  assert.throws(() => createProjectState(domain), { code: 'OWNERSHIP_CONFLICT' })
+})
+
 test('controller mode defaults from configuration and the latest durable write wins', async () => {
   const { domain } = memoryDomain()
   const state = createProjectState(domain, { defaultMode: 'restricted', now: () => 10 })
@@ -153,6 +304,27 @@ test('project ownership and assignment survive reopen and reject a second owner'
   }), true)
   assert.equal(reopened.isOwnershipVerified(assignment.projectId), true)
   assert.equal(reopened.status(assignment.projectId).ownershipState, 'verified')
+})
+
+test('the formal domain restores the current alias and rejects a misdirected pending question', async () => {
+  const { backend, pool } = persistentBackend()
+  const host = storageContext(backend)
+  const open = () => openProjectState({ storageDomain: host.facility })
+  const first = await open()
+  await first.assign(second, routing)
+  await first.requestRestrictedQuestion(secondId, { id: 'q', question: 'Keep placement?' })
+  await first.close()
+  const rows = pool.media.get(rededaProjectStateSpec.name).tables.get('projects')
+  const question = rows.get(routing.designId).pendingQuestion
+  question.childSessionId = assignment.childSessionId
+  await assert.rejects(open(), { code: 'OWNERSHIP_CONFLICT' })
+  question.childSessionId = secondId
+  const reopened = await open()
+  assert.equal(reopened.designIdOf(secondId), routing.designId)
+  assert.equal(reopened.status(secondId).waitingForAnswer, true)
+  assert.equal(reopened.project(routing.designId), undefined)
+  await reopened.close()
+  await host.ctx.fiber.dispose()
 })
 
 test('the formal storage domain restores state across host lifecycles and refuses invalid media', async () => {

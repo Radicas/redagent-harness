@@ -196,7 +196,7 @@ class FakeWorkspaces implements IWorkspaces {
     }))
   }
 
-  declare readonly create: IWorkspaces['create']
+  readonly create = vi.fn<IWorkspaces['create']>()
   declare readonly rename: IWorkspaces['rename']
   declare readonly delete: IWorkspaces['delete']
   declare readonly insertBefore: IWorkspaces['insertBefore']
@@ -363,6 +363,44 @@ describe('RedEDA companion selection', () => {
     await vi.waitFor(() => { expect(unavailable.notify).toHaveBeenCalledOnce() })
     expect(unavailable.sessions.create).not.toHaveBeenCalled()
     expect(unavailable.sessions.retain).not.toHaveBeenCalled()
+  })
+
+  describe('controller-specific links', () => {
+    const cwd = 'C:/Repos/EDA_Designs/RedEDADesign'
+    const parentSessionId = sid('control')
+    const childSessionId = sid('rededa-42bd51b3b3703b3cfa0a6e607c1b89902eeaf922cb4d51f5982d03c3849c03f9')
+    const legacy = summary('rededa-3e3c22de56e1a2c88a393ee2646566b643f37945a5b5c85e2a8618a37bb3aaed', { cwd })
+    const child = summary(childSessionId, { origin: 'subagent', parentId: parentSessionId, cwd })
+    const address = { mode: 'continuable' as const, parentSessionId, childSessionId }
+
+    function open(rows: SessionSummary[], catalog = address, archived: SessionId[] = []) {
+      vi.stubGlobal('location', { hash: `#rededaDesign=${encodeURIComponent(`${cwd}/123.rpcb`)}&rededaController=control` })
+      return bench({ sessions: sessionState([legacy, ...rows]), workspaces: workspaceState([], archived),
+        configureSessions: (sessions) => { sessions.subagentAddress.mockReturnValue(catalog) } })
+    }
+
+    it('opens the verified execution child even when the path-only history exists', async () => {
+      const b = open([child])
+      await vi.waitFor(() => { expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(address,
+        { source: 'mainView', facets: { conversation: true } }) })
+      expect(b.sessions.refreshProjections).toHaveBeenCalledWith(parentSessionId)
+      expect(b.sessions.create).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { reason: 'missing', rows: [] },
+      { reason: 'standalone', rows: [summary(childSessionId, { cwd, parentId: parentSessionId })] },
+      { reason: 'another controller', rows: [{ ...child, parentId: sid('other') }], catalog: { ...address, parentSessionId: sid('other') } },
+      { reason: 'another directory', rows: [{ ...child, cwd: 'D:/' }] },
+      { reason: 'archived', rows: [child], archived: [childSessionId] },
+      { reason: 'catalog mismatch', rows: [child], catalog: { ...address, childSessionId: legacy.id } },
+    ])('does not create or fall back when the child is unavailable: $reason', async ({ rows, catalog, archived }) => {
+      const b = open(rows, catalog, archived)
+      await vi.waitFor(() => { expect(b.notify).toHaveBeenCalledOnce() })
+      expect(b.workspaces.create).not.toHaveBeenCalled()
+      expect(b.sessions.create).not.toHaveBeenCalled()
+      expect(b.sessions.retain).not.toHaveBeenCalled()
+    })
   })
 
   it('leaves the view unbound when the design link is invalid', async () => {

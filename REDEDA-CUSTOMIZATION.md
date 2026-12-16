@@ -192,7 +192,9 @@ RedPCB Host 的完整工程编排能力通过 base profile 的 `ctx.storageDomai
 
 ### 主控结构化监控
 
-主控通过 `rededa_project_status` 查看所属持久工程，只接收工程/子 Agent 身份、设计路径、Agent 活跃状态、所有权状态、任务/实例/绑定阶段、等待标记和失败码。每轮子 Agent 激活开始记为 `working`，正常结束、主控中断和异常结束分别记为 `completed`、`interrupted`、`failed`；受限问题等待期间保持 `waiting`。工具不会返回任务正文、问题或答案、工具参数和 transcript，也不会启动、重建或修复工程。`stale` 表示持久工程已不在主控目录，`conflict` 表示同名目录项不再指向精确工程，`unverified` 表示 Host 恢复后尚未完成身份复核；三者都必须人工核对，不能通过创建第二实例自动处理。主控的通用 `send_message` 与 `interrupt_agent` 只允许指向目录中唯一匹配的直属工程子 Agent。当前没有显式关闭并释放持久工程所有权的工具；关闭编辑器不会删除记录或允许其他子 Agent 接管。
+工程级调度使用[稳定设计标识与主控执行地址](integrations/redpcb-host/identity.mjs)。新版主控可直接 `open` 其他主控已空闲的受管设计；新主控不继承旧对话、权限或待回答问题。升级时同时恢复[调度](integrations/redpcb-host/project-agent.js)、[工程状态](integrations/redpcb-host/project-state.js)、[能力检查点](integrations/redpcb-host/capabilities/runtime.js)、[侧窗](scripts/rededa-companion/README.md)和[客户端寻址](packages/client/ui-workspace/src/client/rededa-design.ts)。保留工程与能力存储，不手改会话头。重建客户端并重启独立 Host 后，以主控一打开 A、B，任务结束后主控二分别打开两板，再切回 A；检查稳定设计标识不变、侧窗与当前工程师一致，B 不受影响。进行中、未决写入或待答时不得抢占。
+
+主控通过 `rededa_project_status` 查看当前调度的工程，只接收设计和执行身份、路径、活跃状态、归属、任务/实例/绑定阶段、等待标记和失败码。受限问题等待期间保持 `waiting`。状态查询不返回任务正文、问答、工具参数或对话，也不启动、重建或修复工程。`stale`、`conflict`、`unverified` 须复核，不能通过创建第二实例处理。通用 `send_message` 与 `interrupt_agent` 只允许指向当前调度且目录中唯一匹配的直属工程子 Agent。关闭编辑器不会删除记录。
 
 升级时保留 [project-status-tool.js](integrations/redpcb-host/project-status-tool.js)、[business-policy.js](integrations/redpcb-host/business-policy.js)中的状态定义检查和相邻 Agent 目标检查，并确认 [package.json](integrations/redpcb-host/package.json)不再打包 `action-handoff.js`、`controller-approval.js`、`write-proposals.js`。运行 `node --test integrations/redpcb-host/tests/project-status-tool.test.mjs integrations/redpcb-host/tests/business-policy.test.mjs`，再创建两个测试工程，确认主控能区分运行与未运行子 Agent、绑定失败与实例失败，且输出不含任务原文或工程师对话。仓库的 [RedEDA 无密钥 Session 场景](snapshots/session/rededa-project-agent/snapshot.yml)还必须覆盖一次子 Agent 启动、自主提问、受限问题转发、匹配答案回送和脱敏状态；在任一支持平台运行 `pnpm run test:snapshot snapshots/session/headless.snapshot.ts -t rededa-project-agent`。
 

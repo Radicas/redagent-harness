@@ -200,21 +200,21 @@ test('native dispatch exposes assignment only on the root and the production bun
   await installed
   assert.equal(ctx.tools.get('rededa_project', root), undefined)
   assert.equal(ctx.tools.get('pcb_current_design', pcb).name, 'pcb_current_design')
-  let stateDomain, stateClosed = false
-  const stateTables = { controllers: new Map(), projects: new Map() }
-  ctx.provide('storageDomain', { open: async spec => { stateDomain = spec.name; return { table: name => ({
+  const domains = new Set()
+  const stateTables = { controllers: new Map(), projects: new Map(), latest: new Map() }
+  ctx.provide('storageDomain', { open: async spec => { domains.add(spec.name); return { table: name => ({
     get: key => stateTables[name].get(key), entries: () => stateTables[name].entries(), keys: () => stateTables[name].keys(),
     get size() { return stateTables[name].size }, put: async (key, value) => stateTables[name].set(key, value),
     delete: async key => stateTables[name].delete(key), deleteMany: async () => 0,
     update: async (key, change) => { const next = change(stateTables[name].get(key)); stateTables[name].set(key, next); return next },
-  }), close: async () => { stateClosed = true } } } })
+  }), close: async () => { domains.delete(spec.name) } } } })
   ctx.provide('sandboxPolicy', { resolve: () => ({ mode: 'danger-full-access' }) })
   ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) })
   for (const required of ['workspaceRegistry', 'sessionPersistence', 'sessions', 'subagents']) ctx.provide(required, {})
   await new Promise(resolve => setImmediate(resolve))
-  assert.equal(stateDomain, 'rededa_project_agents')
+  assert.deepEqual(domains, new Set(['rededa_project_agents', 'rededa_capability_runs']))
   assert.equal(ctx.tools.get('rededa_project', root).name, 'rededa_project')
   assert.equal(ctx.tools.get('rededa_project_instance', root), undefined)
   await installed.dispose()
-  assert.equal(stateClosed, true)
+  assert.equal(domains.size, 0)
 })
