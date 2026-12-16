@@ -250,6 +250,8 @@ CAP-04 支持按位号原地相对旋转。升级后恢复[旋转方法](integra
 
 PERF-010 仅提供[离线计划校验](integrations/redpcb-host/runner/component-plan.js)，没有新增模型工具或编辑器调用。升级后恢复该模块并运行 `node --test integrations/redpcb-host/tests/runner-plan.test.mjs`，核对四步映射、权限拒绝与版本不符时整段阻断。
 
+[工程师自主工作讨论纪要](rededa_bussiness_package/专题/业务执行效率优化/11-工程师自主工作与复杂任务.md)仅用于研发交接。升级后保留专题链接，不将纪要加入主控提示、动作目录或 Skill 依赖；临时计划与工程工作记忆仍是设计设想。
+
 最小闭环统计区分并发墙钟、外层工具累计和内部 MCP 调用。升级后恢复[统计模块](integrations/redpcb-host/performance/stats.js)和[本地报告输出](integrations/redpcb-host/performance/output.js)，用 `node --test integrations/redpcb-host/tests/performance-*.test.mjs` 核对等待扣除、未完成区间和报告写入失败隔离。
 
 恢复[步骤分类](integrations/redpcb-host/performance/steps.js)后，用[步骤测试](integrations/redpcb-host/tests/performance-steps.test.mjs)核对第 0–17 步与场景一致，预检不算导出，延后导出不计入保存。
