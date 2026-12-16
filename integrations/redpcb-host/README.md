@@ -155,3 +155,5 @@ node --test integrations/redpcb-host/registration.test.mjs integrations/redpcb-h
 Runner 的 `inspectWrites(childId, runId)` 仅返回指定设计与任务的写入步骤、步内序号、调用、能力版本与状态。未关联的历史记录不会被推断为已完成。该内部查询不访问编辑器，也不解除设计锁。
 
 `previewComponent(request, exec)` 是受管工程师的内部只读预检。输入为器件配方参数，执行上下文由 Host 提供。成功返回 `previewed`、四步清单和 `executable: false`。它不核实器件实际状态，不登记执行意图，不注册模型工具。
+
+绑定就绪的自主工程师可用 `rededa_preview_component_plan` 预览器件移动与旋转。仅在用户要求预览时调用，收到 `previewed` 后停止。该结果不证明器件存在、可编辑或操作已执行。

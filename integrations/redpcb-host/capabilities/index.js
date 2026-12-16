@@ -43,28 +43,40 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
     presentCall: args => ({ card: 'generic', title: 'RedEDA capability', rawInput: args }),
     execute: runtime.invokeMethod,
   }
+  function previewComponent(request, exec) {
+    const reject = reason => ({ status: 'blocked', reason, executable: false })
+    if (!exec?.agent || !options.allowed(exec.agent)) return reject('not_authorized')
+    if (!exec.toolStep || !exec.signal) return reject('missing_execution_context')
+    if (exec.signal.aborted) return reject('cancelled')
+    if (!options.bindings.currentSession(exec.agent.id)) return reject('binding_not_ready')
+    const plan = checkComponentPlan(request, {
+      authorized: true, methods, dependencies: new Set([findComponent.id, moveComponent.id, rotateComponent.id]),
+    })
+    if (plan.status !== 'validated') return reject(plan.reason)
+    const reason = runtime.previewSteps(exec, plan.steps)
+    if (reason) return reject(reason)
+    return { status: 'previewed', executable: false, steps: plan.steps }
+  }
+  const { $schema: _schema, ...parameters } = z.toJSONSchema(moveComponent.input.extend({
+    angle_deg: rotateComponent.input.shape.angle_deg,
+  }), { target: 'draft-7' })
+  const preview = {
+    name: 'rededa_preview_component_plan',
+    description: '仅在要求预览或检查计划时使用。按位号、带单位的相对位移和相对角度预览查找、移动、原地旋转、独立复核。只检查当前工程绑定、工具和参数，不查询器件、不执行、不授权写入。预览后停止，不自动执行。',
+    parameters, output: definition.output,
+    presentCall: args => ({ card: 'generic', title: 'RedEDA 器件计划预览（只读）', rawInput: args }),
+    execute: async (args, exec) => previewComponent(args, exec),
+  }
   const visible = agent => !!agent && methods.size > 0 && runtime.available(agent)
+  const canPreview = agent => !!agent && options.allowed(agent) && !!options.bindings.currentSession(agent.id)
+    && [findComponent, moveComponent, rotateComponent].every(method => methods.has(method.id)) && visible(agent)
   ctx.effect(() => ctx.tools.include({
-    get: (name, agent) => name === definition.name && visible(agent) ? definition : undefined,
-    getAll: agent => visible(agent) ? [definition] : [],
+    get: (name, agent) => name === preview.name && canPreview(agent) ? preview
+      : name === definition.name && visible(agent) ? definition : undefined,
+    getAll: agent => visible(agent) ? canPreview(agent) ? [definition, preview] : [definition] : [],
   }), 'rededa: autonomous engineering capabilities')
   return {
-    // Internal only: the caller supplies a real engineer execution context, never model-provided identity.
-    previewComponent(request, exec) {
-      const reject = reason => ({ status: 'blocked', reason, executable: false })
-      if (!exec?.agent || !options.allowed(exec.agent)) return reject('not_authorized')
-      if (!exec.toolStep || !exec.signal) return reject('missing_execution_context')
-      if (exec.signal.aborted) return reject('cancelled')
-      if (!options.bindings.currentSession(exec.agent.id)) return reject('binding_not_ready')
-      const plan = checkComponentPlan(request, {
-        authorized: true, methods, dependencies: new Set([findComponent.id, moveComponent.id, rotateComponent.id]),
-      })
-      if (plan.status !== 'validated') return reject(plan.reason)
-      const reason = runtime.previewSteps(exec, plan.steps)
-      if (reason) return reject(reason)
-      return { status: 'previewed', executable: false, steps: plan.steps }
-    },
-    ...runtime,
-    isDefinition: (agent, candidate) => candidate === definition && visible(agent),
+    ...runtime, previewComponent,
+    isDefinition: (agent, candidate) => candidate === preview ? canPreview(agent) : candidate === definition && visible(agent),
   }
 }

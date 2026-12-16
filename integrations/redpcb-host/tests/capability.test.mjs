@@ -577,6 +577,26 @@ test('engineer preview checks the captured Host without dispatch, permits or rec
   assert.deepEqual(f.editor.calls, [])
 })
 
+test('only the autonomous engineer can dispatch a read-only Runner preview', async t => {
+  const f = await fixture(t)
+  const tool = 'rededa_preview_component_plan'
+  const definition = f.ctx.tools.get(tool, f.child)
+  assert.ok(definition)
+  assert.equal(f.ctx.tools.get(tool, f.controller), undefined)
+  assert.equal(f.runtime.isDefinition(f.child, { ...definition }), false)
+  const result = await f.call(tool, adjustment)
+  assert.equal(result.status, 'previewed')
+  assert.equal(result.executable, false)
+  assert.equal(result.steps.length, 4)
+  assert.equal((await definition.execute({ ...adjustment, authorized: true }, {
+    agent: f.child, toolStep: ToolStep.capture(f.ctx.tools, f.child), signal: new AbortController().signal,
+  })).reason, 'invalid_input')
+  f.mode = 'supervised'
+  assert.equal(f.ctx.tools.get(tool, f.child), undefined)
+  assert.deepEqual(f.editor.calls, [])
+  assert.equal(f.runtime.status(id), undefined)
+})
+
 const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
 async function pilot(f, signal = new AbortController().signal, runId = 'intent-1', request = adjustment, resume = false) {
   const providers = [findComponent, moveComponent, rotateComponent]

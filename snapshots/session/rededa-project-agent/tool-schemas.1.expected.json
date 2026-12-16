@@ -1593,6 +1593,52 @@
         }
       },
       {
+        "name": "rededa_preview_component_plan",
+        "description": "仅在要求预览或检查计划时使用。按位号、带单位的相对位移和相对角度预览查找、移动、原地旋转、独立复核。只检查当前工程绑定、工具和参数，不查询器件、不执行、不授权写入。预览后停止，不自动执行。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "refdes": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[^\\s*?]+$",
+              "description": "区分大小写的完整器件位号，例如 U1。"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string",
+              "enum": [
+                "mil",
+                "mm",
+                "inch",
+                "um",
+                "cm"
+              ]
+            },
+            "angle_deg": {
+              "type": "number",
+              "exclusiveMinimum": -360,
+              "exclusiveMaximum": 360,
+              "description": "相对角度（度），正数逆时针，负数顺时针，不接受零或整圈。"
+            }
+          },
+          "required": [
+            "refdes",
+            "dx",
+            "dy",
+            "unit",
+            "angle_deg"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "rededa_project_instance",
         "description": "Start or reuse the assigned RedEDA editor and verify the exact design. Call this first with the original assignment action and path, including on resume. Keep create for a created project even when the file exists: a ready instance only rechecks its binding. Never retry an outcome_unknown result.",
         "parameters": {
