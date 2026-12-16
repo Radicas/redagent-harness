@@ -91,6 +91,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }, sharedRoot) {
     })
     await ctx.plugin({ inject: ['tools', 'agents', 'storageDomain'], async apply(inner) {
       f.runtime = await registerCapabilities(inner, { actions: f.actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install,
+        enableSimulation: f.enableSimulation,
         checkPrepared: (exec, checkpoint) => f.guards.get(exec.callId)?.(checkpoint) })
       registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
       const simulation = f.simulation && installSimulation(inner, f)
@@ -602,6 +603,38 @@ test('only the autonomous engineer can dispatch a read-only Runner preview', asy
 
 const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
 const simulate = 'rededa_simulate_component_plan'
+
+test('development engineer simulation uses a fresh virtual U1 and never dispatches to the bound editor', async t => {
+  const f = await fixture(t)
+  assert.equal(f.ctx.tools.get(simulate, f.child), undefined)
+  f.enableSimulation = true
+  await f.restart()
+  const definition = f.ctx.tools.get(simulate, f.child)
+  assert.ok(definition)
+  assert.equal(f.ctx.tools.get(simulate, f.controller), undefined)
+  assert.equal(f.runtime.isDefinition(f.child, { ...definition }), false)
+  f.editor.position = [999, 888]
+  for (let i = 0; i < 2; i++) {
+    const result = await f.call(simulate, adjustment)
+    assert.equal(result.simulated, true)
+    assert.equal(result.status, 'verified')
+    assert.deepEqual(result.steps.map(s => s.status), Array(4).fill('verified'))
+    assert.deepEqual(result.steps[3].result.position, [5142.5, 4447.5])
+    assert.equal(result.steps[3].result.rotation, 270)
+  }
+  const missing = await f.call(simulate, { ...adjustment, refdes: 'C20' })
+  assert.equal(missing.steps[0].status, 'not_found')
+  assert.equal(missing.steps[1].status, 'not_started')
+  const exec = { agent: f.child, signal: new AbortController().signal, toolStep: ToolStep.capture(f.ctx.tools, f.child) }
+  assert.equal((await definition.execute({ ...adjustment, path: designPath }, exec)).reason, 'invalid_input')
+  assert.equal((await definition.execute(adjustment, { ...exec, signal: AbortSignal.abort() })).reason, 'cancelled')
+  f.mode = 'restricted'
+  assert.equal(f.ctx.tools.get(simulate, f.child), undefined)
+  assert.equal((await definition.execute(adjustment, exec)).reason, 'not_authorized')
+  assert.deepEqual(f.editor.calls, [])
+  assert.deepEqual(f.editor.position, [999, 888])
+  assert.equal(f.runtime.status(id), undefined)
+})
 
 // Only this test fixture has a copperEditor and a private storage root.
 function installSimulation(ctx, f) {

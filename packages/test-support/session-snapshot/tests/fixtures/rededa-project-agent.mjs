@@ -92,6 +92,7 @@ export async function apply(ctx) {
   })
   const runtime = await registerCapabilities(ctx, {
     actions: loadBusinessActions(), capabilities, projectState, bindings, allowed: isVerifiedChild,
+    enableSimulation: true,
   })
   registerMcpTools(ctx, { bindings, projectSessionId: agent => isVerifiedChild(agent) ? agent.id : undefined })
   let launched = false

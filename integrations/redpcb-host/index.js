@@ -151,6 +151,7 @@ export function apply(ctx, config = {}) {
     inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     const methods = await registerCapabilities(inner, {
       actions, capabilities, projectState, bindings, config: config.capabilityExecution,
+      enableSimulation: config.includeDevelopmentActions === true && config.runnerSimulation === true,
       allowed: agent => hasAutonomousAccess(inner, agent, checkVerifiedChild),
     })
     inner.effect(() => {

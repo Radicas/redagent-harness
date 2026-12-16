@@ -1,5 +1,6 @@
 /** Expose trusted skill implementations through one native command on autonomous project children. */
 import { checkComponentPlan } from '../runner/component-plan.js'
+import { simulateComponent } from '../runner/simulation.js'
 import { z } from 'zod'
 import { drawRectangleOutline } from './draw-rectangle-outline.js'
 import { coordinateExport } from './export-fpt-coordinates.js'
@@ -17,7 +18,7 @@ import { startEnvironment } from './start-environment.js'
  * @param options - enabled actions, editor catalog, profile settings and runtime services.
  * @returns the project write guard, controller status and tool identity checks.
  */
-export async function registerCapabilities(ctx, { actions, capabilities, config, install, ...options }) {
+export async function registerCapabilities(ctx, { actions, capabilities, config, install, enableSimulation = false, ...options }) {
   const methods = resolveMethods(actions, capabilities, [
     coordinateExport(install), drawRectangleOutline(actions.get('pcb-min-loop')), findComponent, mergeCopper,
     moveComponent, rotateComponent, silkscreenCheck, startEnvironment,
@@ -70,13 +71,29 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
   const visible = agent => !!agent && methods.size > 0 && runtime.available(agent)
   const canPreview = agent => !!agent && options.allowed(agent) && !!options.bindings.currentSession(agent.id)
     && [findComponent, moveComponent, rotateComponent].every(method => methods.has(method.id)) && visible(agent)
+  const canSimulate = agent => enableSimulation === true && canPreview(agent)
+  const simulation = {
+    name: 'rededa_simulate_component_plan',
+    description: '仅在明确要求模拟执行时使用。每次在独立内存板上查找、移动、旋转并复核虚拟 U1；不读写实际设计。报告须标明模拟，禁止改用真实工具补做。仅预览请用 rededa_preview_component_plan。',
+    parameters, output: definition.output,
+    presentCall: args => ({ card: 'generic', title: 'Runner 模拟执行（虚拟 U1）', rawInput: args }),
+    async execute(request, exec) {
+      const deny = reason => ({ simulated: true, status: 'blocked', reason })
+      if (!canSimulate(exec.agent) || !exec.toolStep?.declares(simulation)) return deny('not_authorized')
+      if (exec.signal.aborted) return deny('cancelled')
+      return simulateComponent(request, exec.signal)
+    },
+  }
   ctx.effect(() => ctx.tools.include({
-    get: (name, agent) => name === preview.name && canPreview(agent) ? preview
+    get: (name, agent) => name === simulation.name && canSimulate(agent) ? simulation
+      : name === preview.name && canPreview(agent) ? preview
       : name === definition.name && visible(agent) ? definition : undefined,
-    getAll: agent => visible(agent) ? canPreview(agent) ? [definition, preview] : [definition] : [],
+    getAll: agent => canPreview(agent) ? enableSimulation === true ? [definition, preview, simulation] : [definition, preview]
+      : visible(agent) ? [definition] : [],
   }), 'rededa: autonomous engineering capabilities')
   return {
     ...runtime, previewComponent,
-    isDefinition: (agent, candidate) => candidate === preview ? canPreview(agent) : candidate === definition && visible(agent),
+    isDefinition: (agent, candidate) => candidate === simulation ? canSimulate(agent)
+      : candidate === preview ? canPreview(agent) : candidate === definition && visible(agent),
   }
 }

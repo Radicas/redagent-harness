@@ -1664,6 +1664,52 @@
         }
       },
       {
+        "name": "rededa_simulate_component_plan",
+        "description": "仅在明确要求模拟执行时使用。每次在独立内存板上查找、移动、旋转并复核虚拟 U1；不读写实际设计。报告须标明模拟，禁止改用真实工具补做。仅预览请用 rededa_preview_component_plan。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "refdes": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[^\\s*?]+$",
+              "description": "区分大小写的完整器件位号，例如 U1。"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string",
+              "enum": [
+                "mil",
+                "mm",
+                "inch",
+                "um",
+                "cm"
+              ]
+            },
+            "angle_deg": {
+              "type": "number",
+              "exclusiveMinimum": -360,
+              "exclusiveMaximum": 360,
+              "description": "相对角度（度），正数逆时针，负数顺时针，不接受零或整圈。"
+            }
+          },
+          "required": [
+            "refdes",
+            "dx",
+            "dy",
+            "unit",
+            "angle_deg"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "send_message",
         "description": "Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. Returns delivery confirmation.",
         "parameters": {

@@ -1,6 +1,10 @@
 # RedPCB 工程核验（可选 Host 插件）
 
-执行 `node --test --test-name-pattern="engineer simulation" integrations/redpcb-host/tests/capability.test.mjs` 验证单次工程师工具调用。`rededa_simulate_component_plan` 只在专用模拟测试上下文注册，结果含 `simulated: true`，不用于真实工程。工程师工具调用由测试驱动，不证明模型能自行选择该工具。
+开发 Host 同时启用 `includeDevelopmentActions` 和 `runnerSimulation` 后，已绑定的自主工程师可调用 `rededa_simulate_component_plan`。每次从全新内存板开始，仅有虚拟 U1，初始位置 (4945.6, 4447.5) mils、角度 0°。返回 `simulated: true`，不连接编辑器、不读取当前板、不持久化虚拟写入。主控、受限工程师及默认关闭开关的 Host 不提供此工具。
+
+在开发测试工程侧窗输入「仅用 rededa_simulate_component_plan 在虚拟板上将 U1 沿 +X 移动 5 mm，顺时针旋转 90°并复核。不得调用其他工具，不可用就停止。」预期末查 (5142.5, 4447.5) mils、270°。核对当轮只有一次模拟调用，没有真实操作。隔离仅适用于该工具，不撤销会话原有权限。只查计划仍使用预览工具。
+
+执行 `node --test --test-name-pattern="engineer simulation" integrations/redpcb-host/tests/capability.test.mjs` 验证内存隔离和模拟调度。带持久检查点的完整调度另由测试夹具验证，不在开发工具中启用恢复。
 
 模拟器支持显式续行：仅在原任务中断、唯一写入为已核验的第二步移动、原编辑器与独立读回均匹配时恢复旋转和末查。读回不符则终止；普通重投不续行。运行 `node --test --test-name-pattern="Runner crash recovery" integrations/redpcb-host/tests/capability.test.mjs` 验证。
 
