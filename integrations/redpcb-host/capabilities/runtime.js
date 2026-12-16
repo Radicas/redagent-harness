@@ -167,7 +167,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   }
 
   // Reserve synchronously before any storage await. An interrupted intent is never retried.
-  async function withSegment(exec, runId, plan, execute) {
+  async function withSegment(exec, runId, plan, execute, recovery) {
     if (plan.status !== 'validated' || !text.safeParse(runId).success) return blocked('invalid_input')
     const child = exec.agent.id
     const design = designIdOf(child)
@@ -184,9 +184,25 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       const digest = hash([child, project.controllerSessionId, project.designPath, project.assignment, plan.steps])
       const runs = (await openJournal()).table('runs')
       const existing = runs.get(key)
-      if (existing) return { ...blocked(existing.digest !== digest ? 'intent_conflict'
+      if (existing && (!recovery || existing.digest !== digest || existing.phase === 'finished')) return { ...blocked(existing.digest !== digest ? 'intent_conflict'
         : existing.phase === 'finished' ? 'already_processed' : 'recovery_required'), completed: existing.completed }
-      const record = { digest, phase: 'started', completed: 0, writes: [] }
+      let restored
+      if (recovery) {
+        const row = latest.get(design)
+        const entry = readyBinding(child, projectState.project(child))
+        if (!existing || !entry || admission(plan.steps) || existing.writes?.length !== 1
+          || ![1, 2].includes(existing.completed) || row?.phase !== 'verified' || row.runner?.intent !== key
+          || row.runner.step !== 2 || row.runner.ordinal !== 1 || !isDeepStrictEqual(existing.writes[0], row)
+          || row.project !== design || row.controller !== project.controllerSessionId || row.design !== entry.designPath.replaceAll('\\', '/').toLowerCase()
+          || !isDeepStrictEqual(row.editor, entry.editor) || row.assignment !== hash(project.assignment)
+          || row.skill !== plan.steps[1]?.skill || row.version !== plan.steps[1].version
+          || !isDeepStrictEqual(row.input, plan.steps[1].input)) return blocked('recovery_mismatch')
+        const method = methods.get(row.skill)
+        if (!method.receiptSchema.safeParse(row.receipt).success || !method.checkpoint.safeParse(row.checkpoint).success) return blocked('recovery_mismatch')
+        restored = recovery(row, plan.steps)
+        if (!restored) return blocked('recovery_mismatch')
+      }
+      const record = existing ? { ...existing, completed: 2 } : { digest, phase: 'started', completed: 0, writes: [] }
       owner.intent = key
       owner.archive = async row => {
         const index = record.writes.findIndex(item => item.call === row.call && item.runner.ordinal === row.runner.ordinal)
@@ -198,7 +214,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       await runs.put(key, { ...record })
       let next = 0
       const dispatch = async (step, index, send) => {
-        if (segments.get(design) !== owner || owner.ticket || index !== next || step !== plan.steps[index]) return blocked('invalid_sequence')
+        if (segments.get(design) !== owner || owner.ticket || index !== next || step !== plan.steps[index]
+          || (restored && index === 1)) return blocked('invalid_sequence')
         const issue = admission(plan.steps.slice(index))
         if (issue) return blocked(issue)
         const callId = randomUUID()
@@ -206,14 +223,17 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
         next++
         try {
           const result = await send(callId)
-          if (result.status === 'verified') {
+          if (result.status === 'verified' && restored && index === 0) {
+            if (!restored.matches(result)) return blocked('recovery_state_changed')
+            next = 2
+          } else if (result.status === 'verified') {
             record.completed++
             await runs.put(key, { ...record })
           }
           return result
         } finally { owner.ticket = undefined }
       }
-      const report = await execute({ admission, dispatch })
+      const report = await execute({ admission, dispatch, restored })
       await runs.put(key, { ...record, phase: 'finished', status: report.status })
       return report
     } finally {

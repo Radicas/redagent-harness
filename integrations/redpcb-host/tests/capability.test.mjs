@@ -20,7 +20,7 @@ import { resolveMethods } from '../capabilities/runtime.js'
 import { findComponent } from '../capabilities/find-component.js'
 import { moveComponent } from '../capabilities/move-component.js'
 import { rotateComponent } from '../capabilities/rotate-component.js'
-import { checkComponentPlan, componentChecks } from '../runner/component-plan.js'
+import { checkComponentPlan, componentChecks, recoverComponentMove } from '../runner/component-plan.js'
 import { runSequence } from '../runner/pilot.js'
 import { mergeCopper } from '../capabilities/merge-copper.js'
 import { copperEditor, mergeRequest } from './copper-editor.mjs'
@@ -559,7 +559,7 @@ const rotate = (angle_deg = 90, extra = {}) => ({ skill: 'rotate-component', inp
 const spin = 'ecad_rotate_by_token_v1'
 
 const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
-async function pilot(f, signal = new AbortController().signal, runId = 'intent-1', request = adjustment) {
+async function pilot(f, signal = new AbortController().signal, runId = 'intent-1', request = adjustment, resume = false) {
   const providers = [findComponent, moveComponent, rotateComponent]
   const selected = new Map(providers.map(method => [method.id, f.actions.get(method.id)]))
   const methods = resolveMethods(selected, capabilities, providers)
@@ -567,15 +567,15 @@ async function pilot(f, signal = new AbortController().signal, runId = 'intent-1
     methods, authorized: !!f.bindings.currentSession(id) && f.runtime.available(f.child), dependencies: new Set(selected.keys()),
   })
   const toolStep = ToolStep.capture(f.ctx.tools, f.child)
-  return f.runtime.withSegment({ agent: f.child, toolStep }, runId, plan, ({ admission, dispatch }) => runSequence(plan, {
-    signal, checks: componentChecks, admission,
+  return f.runtime.withSegment({ agent: f.child, toolStep }, runId, plan, ({ admission, dispatch, restored }) => runSequence(plan, {
+    signal, checks: componentChecks, admission, restored,
     dispatch: (step, index, guard) => dispatch(step, index, async callId => {
       f.guards.set(callId, guard)
       try {
         return await f.call(name, { skill: step.skill, input: step.input }, { signal, toolStep, callId })
       } finally { f.guards.delete(callId) }
     }),
-  }))
+  }), resume ? recoverComponentMove : undefined)
 }
 
 // The parent owns the temporary storage. Exit 73 skips teardown and Runner finally blocks.
@@ -600,18 +600,18 @@ if (crashCase && process.env.REDEDA_TEST_CRASH_ROOT) {
     assert.fail('crash point not reached')
   })
 } else {
-  for (const point of ['after-move', 'before-receipt']) {
+  for (const point of ['after-move', 'before-receipt', 'drift']) {
     test(`Runner crash recovery: ${point}`, async t => {
       const root = await mkdtemp(join(tmpdir(), 'rededa-crash-'))
       t.after(() => rm(root, { recursive: true, force: true }))
-      const env = { ...process.env, REDEDA_TEST_CRASH_POINT: point, REDEDA_TEST_CRASH_ROOT: root }
+      const env = { ...process.env, REDEDA_TEST_CRASH_POINT: point === 'drift' ? 'after-move' : point, REDEDA_TEST_CRASH_ROOT: root }
       delete env.NODE_TEST_CONTEXT
       const child = spawnSync(process.execPath, ['--test-name-pattern=^isolated Runner crash worker$', import.meta.filename], {
         env, stdio: 'inherit', timeout: 20000,
       })
       assert.ifError(child.error)
       assert.equal(child.status, 73)
-      const moved = point === 'after-move'
+      const moved = point !== 'before-receipt'
       const writes = readFileSync(join(root, 'writes.log'), 'utf8').trim().split('\n')
       assert.deepEqual(writes, moved ? [translate] : [translate, spin])
       const f = await fixture(t, undefined, root)
@@ -630,6 +630,27 @@ if (crashCase && process.env.REDEDA_TEST_CRASH_ROOT) {
       }
       assert.deepEqual(f.editor.calls, [])
       t.diagnostic(`Before crash: ${writes.length} simulated writes. After reopen: zero editor calls.`)
+      const resume = () => pilot(f, undefined, 'intent-1', adjustment, true)
+      if (!moved) {
+        assert.equal((await resume()).reason, 'design_locked')
+        assert.deepEqual(f.editor.calls, [])
+        return
+      }
+      assert.equal((await pilot(f, undefined, 'intent-1', { ...adjustment, dx: 1 }, true)).reason, 'intent_conflict')
+      if (point === 'drift') {
+        assert.equal((await resume()).reason, 'recovery_state_changed')
+        assert.deepEqual(f.editor.calls, [lookup])
+        return
+      }
+      f.editor.position = [5142.5, 4447.5]
+      f.editor.componentId++
+      const resumed = await resume()
+      assert.equal(resumed.status, 'verified')
+      assert.equal(resumed.steps[1].restored, true)
+      assert.equal(f.editor.rotation, 270)
+      assert.equal((await resume()).reason, 'already_processed')
+      assert.deepEqual(f.editor.calls.filter(tool => tool === spin || tool === translate), [spin])
+      assert.deepEqual((await f.runtime.inspectWrites(id, 'intent-1')).map(row => row.step), [2, 3])
     })
   }
 }

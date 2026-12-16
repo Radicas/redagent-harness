@@ -6,7 +6,7 @@
  * @param options - Host admission, scoped dispatcher, domain checks and cancellation.
  * @returns A report of attempted and unstarted steps, without retries.
  */
-export async function runSequence(plan, { signal, admission, dispatch, checks }) {
+export async function runSequence(plan, { signal, admission, dispatch, checks, restored }) {
   if (plan.status !== 'validated') return { ...plan, steps: [] }
   const steps = plan.steps.map(({ skill, version }) => ({ skill, version, status: 'not_started' }))
   const started = performance.now()
@@ -15,6 +15,10 @@ export async function runSequence(plan, { signal, admission, dispatch, checks })
     const reason = signal.aborted ? 'cancelled' : admission(plan.steps.slice(index))
     if (reason) return finish(index ? 'stopped' : 'blocked', reason)
     const row = steps[index]
+    if (restored && index === 1) {
+      Object.assign(row, { status: 'verified', restored: true, result: restored.result })
+      continue
+    }
     const begin = performance.now()
     try {
       row.result = await dispatch(step, index, checkpoint => checks.before(index, checkpoint, steps))

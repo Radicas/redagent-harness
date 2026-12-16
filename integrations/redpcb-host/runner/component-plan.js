@@ -12,6 +12,24 @@ function matches(actual, initial, position, rotation) {
     && isDeepStrictEqual(actual.position, position) && actual.rotation === rotation
 }
 
+/**
+ * Restore only the verified move of the four-step recipe. A fresh lookup must agree.
+ * @param row - Correlated durable move with validated checkpoint and receipt.
+ * @param steps - Original validated component plan.
+ * @returns Prior evidence and a read-only placement predicate, or no recovery.
+ */
+export function recoverComponentMove(row, steps) {
+  const { evidence, checkpoint, input } = row
+  if (steps.length !== 4 || steps.some((step, i) => step.version !== 1 || step.input.refdes !== input.refdes
+    || step.skill !== ['find-component', 'move-component', 'rotate-component', 'find-component'][i])) return
+  if (!evidence || !matches({ ...evidence, position: evidence.after }, checkpoint, checkpoint.target, checkpoint.rotation)
+    || !isDeepStrictEqual(evidence.before, checkpoint.position) || !isDeepStrictEqual(evidence.delta, checkpoint.delta)) return
+  return {
+    result: { skill: row.skill, status: 'verified', refdes: input.refdes, evidence },
+    matches: actual => actual.refdes === input.refdes && matches(actual, checkpoint, checkpoint.target, checkpoint.rotation),
+  }
+}
+
 /** Compare fresh checkpoints and independent readback to verified component evidence. */
 export const componentChecks = {
   before(index, checkpoint, steps) {

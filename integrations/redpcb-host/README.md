@@ -1,5 +1,7 @@
 # RedPCB 工程核验（可选 Host 插件）
 
+模拟器支持显式续行：仅在原任务中断、唯一写入为已核验的第二步移动、原编辑器与独立读回均匹配时恢复旋转和末查。读回不符则终止；普通重投不续行。运行 `node --test --test-name-pattern="Runner crash recovery" integrations/redpcb-host/tests/capability.test.mjs` 验证。
+
 Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为同一次授权保持相同 runId；已登记的请求不自动重试，换编号不是恢复。不同 Host 进程及编辑器手动操作不受此锁约束。
 
 开发验证：从仓库根目录运行 `node --test --test-name-pattern="Runner simulation" integrations/redpcb-host/tests/capability.test.mjs` 查看[顺序执行原型](runner/pilot.js)的四步结果与模拟写入次数。只有测试夹具提供调度入口，不注册模型工具或连接真实编辑器。`node --test integrations/redpcb-host/tests/runner-plan.test.mjs` 单独检查[计划校验](runner/sequence.js)与[器件配方](runner/component-plan.js)。
