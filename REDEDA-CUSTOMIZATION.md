@@ -248,6 +248,8 @@ Windows 普通主控通过 [RedPCB Host 插件](integrations/redpcb-host/README.
 
 CAP-04 支持按位号原地相对旋转。升级后恢复[旋转方法](integrations/redpcb-host/capabilities/rotate-component.js)、[移动与旋转共享查询](integrations/redpcb-host/capabilities/editable-component.js)、注册、目录版本、[旋转 Skill](rededa_bussiness_package/redpcb/skills/rotate-component/SKILL.md)和第 7 步归属。重启独立 Host，在新授权测试板上按[器件回归判据](rededa_bussiness_package/专题/业务执行效率优化/实验记录/器件连续操作实机回归.md)独立查找复核角度和移动后原点，不重放历史相对写入。用离线测试复查回执缺失后不重发。
 
+PERF-010 仅提供[离线计划校验](integrations/redpcb-host/runner/component-plan.js)，没有新增模型工具或编辑器调用。升级后恢复该模块并运行 `node --test integrations/redpcb-host/tests/runner-plan.test.mjs`，核对四步映射、权限拒绝与版本不符时整段阻断。
+
 最小闭环统计区分并发墙钟、外层工具累计和内部 MCP 调用。升级后恢复[统计模块](integrations/redpcb-host/performance/stats.js)和[本地报告输出](integrations/redpcb-host/performance/output.js)，用 `node --test integrations/redpcb-host/tests/performance-*.test.mjs` 核对等待扣除、未完成区间和报告写入失败隔离。
 
 恢复[步骤分类](integrations/redpcb-host/performance/steps.js)后，用[步骤测试](integrations/redpcb-host/tests/performance-steps.test.mjs)核对第 0–17 步与场景一致，预检不算导出，延后导出不计入保存。
