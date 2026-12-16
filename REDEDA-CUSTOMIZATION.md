@@ -411,3 +411,5 @@ PERF-012 工程师工具：恢复 [预览工具及定义身份检查](integratio
 升级后的研发验收参照[真实模型模拟记录](rededa_bussiness_package/专题/业务执行效率优化/实验记录/工程师驱动Runner模拟.md)：检查无历史示范时的工具选择、缺失目标停写及实际调用次数。通过[研发交接页](rededa_bussiness_package/专题/业务执行效率优化/研发主线与当前进度.md)恢复开发上下文，不注入工程师提示。
 
 工程师直问只在工程会话答复；主控委派由 Host 通过完成通知交付摘要。升级时恢复 packages/subagent/subagent 的 subagent/input-route 事件与 manager 通知处理，以及 integrations/redpcb-host 的 business-policy.js 和 prompt.js。按直问、委派、再次直问顺序检查主控收到的完成通知数为 0、1、0，委派详情留在工程师会话；另测中途求助。
+
+RedEDA 原生集成第一步使用[独立生命周期探针](integrations/rededa-native/README.md)。升级后分别检查 Home 和 RedPCB 的产品插件目录，按说明恢复可选插件并核对各自的装配和销毁日志。此阶段不替换 Copilot，也不启动 RedAgent 服务。

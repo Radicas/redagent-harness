@@ -1,0 +1,20 @@
+{
+  "name": "RedEDA_RRedAgentPlugin",
+  "version": "0.1.0",
+  "compatVersion": "0.1.0",
+  "description": "RedAgent lifecycle probe",
+  "vendor": "RedAgent",
+  "license": "",
+  "copyright": "",
+  "url": "",
+  "category": "RPluginCategory.DEMAND",
+  "type": "plugin",
+  "supports": [
+    "ProductType.HOME | ProductSecondaryType.TOTAL",
+    "ProductType.RED_PCB | ProductSecondaryType.TOTAL"
+  ],
+  "dependencies": [],
+  "required": false,
+  "arguments": [],
+  "contributes": {"commands": []}
+}
