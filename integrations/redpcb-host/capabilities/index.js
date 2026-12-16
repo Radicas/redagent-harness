@@ -1,4 +1,5 @@
 /** Expose trusted skill implementations through one native command on autonomous project children. */
+import { checkComponentPlan } from '../runner/component-plan.js'
 import { z } from 'zod'
 import { drawRectangleOutline } from './draw-rectangle-outline.js'
 import { coordinateExport } from './export-fpt-coordinates.js'
@@ -48,6 +49,21 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
     getAll: agent => visible(agent) ? [definition] : [],
   }), 'rededa: autonomous engineering capabilities')
   return {
+    // Internal only: the caller supplies a real engineer execution context, never model-provided identity.
+    previewComponent(request, exec) {
+      const reject = reason => ({ status: 'blocked', reason, executable: false })
+      if (!exec?.agent || !options.allowed(exec.agent)) return reject('not_authorized')
+      if (!exec.toolStep || !exec.signal) return reject('missing_execution_context')
+      if (exec.signal.aborted) return reject('cancelled')
+      if (!options.bindings.currentSession(exec.agent.id)) return reject('binding_not_ready')
+      const plan = checkComponentPlan(request, {
+        authorized: true, methods, dependencies: new Set([findComponent.id, moveComponent.id, rotateComponent.id]),
+      })
+      if (plan.status !== 'validated') return reject(plan.reason)
+      const reason = runtime.previewSteps(exec, plan.steps)
+      if (reason) return reject(reason)
+      return { status: 'previewed', executable: false, steps: plan.steps }
+    },
     ...runtime,
     isDefinition: (agent, candidate) => candidate === definition && visible(agent),
   }

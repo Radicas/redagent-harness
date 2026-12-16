@@ -439,6 +439,9 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   return {
     available: agent => available(agent) && !!readyBinding(agent.id, projectState.project(agent.id)),
     reserveWrite, locked: id => designLocked(designIdOf(id)), status, invokeMethod, withSegment, inspectWrites,
+    previewSteps(exec, steps) {
+      return captureAdmission(exec)(steps)
+    },
     async close() {
       closing.abort()
       await Promise.allSettled([...segments.values()].map(owner => owner.done.promise))

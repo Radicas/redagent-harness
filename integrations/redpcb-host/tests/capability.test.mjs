@@ -558,6 +558,25 @@ test('missing move receipt never leads to another relative write', async t => {
 const rotate = (angle_deg = 90, extra = {}) => ({ skill: 'rotate-component', input: { refdes: 'U1', angle_deg, ...extra } })
 const spin = 'ecad_rotate_by_token_v1'
 
+test('engineer preview checks the captured Host without dispatch, permits or reconnects', async t => {
+  const f = await fixture(t)
+  const exec = { agent: f.child, toolStep: ToolStep.capture(f.ctx.tools, f.child), signal: new AbortController().signal }
+  const preview = (patch = {}, context = exec) => f.runtime.previewComponent({ ...adjustment, ...patch }, context)
+  const result = preview()
+  assert.equal(result.status, 'previewed')
+  assert.deepEqual(result.steps.map(step => step.skill), ['find-component', 'move-component', 'rotate-component', 'find-component'])
+  assert.equal(result.executable, false)
+  assert.equal(preview({ authorized: true }).reason, 'invalid_input')
+  assert.equal(preview({}, { ...exec, agent: f.controller }).reason, 'not_authorized')
+  assert.equal(preview({}, { ...exec, toolStep: { declares: () => false } }).reason, 'required_tool_unavailable')
+  assert.equal(preview({}, { ...exec, signal: AbortSignal.abort() }).reason, 'cancelled')
+  assert.equal(f.runtime.status(id), undefined)
+  f.bindings.dispose(id)
+  assert.equal(preview().reason, 'binding_not_ready')
+  assert.equal(f.bindings.describe(id), undefined)
+  assert.deepEqual(f.editor.calls, [])
+})
+
 const adjustment = { refdes: 'U1', dx: 5, dy: 0, unit: 'mm', angle_deg: -90 }
 async function pilot(f, signal = new AbortController().signal, runId = 'intent-1', request = adjustment, resume = false) {
   const providers = [findComponent, moveComponent, rotateComponent]
@@ -630,6 +649,13 @@ if (crashCase && process.env.REDEDA_TEST_CRASH_ROOT) {
       }
       assert.deepEqual(f.editor.calls, [])
       t.diagnostic(`Before crash: ${writes.length} simulated writes. After reopen: zero editor calls.`)
+      if (!moved) {
+        const preview = f.runtime.previewComponent(adjustment, {
+          agent: f.child, toolStep: ToolStep.capture(f.ctx.tools, f.child), signal: new AbortController().signal,
+        })
+        assert.equal(preview.reason, 'design_locked')
+        assert.deepEqual(f.editor.calls, [])
+      }
       const resume = () => pilot(f, undefined, 'intent-1', adjustment, true)
       if (!moved) {
         assert.equal((await resume()).reason, 'design_locked')
