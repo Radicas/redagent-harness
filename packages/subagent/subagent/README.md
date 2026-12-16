@@ -284,3 +284,5 @@ This Dev Note is working context for maintainers: open questions and undecided d
 - **Host-user delivery** — a future host adapter needs a concrete authenticated interaction before the seam gains a user delivery capability.
 
 </details>
+
+Hosts can opt into `subagent/input-route` for local activations. A local route suppresses parent notices only for direct user input. Once delegated, a host may supply a summary function for completed text notices. The full activation result remains available to its caller. Without a route, normal parent delivery applies.

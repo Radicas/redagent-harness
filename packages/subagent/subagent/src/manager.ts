@@ -824,6 +824,7 @@ export class SubagentManager {
 
   /** A delegated input keeps settlement visible to the parent for the rest of this activation. */
   private readonly directInputs = new WeakMap<Activation, 'mixed' | 'local' | 'default'>()
+  private readonly summaries = new WeakMap<Activation, (text: string) => string>()
 
   /** Admit local input synchronously before any teardown can begin. */
   private deliver(activation: Activation, message: UserMessage, delivery: SubagentDelivery): void {
@@ -843,6 +844,7 @@ export class SubagentManager {
     this.directInputs.set(activation, direct ? 'default' : 'mixed')
     try {
       const route = this.ctx.bail('subagent/input-route', local.handle.agent, direct)
+      if (!direct && typeof route === 'object' && route) this.summaries.set(activation, route.summarize)
       if (direct && route === 'local' && this.directInputs.get(activation) !== 'mixed') this.directInputs.set(activation, 'local')
     } catch (error: unknown) {
       this.ctx.logger.warn(`Using parent delivery after routing failed: ${errorChain(error)}`)
@@ -1342,9 +1344,19 @@ export class SubagentManager {
       const parent = this.ctx.agents.get(parentId)
       if (parent === undefined || parent.ctx.fiber.state !== FiberState.ACTIVE
         || this.rootOf(parent) !== activation.root) return
+      const summarize = this.summaries.get(activation)
+      let notice = terminal
+      if (summarize && terminal.stopReason === 'completed' && terminal.structured === undefined) {
+        const text = terminal.output.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+        try {
+          if (text.trim()) notice = { ...terminal, output: [{ type: 'text', text: summarize(text) }] }
+        } catch (error: unknown) {
+          this.ctx.logger.warn(`Using full settlement after summary failed: ${errorChain(error)}`)
+        }
+      }
       const message = createSettlementMessage(
-        activation.childId, agentAddress(activation.path, activation.childId), terminal,
-        activation.kind === 'local', activation.kind === 'local' && activation.omitClosingText,
+        activation.childId, agentAddress(activation.path, activation.childId), notice,
+        activation.kind === 'local', !summarize && activation.kind === 'local' && activation.omitClosingText,
       )
       if (this.closingTeardownFor(parent) !== undefined) {
         parent.inject(message)

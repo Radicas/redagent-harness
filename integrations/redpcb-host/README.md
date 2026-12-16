@@ -163,3 +163,5 @@ Runner 的 `inspectWrites(childId, runId)` 仅返回指定设计与任务的写�
 `previewComponent(request, exec)` 是受管工程师的内部只读预检。输入为器件配方参数，执行上下文由 Host 提供。成功返回 `previewed`、四步清单和 `executable: false`。它不核实器件实际状态，不登记执行意图，不注册模型工具。
 
 绑定就绪的自主工程师可用 `rededa_preview_component_plan` 预览器件移动与旋转。仅在用户要求预览时调用，收到 `previewed` 后停止。该结果不证明器件存在、可编辑或操作已执行。
+
+用户直问只在工程窗口答复。同次激活含委派时，工程师写一次最终答复，Host 从首行提取“摘要：”及结论（含前缀不超过 240 个 UTF-16 代码单元），通过完成通知发给主控，完整证据保留在工程会话。缺少合规摘要时提示核对原报告。委派中的 send_message 仅用于带【进度】【求助】【异常】【确认】前缀的中途消息；用户确认走 rededa_ask_user。

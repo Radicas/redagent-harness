@@ -41,7 +41,8 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
   const directEngineers = new WeakSet()
   ctx.on('subagent/input-route', (agent, direct) => {
     directEngineers.delete(agent)
-    if (!direct || !designId.test(agent.id) || !isManagedChild(agent)) return
+    if (!designId.test(agent.id) || !isManagedChild(agent)) return
+    if (!direct) return { summarize: projectSummary }
     directEngineers.add(agent)
     return 'local'
   })
@@ -80,8 +81,16 @@ export function registerBusinessPolicy(ctx, { isBoundDefinition, isBusinessDefin
     }
     if (name === 'send_message' && engineer && h.origin === 'subagent' && args?.agent === 'lead') {
       if (directEngineers.has(agent)) return '用户直接提问，请在当前工程会话回答，不向主控发送报告。'
+      if (typeof args.message === 'string' && !/^【(?:进度|求助|异常|确认)】\s*\S/u.test(args.message)) return '完成时直接给出最终答复，Host 自动交付摘要。仅中途进度、求助、异常或确认使用相应前缀。'
       return
     }
     return denied
   })
+}
+
+/** Only an explicit first-line summary can replace the report. */
+function projectSummary(text) {
+  const first = text.trim().split(/\r?\n/u, 1)[0].trim()
+  if (/^摘要：\s*\S/u.test(first) && first.length <= 240) return first
+  return '工程师未提供合规摘要，结果待核对。请查看工程师会话中的完整报告。'
 }

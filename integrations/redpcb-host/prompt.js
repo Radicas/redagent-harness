@@ -70,9 +70,11 @@ export function registerBindingPrompt(ctx, { bindings, projectSessionId, project
       if (info === undefined) return ''
       const text = render(info)
       return session.header?.origin === 'subagent'
-        ? `${text}\nFor a requested PCB edit, invoke the available bound operation directly once without a controller round trip. Wait for its result; do not request broader permissions or repeat an unknown outcome.`
+        ? `${text}\nFor a requested PCB edit, invoke the available bound operation directly once without a controller round trip. Wait for its result; do not request broader permissions or repeat an unknown outcome.\n${reportInstruction}`
         : text
     },
     retirement: 'The earlier RedPCB design binding no longer applies.',
   }), 'redpcb: describe the verified design binding to its own conversation')
 }
+
+const reportInstruction = '只写一次最终答复，不用 send_message 汇报结果。首行以“摘要：”开头，240 字以内写明模拟或实机、结论、异常、未核验项和待决事项，换行保留完整证据。Host 将委派摘要自动交给主控，用户直问只在本会话回答。仅委派途中确需联系主控时，消息以【进度】【求助】【异常】【确认】之一开头；用户确认仍用 rededa_ask_user。'

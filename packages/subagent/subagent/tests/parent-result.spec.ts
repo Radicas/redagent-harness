@@ -13,7 +13,7 @@ import SubagentRuntime from '../src/index.ts'
 import { mountLocalActivations } from './local-activation.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-it.each(['absent', 'unused'] as const)('returns the closing answer when send_message is %s', async (availability) => {
+it.each(['absent', 'unused', 'summary'] as const)('returns the closing answer when send_message is %s', async (availability) => {
   const ctx = new Context()
   await mountLocalActivations(ctx)
   await mountAgentLoopTestDependencies(ctx)
@@ -22,7 +22,8 @@ it.each(['absent', 'unused'] as const)('returns the closing answer when send_mes
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(Spawn, { providerName: 'spawn' })
   if (availability !== 'absent') await ctx.plugin(Control)
-  const adapter = new MockAdapter([textResponse('CHILD_RESULT_42'), textResponse('Parent received the answer.')])
+  if (availability === 'summary') ctx.on('subagent/input-route', () => ({ summarize: text => text.split('\n')[0]! }))
+  const adapter = new MockAdapter([textResponse('CHILD_RESULT_42\nPRIVATE_DETAIL'), textResponse('Parent received the answer.')])
   ctx.llm.registerAdapter(['mock'], adapter)
   const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
   const activation = await ctx.subagents.startActivation({
@@ -33,7 +34,9 @@ it.each(['absent', 'unused'] as const)('returns the closing answer when send_mes
     await ctx.subagents.waitForTreeWork(parent)
     await parent.whenIdle()
     expect(adapter.requests).toHaveLength(2)
-    expect(adapter.requests[0]!.tools?.some(tool => tool.name === 'send_message') ?? false).toBe(availability === 'unused')
+    expect(adapter.requests[0]!.tools?.some(tool => tool.name === 'send_message') ?? false).toBe(availability !== 'absent')
+    expect(JSON.stringify((await activation.result).output)).toContain('PRIVATE_DETAIL')
+    expect(JSON.stringify(adapter.requests[1]!.messages).includes('PRIVATE_DETAIL')).toBe(availability !== 'summary')
     const notices = adapter.requests[1]!.messages.filter(message => message.role === 'user')
     expect(JSON.stringify(notices)).toContain('CHILD_RESULT_42')
     expect(JSON.stringify(notices)).toContain('Its closing message:')

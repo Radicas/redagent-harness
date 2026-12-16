@@ -144,7 +144,7 @@ declare module '@deepseek-ai/cordis' {
      * @param direct - false once this activation has received any other source.
      * @mode bail
      */
-    'subagent/input-route'(child: Agent, direct: boolean): 'local' | undefined
+    'subagent/input-route'(child: Agent, direct: boolean): 'local' | { summarize: (text: string) => string } | undefined
     /**
      * A provider became resolvable in the registry.
      * @param provider - the registered provider.
