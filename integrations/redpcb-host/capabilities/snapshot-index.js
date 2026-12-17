@@ -1,5 +1,6 @@
 /** Read-only indexes over one validated PCB capture. No editor handles or live queries. */
 import { circuitGraph } from './circuit-graph.js'
+import { circuitRoles } from './circuit-roles.js'
 import { repeatedBranches } from './repeated-branches.js'
 
 const pageSize = 20
@@ -21,6 +22,7 @@ export function indexSnapshot(data) {
   const pins = data.pins.map(({ refdes, net, bbox, locked }) => ({ refdes, net, bbox: copyBox(bbox), locked }))
   const shapes = data.shapes.map(({ subclass, net, bbox, locked }) => ({ subclass, net, bbox: copyBox(bbox), locked }))
   const graph = circuitGraph(components, pins, data.nets)
+  let roles
   const { byRef, members, nets, noNetName } = graph
   const edges = data.loops?.flatMap((loop, ring) => loop.map(edge => ({ ring, edge: edge.slice() })))
   const summary = { boardLoops: data.loops?.length ?? null, placementBounds: copyBox(data.placementBounds), components: components.length, nets: nets.length, pins: pins.length,
@@ -37,6 +39,10 @@ export function indexSnapshot(data) {
     const page = (rows, extra) => respond(rows.slice(offset, offset + pageSize), rows.length, extra)
 
     if (operation === 'summary') return structuredClone({ ...result, ...summary })
+    if (operation === 'componentRoles' || operation === 'netRoles') {
+      roles ??= circuitRoles(graph)
+      return { ...meta, ...roles(input, page) }
+    }
     if (operation === 'repeats') {
       const { maxMembers } = input
       if (!Number.isInteger(maxMembers) || maxMembers < 2 || maxMembers > 32) return invalid

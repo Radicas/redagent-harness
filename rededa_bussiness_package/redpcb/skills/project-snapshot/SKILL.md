@@ -16,6 +16,10 @@ description: 只读采集当前 PCB 的器件、引脚、网络、放置外接�
 
 ## 电路连接图
 
+用 `componentRoles` 查看器件候选类型，或加精确 `refdes` 查单件。用 `netRoles` 查看网络候选类型，或加精确 `name` 查单网。均须带原 `snapshotId`，不重新扫描。全表每页 20 条，`distribution` 是全表分布；精确查询不传 `offset`。器件只列前 8 个不同网名，`netCount` 更大时用 `component` 逐页查引脚。
+
+`verified` 只指查询完成。逐行报告 `assessment`（`candidate` 候选、`unresolved` 缺证、`conflict` 冲突）和 `reason`。`equivalentCount` 仅计相同封装和两端网络的电容数量（含自身），不代表容值相同或服务同一脚。`mate` 是按互补命名与共用端点提出的配对，不是规则管理器确认的差分对。不得自动合并地网或据此移动器件。
+
 用同一 `snapshotId` 只读查询，不重新扫描编辑器。`branches` 加起点 `refdes`，按网络列出对端位号、网络成员数及两端各自的引脚记录数。`total` 是网络与对端组合数，`distinctPeers` 才是不同对端数量。多网相邻保留多条证据，无名脚不连边。
 
 `trace` 加起点 `refdes`、终点 `target`，可用 `name` 精确限定第一条网络。返回一条最多四段的最短拓扑路径，每段列出起点、网络及对端。仅允许经过位号为 R、C、L 加数字且恰有两条引脚记录、两个不同具名网络的中间件。不会穿过芯片或连接器内部。跨电容等只表示两端网络的结构关系，不代表直流导通、信号方向或电气功能。
