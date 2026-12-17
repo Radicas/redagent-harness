@@ -313,8 +313,14 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     const planned = plan(ctx, exec, entry, method, input, resume)
     if (!planned.steps) return resume ? unknown(planned.reason) : planned
     const trace = run.trace
-    async function invoke(step, row) {
-      const { definition, args } = planned.steps.get(step)
+    async function invoke(step, row, offset) {
+      const { definition, args: initial } = planned.steps.get(step)
+      const args = offset === undefined ? initial : { ...initial, offset }
+      if (offset !== undefined && (!method.query || !definition.query || initial.offset !== 0
+        || !Number.isSafeInteger(offset) || offset < 0 || !accepts(definition, args))) {
+        run.failure = 'incompatible_schema'
+        throw new Error('Invalid RedEDA query offset')
+      }
       if (!run.live() || ctx.tools.get(definition.name, agent) !== definition) {
         run.failure = 'binding_changed'
         throw new Error('RedEDA binding changed')
@@ -341,9 +347,9 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       }
       return result.value.structuredContent
     }
-    const read = step => {
+    const read = (step, offset) => {
       if (!planned.steps.get(step)?.definition.query) throw new Error('RedEDA method attempted an unplanned write')
-      return invoke(step)
+      return invoke(step, undefined, offset)
     }
     if (method.query !== undefined) {
       const result = await method.query(input, read, {

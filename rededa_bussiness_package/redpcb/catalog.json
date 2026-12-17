@@ -8,6 +8,7 @@
   { "id": "export-pdf", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/export-pdf/SKILL.md", "requires": [] },
   { "id": "find-component", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/find-component/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "import-netlist", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/import-netlist/SKILL.md", "requires": [] },
+  { "id": "layout-overview", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/layout-overview/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "merge-copper", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/merge-copper/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "move-component", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/move-component/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "new-pcb", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/new-pcb/SKILL.md", "requires": [] },

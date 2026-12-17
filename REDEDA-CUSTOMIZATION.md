@@ -438,6 +438,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 实机回归遇矩形创建错误时保留[只读失败诊断](integrations/redpcb-host/smoke/report.mjs)，核对状态、阶段、创建数和放置边界；诊断不改变停写判定。
 
+升级后恢复[布局概况](rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)的产品目录、[Host 查询](integrations/redpcb-host/capabilities/layout-overview.js)及只读分页参数校验。用超过 100 个器件的隔离副本核对跨页去重、面别、单位和原点粗筛；无外接框时返回未检查。验证工程师无密钥快照，参考[实机记录](rededa_bussiness_package/redpcb/bussiness/自动布局/03-只读感知实机记录.md)复验引脚对账，不把研发全量扫描接入默认请求。
+
 升级后用[离线报告反例](integrations/redpcb-host/smoke/report.test.mjs)确认板框回执缺失、同层重复、边界不符、仅有 Gerber 参数文件和补导失败均返回 `incomplete`。
 
 最小闭环优先使用[本机 CLI 预检](integrations/redpcb-host/capabilities/export-fpt-coordinates.js)及 Runtime 的 `localPreflight`，与[闭环步骤](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)和[实机入口](integrations/redpcb-host/smoke/README.md)同步恢复。核对双层板框固定选项、CLI 可用时无 PDF/坐标编辑器调用、保存后副本导出和文件证据；普通任务仍可选编辑器。

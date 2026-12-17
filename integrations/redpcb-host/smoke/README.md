@@ -1,5 +1,7 @@
 # 专用测试板实机回归
 
+独立的[只读网络分析](layout-connectivity.mjs)不属于 18 步入口。仅在获准隔离副本的同一绑定会话调用 `readConnectivity(call, refdes)`；调用方提供有超时和身份检查的只读 `call`，返回结构化内容。按位号逐件读引脚，核对物理清单和首尾器件，不确认脚号或功能。用 `node --test integrations/redpcb-host/tests/layout-connectivity.test.mjs` 离线验证。
+
 这是开发人员手动授权的 Windows 测试入口，不是模型工具、生产 Runner 或正式模型性能基线。仅接受已核对的 flow-redpcb-power 二进制 V3 Logic 样本（固定 SHA-256，202 器件、82 网络），不接受已有板路径。需要 RedEDA 3.0、有效许可、MCP 插件及 PDF、坐标 CLI。运行时不要操作测试窗口。
 
 仅在用户明确同意以下全部动作后运行一次：新建可丢弃空板，双层 150 × 100 mm 板框，V3 Logic 重置封装位置、不更新锁定封装、移除变更走线、不定义自定义属性，全部器件沿 Keepin 顶边 TOP 放置，U1 向右 5 mm 并逆时针旋转 90°。GND 不存在时仅允许精确核实的 GND_EARTH1；两块顶层铜皮合并并挖洞，执行丝印检查、缩放、仅 TOP Gerber、保存后副本 PDF 和坐标导出，核验后仅退出本轮新板。任何选择不符则不要执行。

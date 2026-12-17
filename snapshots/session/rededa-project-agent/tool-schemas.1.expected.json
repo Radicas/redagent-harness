@@ -1376,6 +1376,7 @@
                 "draw-rectangle-outline",
                 "export-fpt-coordinates",
                 "find-component",
+                "layout-overview",
                 "merge-copper",
                 "move-component",
                 "rotate-component",
@@ -1462,6 +1463,12 @@
                   ],
                   "additionalProperties": false,
                   "description": "find-component: 按位号精确查找一个器件，只读。仅 verified 返回位置和角度，不返回编辑标识。"
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false,
+                  "description": "layout-overview: 只读布局概况，参数 {}。统计逻辑器件、网络、可定位性和面别，仅按器件原点与放置外接框粗筛，不判定真实越界或布局合格。"
                 },
                 {
                   "type": "object",

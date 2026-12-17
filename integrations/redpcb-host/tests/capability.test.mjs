@@ -58,6 +58,7 @@ const mismatch = { status: 'error', stage: 'usage', error: { code: 'PLCTXT_NATIV
 const ping = 'bridge_ping_v1'
 const inspect = 'ecad_design_inspect_v1'
 const settings = 'design_setting_design_inspect_v1'
+const overview = { skill: 'layout-overview', input: {} }
 
 async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }, sharedRoot) {
   const root = sharedRoot ?? await mkdtemp(join(tmpdir(), 'rededa-capability-'))
@@ -305,6 +306,109 @@ test('the disposable loop selects installed CLIs without an editor export channe
   assert.equal(result.pdfExecutable, join(bin, 'pdf_out.exe'))
   assert.equal(result.exported, false)
   assert.deepEqual(f.editor.calls, [])
+})
+
+function overviewPages(f, { components = 101, nets = 1, mutate = () => {} } = {}) {
+  const queries = []
+  const reply = f.editor.reply.bind(f.editor)
+  f.editor.boardOutline = { x0: -10, y0: 0, x1: 59055, y1: 39370 }
+  f.editor.reply = (tool, args) => {
+    if (tool !== lookup) return reply(tool, args)
+    queries.push(args)
+    const { object_type: type, offset, limit } = args
+    const total = type === 'component' ? components : nets
+    const objects = Array.from({ length: Math.min(limit, total - offset) }, (_, index) => {
+      const n = index + offset
+      const locatable = type === 'net' || n !== 1
+      const placed = type === 'component' && locatable
+      return {
+        name: `${type}${n}`, token: `private-${type}${n}`, type, units: 'mils', match_count: 1,
+        locatable, locatable_count: Number(locatable), bbox: null, position: placed ? [n === 100 ? 5905.6 : -1, 3937] : null,
+        side: placed ? n === 100 ? 'bottom' : 'top' : null, rotation: placed ? 0 : null, footprint: placed ? '0603' : null,
+      }
+    })
+    const page = { total, offset, objects, has_more: offset + objects.length < total }
+    mutate(page, type)
+    return page
+  }
+  return queries
+}
+
+test('layout overview pages both inventories and screens only origins against the scaled placement bounds', async t => {
+  const f = await fixture(t)
+  const queries = overviewPages(f, { nets: 200 })
+  assert.equal((await f.call(name, { ...overview, input: { offset: 1 } })).reason, 'invalid_input')
+  const result = await f.call(name, overview)
+  assert.equal(result.status, 'verified')
+  assert.equal(result.designPath, designPath)
+  assert.equal(result.units, 'mils')
+  assert.equal(result.accuracy, 1)
+  assert.deepEqual(result.placementBounds, [[-1, 0], [5905.5, 3937]])
+  assert.deepEqual(result.components, { total: 101, locatable: 100, notLocatable: 1, top: 99, bottom: 1 })
+  assert.deepEqual(result.nets, { total: 200 })
+  assert.deepEqual(result.originScreen, { insideOrOnBoundary: 99, outside: 1, unchecked: 1 })
+  assert.equal(result.snapshotAtomic, false)
+  assert.equal(result.scope, 'placement_aabb_origins_only')
+  assert.doesNotMatch(JSON.stringify(result), /private-|component100|net100/u)
+  assert.deepEqual(queries, ['component', 'net'].flatMap(object_type => [0, 100].map(offset => ({
+    object_type, name: '*', match_mode: 'wildcard', offset, limit: 100,
+  }))))
+  assert.deepEqual(f.editor.calls, [inspect, settings, alignment, lookup, lookup, lookup, lookup, settings, inspect])
+  assert.equal(f.runtime.status(id), undefined)
+})
+
+test('layout overview distinguishes absent placement bounds and empty inventory from malformed geometry', async t => {
+  const f = await fixture(t)
+  overviewPages(f, { components: 1, nets: 0 })
+  f.editor.boardOutline = null
+  const result = await f.call(name, overview)
+  assert.equal(result.status, 'verified')
+  assert.equal(result.placementBounds, null)
+  assert.deepEqual(result.originScreen, { insideOrOnBoundary: null, outside: null, unchecked: 1 })
+  assert.equal(result.nets.total, 0)
+  for (const x1 of [0, -1, 1.1, 2 ** 53]) {
+    f.editor.boardOutline = { x0: 0, y0: 0, x1, y1: 1 }
+    assert.equal((await f.call(name, overview)).reason, 'invalid_outline_readback')
+  }
+})
+
+test('layout overview rejects conflicting pages, duplicates and invalid positions without returning partial counts', async t => {
+  const f = await fixture(t)
+  let change
+  overviewPages(f, { mutate: (page, type) => change(page, type) })
+  for (change of [
+    page => { page.objects.pop() }, page => { page.has_more = false }, page => { page.offset++ },
+    page => { if (page.offset) page.total++ }, page => { page.total = 100001 },
+    page => { if (page.offset) page.objects[0].name = 'component0' },
+    page => { if (page.offset) page.objects[0].token = 'private-component0' },
+    page => { delete page.objects[0].token },
+    page => { page.objects[0].match_count = 2 }, page => { page.objects[0].locatable_count = 0 },
+    page => { page.objects[0].units = 'millimeters' }, page => { page.objects[0].position = null },
+    page => { page.objects[1].position = [0, 0] }, page => { page.objects[0].position = [0, 0.01] },
+    (page, type) => { if (type === 'net') page.objects[0].type = 'component' },
+  ]) {
+    const result = await f.call(name, overview)
+    assert.equal(result.status, 'failed')
+    assert.equal(result.components, undefined)
+  }
+})
+
+test('layout overview checks the live schema on later offsets and rechecks identity and units', async t => {
+  const f = await fixture(t)
+  const queries = overviewPages(f)
+  const offset = f.ctx.tools.get(mcp(lookup), f.child).parameters.properties.offset
+  offset.maximum = 99
+  assert.equal((await f.call(name, overview)).reason, 'incompatible_schema')
+  assert.equal(queries.length, 1)
+  delete offset.maximum
+  for (const tool of [inspect, settings]) {
+    let count = 0
+    f.editor.intercept = (key, reply) => key === tool && ++count === 2
+      ? tool === inspect ? { design: { name: 'different', open: true } } : { unit: 'mils', accuracy: 2 } : reply
+    const result = await f.call(name, overview)
+    assert.equal(result.status, 'failed')
+    assert.equal(result.components, undefined)
+  }
 })
 
 test('placement preflight reads usage once and requires every editor export tool without dispatching them', async t => {

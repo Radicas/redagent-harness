@@ -15,6 +15,8 @@ RedPCB 业务包让 Agent 在一个已经核验绑定的 PCB 设计中执行声�
 
 ## 动作和能力从哪里来
 
+询问当前板有多少器件、分布在哪一面或哪些原点在放置外接框之外时，先用[布局概况](skills/layout-overview/SKILL.md)获得统计。局部电路归属、成品板外形和间距需另行核对。
+
 - [catalog.json](catalog.json)登记动作 ID、用途类型、生命周期、入口正文和原子 Skill 依赖。原子 Skill 可用 `methodVersion` 指定[宿主执行方法](../../integrations/redpcb-host/README.md#单点能力)的版本。自主工程师按[环境就绪核验](skills/start-environment/SKILL.md)、[坐标导出预检](skills/export-fpt-coordinates/SKILL.md#只读预检)、[丝印检查预检](skills/silkscreen-check/SKILL.md#只读预检)、[矩形板框](skills/draw-rectangle-outline/SKILL.md)、[查找器件](skills/find-component/SKILL.md)、[移动器件](skills/move-component/SKILL.md)或[合并铜皮](skills/merge-copper/SKILL.md)的参数和判据调用对应能力。
 - [capabilities.json](capabilities.json)把编辑器工具归给原子 Skill，并记录业务参数约束与报告要求。
 - [skills/](skills/)保存单点动作的操作说明。

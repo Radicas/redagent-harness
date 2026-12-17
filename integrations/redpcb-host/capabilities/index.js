@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { drawRectangleOutline } from './draw-rectangle-outline.js'
 import { coordinateExport } from './export-fpt-coordinates.js'
 import { findComponent } from './find-component.js'
+import { layoutOverview } from './layout-overview.js'
 import { mergeCopper } from './merge-copper.js'
 import { moveComponent } from './move-component.js'
 import { rotateComponent } from './rotate-component.js'
@@ -20,7 +21,7 @@ import { startEnvironment } from './start-environment.js'
  */
 export async function registerCapabilities(ctx, { actions, capabilities, config, install, enableSimulation = false, ...options }) {
   const methods = resolveMethods(actions, capabilities, [
-    coordinateExport(install), drawRectangleOutline(actions.get('pcb-min-loop')), findComponent, mergeCopper,
+    coordinateExport(install), drawRectangleOutline(actions.get('pcb-min-loop')), findComponent, layoutOverview, mergeCopper,
     moveComponent, rotateComponent, silkscreenCheck, startEnvironment,
   ])
   const budget = z.strictObject({

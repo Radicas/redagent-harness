@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+[布局概况](../../rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)按 100 项分页查询。Runtime 只允许已规划的只读查询更新从零开始的 `offset`，每页复核参数和绑定。模型只接收统计及放置外接框，不接收逐件句柄。全量引脚对账是[研发检查](smoke/layout-connectivity.mjs)，不在这次调用内。
+
 受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[坐标导出预检](../../rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)、[丝印检查预检](../../rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次编辑器操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。
 
 [器件原地旋转](../../rededa_bussiness_package/redpcb/skills/rotate-component/SKILL.md)与移动共用[可编辑对象核验](capabilities/editable-component.js)。[旋转方法](capabilities/rotate-component.js)以最新位置为原点，要求 `rotated: 1` 并按整圈等价核对角度，位置、单位、面和封装不变；不保存。缺失回执或读回不符时锁定后续写入，复核不重新旋转。
