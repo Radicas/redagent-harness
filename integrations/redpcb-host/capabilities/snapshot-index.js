@@ -31,7 +31,8 @@ export function indexSnapshot(data) {
     nets.push({ name, memberCount: counts.size })
     members.set(name, Array.from(counts, ([refdes, pinCount]) => ({ refdes, pinCount })))
   }
-  const summary = { placementBounds: copyBox(data.placementBounds), components: components.length, nets: nets.length, pins: pins.length,
+  const edges = data.loops?.flatMap((loop, ring) => loop.map(edge => ({ ring, edge: edge.slice() })))
+  const summary = { boardLoops: data.loops?.length ?? null, placementBounds: copyBox(data.placementBounds), components: components.length, nets: nets.length, pins: pins.length,
     shapes: shapes.length, noNetName }
 
   return function query(input) {
@@ -45,6 +46,7 @@ export function indexSnapshot(data) {
     const page = (rows, extra) => respond(rows.slice(offset, offset + pageSize), rows.length, extra)
 
     if (operation === 'summary') return structuredClone({ ...result, ...summary })
+    if (operation === 'outline') return edges ? page(edges, { scope: 'outer_and_cutouts_only' }) : { ...meta, status: 'unavailable', reason: 'outline_not_captured' }
     if (operation === 'components') return page(components)
     if (operation === 'nets') return page(nets)
     if (operation === 'net') {

@@ -9,6 +9,7 @@ description: 只读采集当前 PCB 的器件、引脚、网络、放置外接�
 
 1. `{"operation":"capture"}` 新建或刷新，立即取代旧编号。若返回 `capturing`，用 `{"operation":"continue","snapshotId":"返回的编号"}` 接续，不能重新发 capture 顶替。只在 `verified` 后使用。采集可能需要多轮，用户取消则停止。
 2. 后续查询均传同一 `snapshotId`。`summary` 看总览；`components`、`nets` 列清单；`component` 加 `refdes` 看器件和引脚；`net` 加 `name` 查网络成员；`neighbors` 加 `refdes` 查同网器件；`region` 加 `box:[[左,下],[右,上]]`，使用快照的板单位按包围盒相交粗筛。列表每页 20 项，有 `nextOffset` 时按需传入 `offset`，不得将单页当作全量。
-3. 只报告采集时的事实，注明时间和单位。跨页采集非原子；手工修改后或需最新结果时重新采集。`snapshot_unavailable` 表示编号或上下文失效，不能继续沿用旧结果。缺页、来源矛盾或超时不发布部分结果。
+3. `outline` 按页返回板框边，`ring=0` 是外环，其余为内切口。`edge` 依次为起点 XY、终点 XY、有向角度和圆心 XY，整圆（360°）的前两个点为圆心与圆周点。未读到真实轮廓时报告未核验，不用放置框替代。
+4. 只报告采集时的事实，注明时间和单位。外部编辑后用 `validate` 加原编号重读已覆盖字段，返回 `capturing` 时按同一编号 `continue`。`unchanged` 不证明未采集信息不变；`snapshot_changed`、`snapshot_unavailable`、核验中断或上下文失效后不沿用旧结果。需要新版数据时重新采集。缺页、来源矛盾或超时不发布部分结果。
 
 引脚记录不是物理脚号，网络相同不表示功能归属；包围盒不是实体轮廓、成品板边或布线通道。锁标志不代表写权限。不得据此自动摆件、保存或宣称通过 DRC。

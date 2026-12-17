@@ -1,12 +1,12 @@
 /** Keep one historical snapshot per live editor connection, never in a model or disk cache. */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { captureSteps, snapshotCalls, snapshotTools, SnapshotEvidenceError } from './snapshot-capture.js'
 import { indexSnapshot } from './snapshot-index.js'
 
 const point = z.array(z.number()).length(2)
 const input = z.strictObject({
-  operation: z.enum(['capture', 'continue', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region']),
+  operation: z.enum(['capture', 'continue', 'validate', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region', 'outline']),
   snapshotId: z.uuid().optional(), refdes: z.string().min(1).max(128).optional(), name: z.string().min(1).max(128).optional(),
   box: z.array(point).length(2).optional(), offset: z.int().nonnegative().optional(),
 }).refine(q => (q.operation === 'capture') === (q.snapshotId === undefined)
@@ -14,12 +14,21 @@ const input = z.strictObject({
   && (q.operation === 'net') === (q.name !== undefined)
   && (q.operation === 'region') === (q.box !== undefined)
   && (!q.box || q.box[0].every((v, i) => v <= q.box[1][i]))
-  && (q.offset === undefined || !['capture', 'continue', 'summary'].includes(q.operation)))
+  && (q.offset === undefined || !['capture', 'continue', 'validate', 'summary'].includes(q.operation)))
 
-function begin(steps, { assignment, designPath, revision }) {
+// Compare values independently of the editor's enumeration order and transient object handles.
+function fingerprint({ components, nets, pins, shapes, ...metadata }) {
+  const hash = createHash('sha256').update(JSON.stringify(metadata))
+  for (const rows of [components, nets, pins, shapes]) {
+    hash.update(JSON.stringify(rows.map(row => JSON.stringify(row)).sort()))
+  }
+  return hash.digest('hex')
+}
+
+function begin(steps, { assignment, designPath, revision, hasTool }) {
   const row = { assignment, designPath, revision, snapshotId: randomUUID(), startedAt: new Date().toISOString(), reads: 0 }
   // Do not retain the previous turn's dispatch context between batches.
-  row.iterator = steps((step, patch) => row.read(step, patch), designPath)
+  row.iterator = steps((step, patch) => row.read(step, patch), designPath, Boolean(hasTool?.(snapshotTools.outline)))
   return row
 }
 
@@ -32,17 +41,25 @@ export function projectSnapshot(steps = captureSteps, batchSize = 40) {
   const cache = new WeakMap()
   const expired = () => ({ status: 'blocked', reason: 'snapshot_unavailable' })
   return {
-    id: 'project-snapshot', version: 1, input, tools: snapshotTools, calls: snapshotCalls,
+    id: 'project-snapshot', version: 1, input, tools: snapshotTools, calls: snapshotCalls, optionalReads: ['outline'],
     description: '只读工程快照。capture 新建；capturing 时用 continue 和 snapshotId 续采。查历史数据带同一编号：component/neighbors 用 refdes，net 用 name，region 用板单位 box。非原子，改板后重新采集。',
     async query(request, read, context) {
       const { session, assignment, designPath, revision, live, timeoutMs = 60000 } = context
       const { operation } = request
       if (operation === 'capture') cache.set(session, begin(steps, context))
-      const row = cache.get(session)
+      let row = cache.get(session)
       if (!row || row.designPath !== designPath || row.assignment !== assignment || row.revision !== revision
         || (operation !== 'capture' && request.snapshotId !== row.snapshotId) || !live()) return expired()
+      if (operation === 'validate') {
+        if (!row.query) return { status: 'blocked', reason: 'capture_incomplete' }
+        const prior = row
+        row = begin(steps, context)
+        row.snapshotId = prior.snapshotId
+        row.prior = prior
+        cache.set(session, row)
+      }
       const metadata = { snapshotId: row.snapshotId, startedAt: row.startedAt, snapshotAtomic: false }
-      if (operation !== 'capture' && operation !== 'continue') {
+      if (!['capture', 'continue', 'validate'].includes(operation)) {
         if (!row.query) return { status: 'blocked', reason: 'capture_incomplete' }
         return { ...row.query(request), ...metadata, capturedAt: row.capturedAt, historical: true }
       }
@@ -57,6 +74,16 @@ export function projectSnapshot(steps = captureSteps, batchSize = 40) {
             return expired()
           }
           if (next.done) {
+            row.digest = fingerprint(next.value)
+            if (row.prior) {
+              if (row.digest !== row.prior.digest) {
+                cache.delete(session)
+                return { status: 'blocked', reason: 'snapshot_changed' }
+              }
+              cache.set(session, row.prior)
+              return { ...metadata, status: 'verified', comparison: 'unchanged', scope: 'captured_fields_only',
+                capturedAt: row.prior.capturedAt, checkedAt: new Date().toISOString(), startedAt: row.prior.startedAt }
+            }
             row.query = indexSnapshot(next.value)
             row.capturedAt = new Date().toISOString()
             delete row.iterator

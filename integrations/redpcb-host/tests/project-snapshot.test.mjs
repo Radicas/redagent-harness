@@ -48,3 +48,19 @@ test('a rejected capture reports its evidence failure, without publishing or log
   const result = await method.query({ operation: 'capture' }, async () => ({ design: { open: true, name: 'other' } }), ctx)
   assert.deepEqual(result, { status: 'failed', reason: 'open_design_mismatch' })
 })
+
+test('explicit validation detects external changes and revokes stale snapshots', async () => {
+  let x = 0
+  const method = projectSnapshot(async function* () {
+    yield 'design'
+    return { designName: 'sample', units: 'mils', accuracy: 1, placementBounds: [[0, 0], [x + 1, 1]],
+      components: [], nets: [], pins: [], shapes: [] }
+  })
+  const ctx = { session: {}, assignment: 'a', designPath, live: () => true }
+  const { snapshotId } = await method.query({ operation: 'capture' }, null, ctx)
+  const run = operation => method.query({ operation, snapshotId }, null, ctx)
+  assert.equal((await run('validate')).comparison, 'unchanged')
+  x++
+  assert.equal((await run('validate')).reason, 'snapshot_changed')
+  assert.equal((await run('summary')).reason, 'snapshot_unavailable')
+})

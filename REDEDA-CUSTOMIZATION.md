@@ -438,6 +438,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 实机回归遇矩形创建错误时保留[只读失败诊断](integrations/redpcb-host/smoke/report.mjs)，核对状态、阶段、创建数和放置边界；诊断不改变停写判定。
 
+升级时核对 ecad-agent 的 `objects` 引脚摘要 `pinRefdes` 和 `idf_export` 只读 `design_board_loops_inspect_v1`；同时恢复快照 `outline`、`validate` 和[离线预览生成器](integrations/redpcb-host/smoke/snapshot-view.mjs)。按[批量对账与板框实测](rededa_bussiness_package/redpcb/bussiness/自动布局/05-批量读取与轮廓实测.md)复验归属、首尾轮廓、手动复核与旧工具兼容。不得覆盖本机已审批配置。
+
 恢复[工程快照](rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)时，同步恢复产品目录、[快照方法](integrations/redpcb-host/capabilities/project-snapshot.js)、采集与索引、只读翻页和写入失效检查。升级后用隔离板验证续采、同编号查询零编辑器调用、旧编号失效及无密钥工程师回放。外部手动修改后须显式重采，不能以历史快照执行写入。
 
 升级后恢复[布局概况](rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)的产品目录、[Host 查询](integrations/redpcb-host/capabilities/layout-overview.js)及只读分页参数校验。用超过 100 个器件的隔离副本核对跨页去重、面别、单位和原点粗筛；无外接框时返回未检查。验证工程师无密钥快照，参考[实机记录](rededa_bussiness_package/redpcb/bussiness/自动布局/03-只读感知实机记录.md)复验引脚对账，不把研发全量扫描接入默认请求。

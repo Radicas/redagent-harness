@@ -73,6 +73,7 @@ function plan(ctx, exec, entry, method, input, resume) {
   for (const [step, rawName] of Object.entries(method.tools)) {
     if (resume && !method.verificationTools.includes(step)) continue
     const definition = boundDefinition(ctx, exec, entry, rawName)
+    if (!definition && method.query && method.optionalReads?.includes(step)) continue
     const query = step !== method.write && !method.setup?.includes(step)
     if (!definition || definition.query !== query || resume && !query) return blocked('required_tool_unavailable')
     // A write that needs a live editor handle supplies its arguments after the reads.

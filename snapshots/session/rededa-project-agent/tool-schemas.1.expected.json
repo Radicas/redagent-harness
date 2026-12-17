@@ -1559,13 +1559,15 @@
                       "enum": [
                         "capture",
                         "continue",
+                        "validate",
                         "summary",
                         "components",
                         "nets",
                         "component",
                         "neighbors",
                         "net",
-                        "region"
+                        "region",
+                        "outline"
                       ]
                     },
                     "snapshotId": {

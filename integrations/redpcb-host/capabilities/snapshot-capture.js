@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { designMatches } from '../adapters/pcb.js'
 import { boardAccuracy, boardUnit } from './board-units.js'
 
-const pageSize = 100
+const pageSize = 200
 const limits = { components: 1000, nets: 10000, pins: 20000, shapes: 20000 }
 const name = z.string().min(1).max(128).refine(value => value.trim().length > 0)
 const point = z.tuple([z.number(), z.number()])
@@ -20,7 +20,7 @@ const component = named.extend({ type: z.literal('component'), position: point.n
   side: z.enum(['top', 'bottom']).nullable(), rotation: z.number().nullable(), footprint: z.string().min(1).max(255).nullable() })
 const network = z.union([name, z.literal(''), z.null()]).transform(value => value || null)
 const physical = z.object({ token: z.string().min(1).max(64), net: network, bbox: box, locked: z.boolean() })
-const pin = physical.extend({ type: z.literal('pin') })
+const pin = physical.extend({ type: z.literal('pin'), pinRefdes: name.optional() })
 const rows = {
   components: component, nets: named.extend({ type: z.literal('net') }), pins: pin,
   shapes: physical.extend({ type: z.literal('shape'), subclass: name }),
@@ -38,14 +38,14 @@ const list = type => ({ filter: { types: [type], nets: null }, region: { kind: '
 export const snapshotTools = Object.freeze({
   design: 'ecad_design_inspect_v1', settings: 'design_setting_design_inspect_v1', alignment: 'get_auto_center_align_infos',
   components: 'design_findbyname_query_v1', nets: 'design_findbyname_query_v1', pins: 'ecad_objects_list_v1',
-  shapes: 'ecad_objects_list_v1', children: 'ecad_objects_children_v1',
+  shapes: 'ecad_objects_list_v1', children: 'ecad_objects_children_v1', outline: 'design_board_loops_inspect_v1',
 })
 
 /** @returns Initial calls for schema checks. Children always use the current component's real token. */
 export function snapshotCalls() {
   return { design: {}, settings: {}, alignment: { label_layer: 'ASSEMBLY', side: 'TOP' },
     components: lookup('component'), nets: lookup('net'), pins: list('pin'), shapes: list('shape'),
-    children: { token: 'sel-component-00000001' } }
+    children: { token: 'sel-component-00000001' }, outline: {} }
 }
 
 /** Only capture-owned diagnostic codes may be returned to the caller. */
@@ -67,7 +67,36 @@ async function* query(read, step, patch) {
   return data
 }
 
-async function* header(read, path) {
+const loopData = z.object({ units: boardUnit, accuracy: boardAccuracy,
+  loops: z.array(z.array(z.array(z.number()).length(7)).min(1).max(4096)).min(1).max(4096) })
+
+function outline(raw, units, accuracy) {
+  const data = parse(loopData, raw, 'invalid_board_loops')
+  check(data.units === units && data.accuracy === accuracy, 'board_settings_changed')
+  let count = 0
+  for (const loop of data.loops) {
+    count += loop.length
+    check(count <= 4096, 'snapshot_limit_exceeded')
+    for (const [i, [x, y, u, v, angle, cx, cy]] of loop.entries()) {
+      check(x !== u || y !== v, 'zero_length_edge')
+      if (angle === 360) {
+        check(loop.length === 1 && cx === x && cy === y, 'invalid_circle')
+        continue
+      }
+      const next = loop[(i + 1) % loop.length]
+      check(Math.abs(angle) < 360 && u === next[0] && v === next[1], 'open_outline')
+      if (angle) {
+        const rad = angle * Math.PI / 180
+        const dx = x - cx, dy = y - cy
+        check(Math.hypot(dx * Math.cos(rad) - dy * Math.sin(rad) + cx - u,
+          dx * Math.sin(rad) + dy * Math.cos(rad) + cy - v) <= 10 ** -accuracy, 'invalid_arc')
+      }
+    }
+  }
+  return data.loops
+}
+
+async function* header(read, path, withOutline) {
   const design = (yield* query(read, 'design'))?.design
   check(designMatches(design, path), 'open_design_mismatch')
   const { unit: units, accuracy } = parse(settings, yield* query(read, 'settings'), 'invalid_board_settings')
@@ -76,6 +105,7 @@ async function* header(read, path) {
   check(!b || (b.x0 < b.x1 && b.y0 < b.y1), 'invalid_outline_readback')
   const scale = 10 ** accuracy
   return { designName: design.name, units, accuracy,
+    ...(withOutline ? { loops: outline(yield* query(read, 'outline'), units, accuracy) } : {}),
     placementBounds: b && [[b.x0 / scale, b.y0 / scale], [b.x1 / scale, b.y1 / scale]] }
 }
 
@@ -134,15 +164,25 @@ async function* inventory(read, board, step) {
  * @param designPath - Host-verified design path.
  * @returns A token-free snapshot after reconciling the two inventories; throws on incomplete or changed data.
  */
-export async function* captureSteps(read, designPath) {
-  const board = yield* header(read, designPath)
+export async function* captureSteps(read, designPath, withOutline = false) {
+  const board = yield* header(read, designPath, withOutline)
   const baseline = new Map()
   for (const step of Object.keys(rows)) baseline.set(step, yield* inventory(read, board, step))
   const nets = new Set(Array.from(baseline.get('nets').values(), row => row.name))
+  const owners = new Set(Array.from(baseline.get('components').values(), row => row.name))
   const remaining = new Map(baseline.get('pins'))
+  const batch = [...remaining.values()].some(pin => pin.pinRefdes !== undefined)
   const components = [], pins = [], shapes = []
+  if (batch) {
+    for (const { pinRefdes: refdes, net, bbox, locked } of remaining.values()) {
+      check(owners.has(refdes), 'pin_ownership_mismatch')
+      check(net === null || nets.has(net), 'unknown_net')
+      pins.push({ refdes, net, bbox, locked })
+    }
+  }
   for (const { token, name, position, side, rotation, footprint, bbox, locatable } of baseline.get('components').values()) {
     components.push({ name, position, side, rotation, footprint, bbox, locatable })
+    if (batch) continue
     const children = objectPage(yield* query(read, 'children', { token }), board)
     check(children.next_cursor === null && children.total === children.objects.length, 'incomplete_children')
     for (const child of children.objects) {
@@ -155,7 +195,7 @@ export async function* captureSteps(read, designPath) {
       pins.push({ refdes: name, net: item.net, bbox: item.bbox, locked: item.locked })
     }
   }
-  check(remaining.size === 0, 'unassigned_pins')
+  check(batch || remaining.size === 0, 'unassigned_pins')
   for (const { subclass, net, bbox, locked } of baseline.get('shapes').values()) {
     check(net === null || nets.has(net), 'unknown_net')
     shapes.push({ subclass, net, bbox, locked })
@@ -163,7 +203,7 @@ export async function* captureSteps(read, designPath) {
   for (const [step, original] of baseline) {
     check(isDeepStrictEqual(original, yield* inventory(read, board, step)), 'snapshot_inventory_changed')
   }
-  check(isDeepStrictEqual(board, yield* header(read, designPath)), 'snapshot_header_changed')
+  check(isDeepStrictEqual(board, yield* header(read, designPath, withOutline)), 'snapshot_header_changed')
   return { ...board, components, nets: [...nets], pins, shapes }
 }
 
@@ -172,8 +212,8 @@ export async function* captureSteps(read, designPath) {
  * @param designPath - Host-verified design path.
  * @returns The final snapshot, or rejects with the capture failure.
  */
-export async function captureSnapshot(read, designPath) {
-  const steps = captureSteps(read, designPath)
+export async function captureSnapshot(read, designPath, withOutline = false) {
+  const steps = captureSteps(read, designPath, withOutline)
   let result
   do { result = await steps.next() } while (!result.done)
   return result.value

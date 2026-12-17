@@ -69,13 +69,48 @@ test('capture distinguishes an absent placement box and an unlocatable part from
   assert.equal(result.pins[0].net, null)
 })
 
+test('batch pin ownership skips per-component reads only when the full inventory agrees', async () => {
+  const f = fixture((step, data) => {
+    if (step === 'pins') data.objects[0].pinRefdes = 'U1'
+  })
+  const result = await captureSnapshot(f.read, path)
+  assert.equal(result.pins[0].refdes, 'U1')
+  assert.equal(f.requests.some(([step]) => step === 'children'), false)
+  for (const owner of ['other', '', null]) {
+    const bad = fixture((step, data) => { if (step === 'pins') data.objects[0].pinRefdes = owner })
+    await assert.rejects(captureSnapshot(bad.read, path))
+  }
+  const changed = fixture((step, data, _, n) => {
+    if (step === 'pins') data.objects[0].pinRefdes = n === 1 ? 'U1' : 'other'
+  })
+  await assert.rejects(captureSnapshot(changed.read, path), /snapshot_inventory_changed/)
+})
+
+test('optional board geometry preserves ordered cutouts and rejects open or changed loops', async () => {
+  const loops = [[[0,0,10,0,0,0,0],[10,0,10,10,0,0,0],[10,10,0,10,0,0,0],[0,10,0,0,0,0,0]], [[3,3,4,3,360,3,3]]]
+  const sample = async mutate => {
+    const f = fixture()
+    let n = 0
+    return captureSnapshot((step, patch) => {
+      if (step !== 'outline') return f.read(step, patch)
+      const data = { units: 'mils', accuracy: 1, loops: structuredClone(loops) }
+      mutate?.(data, ++n)
+      return data
+    }, path, true)
+  }
+  assert.deepEqual((await sample()).loops, loops)
+  await assert.rejects(sample(d => { d.loops[0][0][2]++ }))
+  await assert.rejects(sample(d => { d.units = 'inches' }))
+  await assert.rejects(sample((d, n) => { if (n === 2) d.loops.pop() }))
+})
+
 test('both passes follow editor cursors and offsets without leaking unrelated patches', async () => {
   const f = fixture((step, data, patch) => {
     if (step === 'nets') {
       const offset = patch.offset
-      const objects = Array.from({ length: 101 }, (_, i) => ({ ...net, name: 'N' + i, token: `sel-net-${String(i).padStart(8, '0')}` }))
+      const objects = Array.from({ length: 201 }, (_, i) => ({ ...net, name: 'N' + i, token: `sel-net-${String(i).padStart(8, '0')}` }))
       objects[0].name = 'VCC'
-      Object.assign(data, { total: 101, offset, has_more: offset === 0, objects: objects.slice(offset, offset + 100) })
+      Object.assign(data, { total: 201, offset, has_more: offset === 0, objects: objects.slice(offset, offset + 200) })
     }
     if (step === 'shapes') {
       data.total = 2
@@ -84,7 +119,7 @@ test('both passes follow editor cursors and offsets without leaking unrelated pa
     }
   })
   const result = await captureSnapshot(f.read, path)
-  assert.equal(result.nets.length, 101)
+  assert.equal(result.nets.length, 201)
   assert.equal(result.shapes.length, 2)
   assert.deepEqual(f.requests.filter(([s]) => s === 'shapes').map(([, p]) => p),
     [{ cursor: null }, { cursor: 'more' }, { cursor: null }, { cursor: 'more' }])
