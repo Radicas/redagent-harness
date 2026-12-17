@@ -441,3 +441,5 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 升级后用[离线报告反例](integrations/redpcb-host/smoke/report.test.mjs)确认板框回执缺失、同层重复、边界不符、仅有 Gerber 参数文件和补导失败均返回 `incomplete`。
 
 最小闭环优先使用[本机 CLI 预检](integrations/redpcb-host/capabilities/export-fpt-coordinates.js)及 Runtime 的 `localPreflight`，与[闭环步骤](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)和[实机入口](integrations/redpcb-host/smoke/README.md)同步恢复。核对双层板框固定选项、CLI 可用时无 PDF/坐标编辑器调用、保存后副本导出和文件证据；普通任务仍可选编辑器。
+
+自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。升级时保留两份材料并核对题号，不把问题或假设当作业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
