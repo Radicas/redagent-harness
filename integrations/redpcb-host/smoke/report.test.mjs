@@ -21,6 +21,14 @@ test('a rejected rectangle collects only fresh readbacks and never grants succes
 test('a missing receipt, pending export or missing exit evidence cannot pass', () => {
   const events = Array.from({ length: 18 }, (_, step) => ({ step, ms: step * 10, data: { status: 'verified' } }))
   events[2].data = { status: 'mocked', gaps: [{ id: 'REDEDA-001' }] }
+  const bbox = [[0, 0], [5905.5, 3937]]
+  events[2].data.evidence = { placementBoundsVerified: true, layerObjectsVerified: false, bbox }
+  events[2].data.receipts = ['DESIGN_OUTLINE', 'OUTLINE'].map((name, i) => ({
+    layer: `BOARD GEOMETRY/${name}`, state: 'completed', count: i + 1, bbox,
+  }))
+  const artifact = { bytes: 1, sha256: 'a'.repeat(64) }
+  events[13].data.files = [{ ...artifact, path: 'gerber/TOP.rgrb' }]
+  for (const step of [14, 15]) Object.assign(events[step].data, artifact, { exitCode: 0 })
   events[3].data.counts = [202, 82]
   events[4].data.count = 202
   events[9].data.evidence = { targetsBefore: 2, targetsAfter: 1 }
@@ -31,10 +39,23 @@ test('a missing receipt, pending export or missing exit evidence cannot pass', (
   const end = { event: 'end', ms: 180 }
   assert.equal(summarize(events).result, 'incomplete')
   assert.equal(summarize([...events, end]).result, 'smoke_with_mock')
-  for (const step of [3, 4, 9, 10, 15, 16, 17]) {
+  for (const step of [3, 4, 9, 10, 13, 14, 15, 16, 17]) {
     const missing = structuredClone(events)
     missing[step].data = { status: 'verified' }
     assert.equal(summarize([...missing, end]).result, 'incomplete')
+  }
+  for (const mutate of [
+    rows => rows[2].data.receipts.pop(),
+    rows => { rows[2].data.receipts[0].layer = 'BOARD GEOMETRY/OUTLINE' },
+    rows => { rows[2].data.receipts[1].bbox = [[0, 0], [1, 1]] },
+    rows => { rows[2].data.evidence.placementBoundsVerified = false },
+    rows => { rows[13].data.files[0].path = 'gerber/rgrb_param.txt' },
+    rows => { rows[14].data.bytes = 0 },
+    rows => { rows[15].data.exitCode = 1 },
+  ]) {
+    const changed = structuredClone(events)
+    mutate(changed)
+    assert.equal(summarize([...changed, end]).result, 'incomplete')
   }
   events[14].data.status = 'deferred'
   assert.equal(summarize([...events, end]).result, 'incomplete')

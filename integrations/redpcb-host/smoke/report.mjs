@@ -1,3 +1,21 @@
+import { isDeepStrictEqual } from 'node:util'
+
+function outlineEvidence({ receipts, evidence }) {
+  return evidence?.placementBoundsVerified === true && evidence.layerObjectsVerified === false
+    && Array.isArray(evidence.bbox) && evidence.bbox.length === 2
+    && evidence.bbox.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+    && Array.isArray(receipts) && receipts.length === 2
+    && ['DESIGN_OUTLINE', 'OUTLINE'].every((layer, i) => {
+      const r = receipts[i]
+      return r?.state === 'completed' && r.count === i + 1 && r.layer === `BOARD GEOMETRY/${layer}`
+        && isDeepStrictEqual(r.bbox, evidence.bbox)
+    })
+}
+
+function artifact(file) {
+  return Number.isSafeInteger(file?.bytes) && file.bytes > 0 && /^[a-f0-9]{64}$/u.test(file.sha256)
+}
+
 /** Observe an explicit rectangle rejection on the same verified connection, never a retry. */
 export async function inspectRejectedRectangle(read) {
   const evidence = {}
@@ -26,9 +44,11 @@ export function summarize(events) {
   }
   const last = events.at(-1)
   const complete = last?.event === 'end' && steps.every((s, i) => i === 2
-    ? s.status === 'mocked' && s.gaps?.length === 1 && s.gaps[0].id === 'REDEDA-001'
+    ? s.status === 'mocked' && s.gaps?.length === 1 && s.gaps[0]?.id === 'REDEDA-001' && outlineEvidence(s)
     : s.status === 'verified') && steps[3].counts?.[0] === 202 && steps[3].counts[1] === 82
     && steps[4].count === 202 && steps[15].rows === steps[4].count
+    && Array.isArray(steps[13].files) && steps[13].files.some(file => artifact(file) && /(?:^|[\\/])TOP\.rgrb$/u.test(file.path))
+    && [steps[14], steps[15]].every(file => artifact(file) && file.exitCode === 0)
     && steps[9].evidence?.targetsBefore === 2 && steps[9].evidence.targetsAfter === 1
     && steps[10].void_count_after === 1 && steps[16].saved?.saved === true && steps[17].originalProcessGone === true
   return { result: complete ? 'smoke_with_mock' : 'incomplete', elapsedMs: last?.ms,

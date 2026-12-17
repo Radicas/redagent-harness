@@ -12,4 +12,6 @@ node integrations/redpcb-host/smoke/run.mjs --confirmed-fixture $NetlistAbsolute
 
 离线验证：`node --test integrations/redpcb-host/smoke/report.test.mjs`。不要将实机命令加入普通单测或 CI。
 
+汇总时要求两笔板框回执的层名、顺序、计数及外接框匹配，并有放置边界核验。只有 Gerber 参数文件、缺失 TOP 图层数据、缺少导出字节数或摘要、备用 CLI 非零退出均不通过。离线汇总检查回执，不替代实机驱动对文件内容的核对。
+
 矩形创建明确返回错误时，驱动仅用原绑定查询矩形状态和放置边界，结果在 `summary.json` 的 `stop.diagnostic`。计数为零和边界为空都不足以证明没有写入；诊断失败标记 `unavailable`，不重新连接或重发创建。

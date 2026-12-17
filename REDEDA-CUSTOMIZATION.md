@@ -437,3 +437,5 @@ HOME 与 RedPCB 原生集成已于 2026-12-17 通过用户实机验收。升级�
 HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业务执行效率优化/实验记录/最小闭环稳定交付体检.md)区分最后一次成功回执与下一次模型失败；没有完整证据不判通过，不自动重发历史操作。
 
 实机回归遇矩形创建错误时保留[只读失败诊断](integrations/redpcb-host/smoke/report.mjs)，核对状态、阶段、创建数和放置边界；诊断不改变停写判定。
+
+升级后用[离线报告反例](integrations/redpcb-host/smoke/report.test.mjs)确认板框回执缺失、同层重复、边界不符、仅有 Gerber 参数文件和补导失败均返回 `incomplete`。
