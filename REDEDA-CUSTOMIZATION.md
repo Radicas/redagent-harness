@@ -423,3 +423,5 @@ RedPCB 原位入口试点需恢复 [replacement.py](integrations/rededa-native/r
 HOME 试点按[原生集成说明](integrations/rededa-native/README.md)恢复 [HOME 视图](integrations/rededa-native/r_red_agent_plugin/home.py)、主控模式 WebView2 和[独立启动器](scripts/rededa-companion/ensure-native-host.ps1)。给 HOME 进程设置 `REDAGENT_HOME=1`，检查原 AI 页面、左侧导航、冷启动、重复启动复用和端口冲突保护。移除开关后重启恢复原页面。
 
 原生 Host 启动时设置 `REDAGENT_NATIVE_PCB=1`。恢复 [实例工具](integrations/redpcb-host/project-instance-tool.js)和[启动器](integrations/redpcb-host/launcher.js)后，核验只有受管的新建或打开操作才向新 PCB 进程传入已核对的执行会话地址。既有窗口不会被热切换；跨主控接管时应校验当前控制权和子会话，不以旧路由文件作为授权依据。
+
+按[双窗口验收步骤](integrations/rededa-native/README.md)区分临时板启动器联调与真实主控委派；关闭测试板后核对原控件恢复、工程师网页退出和 HOME 共享服务仍可用。

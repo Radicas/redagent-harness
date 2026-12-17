@@ -42,3 +42,7 @@ Windows x64 需 .NET 10 Desktop Runtime 和 WebView2 Runtime。在仓库根目�
 在 HOME 的产品插件目录部署 `r_red_agent_plugin` 和 04b 同版本的 `webview` 发布目录。在插件目录中准备仅包含本机可信仓库绝对路径的 `repository.txt`，其内容决定启动脚本位置，不接受工程传入的值。只给测试用 `RedEDA.exe` 设置 `REDAGENT_HOME=1`。插件异步调用[启动入口](../../scripts/rededa-companion/ensure-native-host.ps1)，成功后在唯一的 `RHomePageView` 里替换唯一的 `REmbedWidget`，保留侧栏导航。Home 使用固定的 3081 根页面，不继承 PCB 工程片段。Home 和 RedPCB 使用相同的 WebView2 用户目录。首次登录仍需授权，禁止把凭据写进部署文件。
 
 2026-12-17 实机：旧外置服务占用 3081 时启动器拒绝接管；关闭旧测试服务后，HOME 冷启动产生单个回环监听，重复调用启动器时监听 PID 不变。原 AI 入口改为 RedAgent，主页面出现登录响应。恢复按钮将原控件放回布局，不传开关重启可取消试点。退出 HOME 不停止共享 Host。登录、主控对话和实际委派需分别验收。
+
+同日启动器联调：使用测试控制者和模拟的当前归属回调，调用生产启动器在唯一临时目录创建空板。HOME 与 PCB 同时存在各自的 WebView2 进程，PCB 自动记录 `replacement_attached` 和 `webview_login`。正常关闭空板后记录 `replacement_restored` 和 `destroy`，PCB 网页进程退出，HOME 网页和 3081 监听进程保持不变。本次没有真实模型委派或登录，不能证明工程师会话一致。
+
+端到端验收：在 HOME 完成授权后，用新主控会话委派创建唯一临时空板，不执行后续编辑。对照主控的工程回执、工程师会话的父级和执行 ID、侧栏实际选中的会话及编辑器读回的设计身份。再从侧栏发起只读问答，确认同一工程师收到用户输入，主控没有额外收尾轮次。仅有 `webview_loaded` 或 URL 匹配不算验收。
