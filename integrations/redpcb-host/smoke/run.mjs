@@ -1,5 +1,5 @@
 import {prepareMinLoop, validLoopImport} from '../min-loop.js'
-import {summarize} from './report.mjs'
+import {summarize, inspectRejectedRectangle} from './report.mjs'
 import {loadBusinessActions} from '../business-actions.js'
 import {launchRedPcb} from '../launcher.js'
 import {rededaDesignIdentity} from '../identity.mjs'
@@ -50,7 +50,14 @@ async function call(tool,args={}){
   const preflight=tool==='import_netlist'?()=>validLoopImport(designPath,args,prepared.assignment.netlistV3Sha256):undefined
   const r=await session.call(tool,args,AbortSignal.any([signal,AbortSignal.timeout(90000)]),preflight)
   log({n,receipt:r})
-  if(r.isError)throw Object.assign(Error('MCP '+tool),{structuredContent:r.structuredContent})
+  if(r.isError){
+    failed=true
+    const diagnostic=tool==='design_copper_rect_cc_create_v1'
+      ? await inspectRejectedRectangle((name,input)=>session.call(name,input,AbortSignal.any([signal,AbortSignal.timeout(15000)])))
+      : undefined
+    if(['pdf_open','plctxt_usage'].includes(tool))failed=false
+    throw Object.assign(Error('MCP '+tool),{structuredContent:r.structuredContent,diagnostic})
+  }
   if(r.structuredContent!==undefined)return r.structuredContent
   const text=r.content[0].text
   try{return JSON.parse(text)}catch{return text}
@@ -70,7 +77,7 @@ await middle({...shared,count:totals[0]});assert.equal(last,10)
 await finish({...shared,count:totals[0],preflight});assert.equal(last,17)
 log({event:'end'});console.log('DONE',Date.now()-start)
 }catch(e){
- log({event:'stop',last,seq,error:e.message,detail:e.structuredContent})
+ log({event:'stop',last,seq,error:e.message,detail:e.structuredContent,diagnostic:e.diagnostic})
  console.error('STOP',last,seq,e.message)
  process.exitCode=1
 }finally{

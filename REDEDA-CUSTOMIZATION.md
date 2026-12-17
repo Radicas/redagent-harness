@@ -435,3 +435,5 @@ HOME 与 RedPCB 原生集成已于 2026-12-17 通过用户实机验收。升级�
 升级后先离线运行[实机验收驱动](integrations/redpcb-host/smoke/README.md)的报告测试。实机入口只接受已授权固定样本并新建板；先核实预检、导入、放置，再对照导出和进程退出。不得将 `smoke_with_mock` 当作全部真实核验或 HOME 性能基线。
 
 HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业务执行效率优化/实验记录/最小闭环稳定交付体检.md)区分最后一次成功回执与下一次模型失败；没有完整证据不判通过，不自动重发历史操作。
+
+实机回归遇矩形创建错误时保留[只读失败诊断](integrations/redpcb-host/smoke/report.mjs)，核对状态、阶段、创建数和放置边界；诊断不改变停写判定。
