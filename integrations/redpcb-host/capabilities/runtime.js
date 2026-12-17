@@ -121,6 +121,8 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   // Controller-specific children share one durable checkpoint and one in-flight operation per design.
   const designIdOf = childId => projectState.designIdOf?.(childId) ?? childId
   const active = new Map()
+  // A write by any controller invalidates other children's captures of this design.
+  const revisions = new Map()
   const closing = new AbortController()
   const available = agent => !closing.signal.aborted && allowed(agent)
     && projectState.mode(agent.session.header.parentSession) === 'autonomous'
@@ -246,12 +248,20 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
   async function reserveWrite(exec, args) {
     const id = designIdOf(exec.agent.id)
     const run = active.get(id)
-    if (!run) return designLocked(id) ? undefined : () => designIdOf(exec.agent.id) === id && !designLocked(id)
+    if (!run) {
+      if (designLocked(id)) return
+      return () => {
+        if (designIdOf(exec.agent.id) !== id || designLocked(id)) return false
+        revisions.delete(id)
+        return true
+      }
+    }
     if (run.childId !== exec.agent.id) return
     const permit = run.permit
     if (!permit || permit.id !== exec.callId || permit.definition !== exec.definition || !isDeepStrictEqual(permit.args, args)
       || !run.live() || permit.prior !== run.record) return
     run.permit = undefined
+    revisions.delete(id)
     // Configuration changes command options only. It must never replace a pending design receipt.
     if (!permit.row) return run.live
     try {
@@ -313,13 +323,21 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     const planned = plan(ctx, exec, entry, method, input, resume)
     if (!planned.steps) return resume ? unknown(planned.reason) : planned
     const trace = run.trace
-    async function invoke(step, row, offset) {
+    async function invoke(step, row, update) {
       const { definition, args: initial } = planned.steps.get(step)
-      const args = offset === undefined ? initial : { ...initial, offset }
-      if (offset !== undefined && (!method.query || !definition.query || initial.offset !== 0
-        || !Number.isSafeInteger(offset) || offset < 0 || !accepts(definition, args))) {
-        run.failure = 'incompatible_schema'
-        throw new Error('Invalid RedEDA query offset')
+      let args = initial
+      if (update !== undefined) {
+        const patch = typeof update === 'number' ? { offset: update } : update
+        const [field] = Object.keys(patch)
+        const value = patch[field]
+        const valid = (field === 'offset' && initial.offset === 0 && Number.isSafeInteger(value) && value >= 0)
+          || (field === 'cursor' && initial.cursor === null && (value === null || typeof value === 'string'))
+          || (field === 'token' && definition.rawName === 'ecad_objects_children_v1' && typeof value === 'string')
+        args = { ...initial, [field]: value }
+        if (!method.query || !definition.query || !valid || Object.keys(patch).length !== 1 || !accepts(definition, args)) {
+          run.failure = 'incompatible_schema'
+          throw new Error('Invalid RedEDA query arguments')
+        }
       }
       if (!run.live() || ctx.tools.get(definition.name, agent) !== definition) {
         run.failure = 'binding_changed'
@@ -347,13 +365,15 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       }
       return result.value.structuredContent
     }
-    const read = (step, offset) => {
+    const read = (step, update) => {
       if (!planned.steps.get(step)?.definition.query) throw new Error('RedEDA method attempted an unplanned write')
-      return invoke(step, undefined, offset)
+      return invoke(step, undefined, update)
     }
     if (method.query !== undefined) {
+      if (!revisions.has(run.designId)) revisions.set(run.designId, {})
       const result = await method.query(input, read, {
         designPath: entry.designPath,
+        session, assignment, revision: revisions.get(run.designId), live: run.live, timeoutMs,
         hasTool(rawName, args) {
           const definition = boundDefinition(ctx, exec, entry, rawName)
           return !!definition && (args === undefined || accepts(definition, args))

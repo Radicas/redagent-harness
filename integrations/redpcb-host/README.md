@@ -30,7 +30,9 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
-[布局概况](../../rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)按 100 项分页查询。Runtime 只允许已规划的只读查询更新从零开始的 `offset`，每页复核参数和绑定。模型只接收统计及放置外接框，不接收逐件句柄。全量引脚对账是[研发检查](smoke/layout-connectivity.mjs)，不在这次调用内。
+[布局概况](../../rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)按 100 项分页，只返回统计和放置外接框。[工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)按需采集器件、网络、引脚和物理形状，核对首尾清单及子引脚归属。Runtime 仅允许预定读操作调整分页位置或子对象查询的令牌，逐次检查参数、绑定和权限。查询页最多 20 条，不返回编辑句柄。
+
+快照按编辑器连接保存在 Host 内存，不落盘。`capture` 取代旧编号，每段最多 40 次读取，达到单次预算的 65% 后在下一次读回处暂停。`continue` 只接受同一连接、任务和编号；采集失败丢弃中间结果。上限为 1000 个器件、10000 个网络、各 20000 个引脚和形状，超出时不发布。经 Host 发出的写入使同设计快照失效。外部编辑没有可靠的修订号，结果仅描述采集时状态，不作为写入依据。
 
 受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[坐标导出预检](../../rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)、[丝印检查预检](../../rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次编辑器操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。
 

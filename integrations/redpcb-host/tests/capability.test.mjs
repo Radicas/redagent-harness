@@ -334,6 +334,44 @@ function overviewPages(f, { components = 101, nets = 1, mutate = () => {} } = {}
   return queries
 }
 
+test('a snapshot uses only planned reads, serves indexed answers, then expires on editor writes', async t => {
+  const f = await fixture(t)
+  f.editor.tools.push({ rawName: 'ecad_objects_children_v1', inputSchema: { type: 'object',
+    properties: { token: { type: 'string' } }, required: ['token'] } })
+  await f.restart()
+  const reply = f.editor.reply.bind(f.editor)
+  const pin = { type: 'pin', token: 'sel-pin-00000001', net: 'VDD', bbox: [[0, 0], [1, 1]], locked: true, subclass: null }
+  const page = objects => ({ units: 'mils', accuracy: 1, total: objects.length, objects, next_cursor: null, unsupported_types: [] })
+  f.editor.reply = (tool, args) => {
+    if (tool === 'ecad_file_save_v1') return { saved: true, design: 'fixture' }
+    if (tool === lookup) {
+      const component = args.object_type === 'component'
+      return { total: 1, offset: 0, has_more: false, objects: [{ type: args.object_type, name: component ? 'U1' : 'VDD',
+        token: component ? 'sel-component-00000002' : 'sel-net-00000003', position: component ? [0, 0] : null,
+        units: 'mils', rotation: component ? 0 : null, side: component ? 'top' : null, footprint: component ? 'SOP' : null,
+        bbox: [[0, 0], [1, 1]], match_count: 1, locatable_count: 1, locatable: true }] }
+    }
+    if (tool === 'ecad_objects_list_v1') return page(args.filter.types[0] === 'pin' ? [pin] : [])
+    if (tool === 'ecad_objects_children_v1') {
+      assert.equal(args.token, 'sel-component-00000002')
+      return page([pin])
+    }
+    return reply(tool, args)
+  }
+  const run = input => f.call(name, { skill: 'project-snapshot', input })
+  assert.equal((await run({ operation: 'capture', token: 'other' })).reason, 'invalid_input')
+  const snapshot = await run({ operation: 'capture' })
+  assert.equal(snapshot.status, 'verified', JSON.stringify(snapshot))
+  const q = { operation: 'component', refdes: 'U1', snapshotId: snapshot.snapshotId }
+  const count = f.editor.calls.length
+  const result = await run(q)
+  assert.equal(result.items[0].net, 'VDD')
+  assert.doesNotMatch(JSON.stringify(result), /sel-pin|sel-component/u)
+  assert.equal(f.editor.calls.length, count)
+  await f.call(mcp('ecad_file_save_v1'), {})
+  assert.equal((await run(q)).reason, 'snapshot_unavailable')
+})
+
 test('layout overview pages both inventories and screens only origins against the scaled placement bounds', async t => {
   const f = await fixture(t)
   const queries = overviewPages(f, { nets: 200 })

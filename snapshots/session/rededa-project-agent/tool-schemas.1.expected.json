@@ -1379,6 +1379,7 @@
                 "layout-overview",
                 "merge-copper",
                 "move-component",
+                "project-snapshot",
                 "rotate-component",
                 "silkscreen-check",
                 "start-environment"
@@ -1549,6 +1550,63 @@
                   ],
                   "additionalProperties": false,
                   "description": "move-component: 按位号相对移动一个已放置器件。dx、dy 是带符号偏移量，不是目标坐标。自动换算板单位、按精度取整并读回核验，不保存。结果未知禁止重发移动。"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "enum": [
+                        "capture",
+                        "continue",
+                        "summary",
+                        "components",
+                        "nets",
+                        "component",
+                        "neighbors",
+                        "net",
+                        "region"
+                      ]
+                    },
+                    "snapshotId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|{{sessionId}}|{{sessionId}})$"
+                    },
+                    "refdes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "box": {
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "type": "array",
+                      "items": {
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "operation"
+                  ],
+                  "additionalProperties": false,
+                  "description": "project-snapshot: 只读工程快照。capture 新建；capturing 时用 continue 和 snapshotId 续采。查历史数据带同一编号：component/neighbors 用 refdes，net 用 name，region 用板单位 box。非原子，改板后重新采集。"
                 },
                 {
                   "type": "object",

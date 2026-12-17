@@ -13,6 +13,7 @@
   { "id": "move-component", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/move-component/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "new-pcb", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/new-pcb/SKILL.md", "requires": [] },
   { "id": "place-components", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/place-components/SKILL.md", "requires": [] },
+  { "id": "project-snapshot", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/project-snapshot/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "rotate-component", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/rotate-component/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "save-pcb", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/save-pcb/SKILL.md", "requires": [] },
   { "id": "silkscreen-check", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/silkscreen-check/SKILL.md", "requires": [], "methodVersion": 1 },

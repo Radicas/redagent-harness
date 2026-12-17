@@ -1,0 +1,78 @@
+/** Keep one historical snapshot per live editor connection, never in a model or disk cache. */
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { captureSteps, snapshotCalls, snapshotTools, SnapshotEvidenceError } from './snapshot-capture.js'
+import { indexSnapshot } from './snapshot-index.js'
+
+const point = z.array(z.number()).length(2)
+const input = z.strictObject({
+  operation: z.enum(['capture', 'continue', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region']),
+  snapshotId: z.uuid().optional(), refdes: z.string().min(1).max(128).optional(), name: z.string().min(1).max(128).optional(),
+  box: z.array(point).length(2).optional(), offset: z.int().nonnegative().optional(),
+}).refine(q => (q.operation === 'capture') === (q.snapshotId === undefined)
+  && ['component', 'neighbors'].includes(q.operation) === (q.refdes !== undefined)
+  && (q.operation === 'net') === (q.name !== undefined)
+  && (q.operation === 'region') === (q.box !== undefined)
+  && (!q.box || q.box[0].every((v, i) => v <= q.box[1][i]))
+  && (q.offset === undefined || !['capture', 'continue', 'summary'].includes(q.operation)))
+
+function begin(steps, { assignment, designPath, revision }) {
+  const row = { assignment, designPath, revision, snapshotId: randomUUID(), startedAt: new Date().toISOString(), reads: 0 }
+  // Do not retain the previous turn's dispatch context between batches.
+  row.iterator = steps((step, patch) => row.read(step, patch), designPath)
+  return row
+}
+
+/**
+ * @param steps - Validated capture iterator, suspended only between completed reads.
+ * @param batchSize - Maximum yielded reads per capability invocation.
+ * @returns A session-owned, read-only snapshot provider.
+ */
+export function projectSnapshot(steps = captureSteps, batchSize = 40) {
+  const cache = new WeakMap()
+  const expired = () => ({ status: 'blocked', reason: 'snapshot_unavailable' })
+  return {
+    id: 'project-snapshot', version: 1, input, tools: snapshotTools, calls: snapshotCalls,
+    description: '只读工程快照。capture 新建；capturing 时用 continue 和 snapshotId 续采。查历史数据带同一编号：component/neighbors 用 refdes，net 用 name，region 用板单位 box。非原子，改板后重新采集。',
+    async query(request, read, context) {
+      const { session, assignment, designPath, revision, live, timeoutMs = 60000 } = context
+      const { operation } = request
+      if (operation === 'capture') cache.set(session, begin(steps, context))
+      const row = cache.get(session)
+      if (!row || row.designPath !== designPath || row.assignment !== assignment || row.revision !== revision
+        || (operation !== 'capture' && request.snapshotId !== row.snapshotId) || !live()) return expired()
+      const metadata = { snapshotId: row.snapshotId, startedAt: row.startedAt, snapshotAtomic: false }
+      if (operation !== 'capture' && operation !== 'continue') {
+        if (!row.query) return { status: 'blocked', reason: 'capture_incomplete' }
+        return { ...row.query(request), ...metadata, capturedAt: row.capturedAt, historical: true }
+      }
+      if (row.query) return expired()
+      row.read = read
+      const until = performance.now() + timeoutMs * 0.65
+      try {
+        for (let i = 0; i < batchSize; i++) {
+          const next = await row.iterator.next()
+          if (!live()) {
+            cache.delete(session)
+            return expired()
+          }
+          if (next.done) {
+            row.query = indexSnapshot(next.value)
+            row.capturedAt = new Date().toISOString()
+            delete row.iterator
+            return { ...row.query({ operation: 'summary' }), ...metadata, capturedAt: row.capturedAt, historical: true }
+          }
+          row.reads++
+          if (performance.now() >= until) break
+        }
+        return { ...metadata, status: 'capturing', reads: row.reads, next: 'continue' }
+      } catch (error) {
+        cache.delete(session)
+        if (error instanceof SnapshotEvidenceError) return { status: 'failed', reason: error.message }
+        throw error
+      } finally {
+        delete row.read
+      }
+    },
+  }
+}
