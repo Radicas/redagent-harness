@@ -3,8 +3,10 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QTimer
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from shiboken6 import isValid
+
+from .owned_host import Launch, start_child, stop_child
 
 
 class Home:
@@ -14,23 +16,37 @@ class Home:
         self.attempts = 0
         self.base = Path(__file__).parent
         repo = Path((self.base / 'repository.txt').read_text(encoding='utf-8-sig').strip())
-        script = repo / 'scripts' / 'rededa-companion' / 'ensure-native-host.ps1'
-        if not repo.is_absolute() or not script.is_file():
-            raise FileNotFoundError('missing RedAgent launcher')
         self.timer = QTimer(context.main_window)
         self.timer.timeout.connect(self.attach)
-        self.ensure = QProcess(self.timer)
-        self.ensure.finished.connect(self.ready)
-        self.ensure.errorOccurred.connect(self.unavailable)
-        self.ensure.start('pwsh.exe', ['-NoProfile', '-NonInteractive', '-File', str(script)])
+        self.launch = Launch()
+        self.host = QProcess(self.timer)
+        self.host.readyReadStandardOutput.connect(self.read_host)
+        self.host.finished.connect(self.unavailable)
+        self.host.errorOccurred.connect(self.unavailable)
+        self.timeout = QTimer(self.timer)
+        self.timeout.setSingleShot(True)
+        self.timeout.timeout.connect(self.unavailable)
+        self.timeout.start(120000)
+        try:
+            start_child(self.host, repo)
+        except Exception:
+            self.dispose()
+            raise
 
     def unavailable(self, *args):
         self.report('home_host_unavailable')
+        self.dispose()
 
-    def ready(self, code, status):
-        self.report('home_host_result', code=code)
-        if code == 0 and status == QProcess.ExitStatus.NormalExit:
+    def read_host(self):
+        if self.launch.feed(bytes(self.host.readAllStandardOutput())):
+            self.timeout.stop()
+            self.report('home_host_ready', pid_child=self.host.processId())
             self.timer.start(500)
+
+    def authorize(self):
+        if not self.launch.deliver(self.process, self.host.processId()):
+            self.report('home_handoff_failed')
+            self.restore()
 
     def attach(self):
         self.attempts += 1
@@ -57,11 +73,15 @@ class Home:
             self.body.hide()
             box = QVBoxLayout(self.body)
             box.setContentsMargins(0, 0, 0, 0)
-            viewport = QWidget(self.body)
-            box.addWidget(viewport, 1)
+            header = QHBoxLayout()
+            self.status = QLabel('RedAgent 主控  ·  Host 已启动，正在连接', self.body)
+            header.addWidget(self.status, 1)
             restore = QPushButton('恢复 Red Copilot', self.body)
             restore.clicked.connect(self.restore)
-            box.addWidget(restore)
+            header.addWidget(restore)
+            box.addLayout(header)
+            viewport = QWidget(self.body)
+            box.addWidget(viewport, 1)
             self.labels = [label for label in pages[0].findChildren(QLabel)
                            if label.text() == 'AI' and type(label.parentWidget()).__name__ == 'RClickableWidget']
             self.layout = layout
@@ -73,6 +93,7 @@ class Home:
             for label in self.labels:
                 label.setText('RedAgent')
             self.process = QProcess(self.body)
+            self.process.started.connect(self.authorize)
             self.process.readyReadStandardOutput.connect(self.on_status)
             self.process.finished.connect(self.restore)
             self.process.errorOccurred.connect(self.restore)
@@ -87,6 +108,7 @@ class Home:
         while self.process is not None and self.process.canReadLine():
             state = bytes(self.process.readLine()).strip()
             if state in (b'login', b'loaded', b'failed'):
+                self.status.setText('RedAgent 主控  ·  Host ' + {b'loaded': '已连接', b'login': '授权未完成', b'failed': '连接失败'}[state])
                 self.report('home_webview_' + state.decode('ascii'))
                 if state == b'failed':
                     self.restore()
@@ -110,9 +132,10 @@ class Home:
         body.deleteLater()
 
     def dispose(self):
+        self.launch.key = None
+        self.restore()
         if isValid(self.timer):
             self.timer.stop()
-            self.ensure.blockSignals(True)
-            self.ensure.kill()
+            self.timeout.stop()
+            stop_child(self.host)
             self.timer.deleteLater()
-        self.restore()

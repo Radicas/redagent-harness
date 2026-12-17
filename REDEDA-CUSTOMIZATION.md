@@ -420,7 +420,7 @@ RedPCB 原位入口试点需恢复 [replacement.py](integrations/rededa-native/r
 
 原位内嵌模式另需按[WebView2 试点说明](integrations/rededa-native/README.md)发布并部署 [RedAgentView](integrations/rededa-native/webview/RedAgentView.csproj)，仅在测试编辑器设置 `REDAGENT_WEBVIEW=1`。分别核验登录页、工程会话和恢复操作，不把 HTTP 成功当作工程绑定成功。
 
-HOME 试点按[原生集成说明](integrations/rededa-native/README.md)恢复 [HOME 视图](integrations/rededa-native/r_red_agent_plugin/home.py)、主控模式 WebView2 和[独立启动器](scripts/rededa-companion/ensure-native-host.ps1)。给 HOME 进程设置 `REDAGENT_HOME=1`，检查原 AI 页面、左侧导航、冷启动、重复启动复用和端口冲突保护。移除开关后重启恢复原页面。
+HOME 方案 A 按[原生集成说明](integrations/rededa-native/README.md)恢复 [HOME 视图](integrations/rededa-native/r_red_agent_plugin/home.py)、[自有子进程](integrations/rededa-native/r_red_agent_plugin/owned_host.py)、主控模式 WebView2、可信仓库路径与 `home.enabled`。核验普通启动后 Host 和内嵌页均为 HOME 直接子进程、自动授权成功、侧栏导航保留、空闲退出后两者被回收。不要预启动外置 3081 服务。设置 `REDAGENT_HOME=0` 后重启可临时回退。
 
 原生 Host 启动时设置 `REDAGENT_NATIVE_PCB=1`。恢复 [实例工具](integrations/redpcb-host/project-instance-tool.js)和[启动器](integrations/redpcb-host/launcher.js)后，核验只有受管的新建或打开操作才向新 PCB 进程传入已核对的执行会话地址。既有窗口不会被热切换；跨主控接管时应校验当前控制权和子会话，不以旧路由文件作为授权依据。
 

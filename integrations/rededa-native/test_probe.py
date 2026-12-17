@@ -50,6 +50,17 @@ class ProbeTest(unittest.TestCase):
             self.plugin.destroy(ctx)
             mount.return_value.dispose.assert_called_once()
 
+    def test_installed_home_respects_explicit_rollback(self):
+        ctx = Mock()
+        self.plugin.assembled(ctx)
+        with patch.object(sys, 'executable', 'RedEDA.exe'), patch.object(Path, 'is_file', return_value=True), patch(
+                'r_red_agent_plugin.r_red_agent_plugin.mount_home') as mount:
+            self.plugin.post_assembled(ctx)
+            mount.assert_not_called()
+            del os.environ['REDAGENT_HOME']
+            self.plugin.post_assembled(ctx)
+            mount.assert_called_once()
+
     def test_home_is_independent_of_pcb_flags(self):
         ctx = Mock()
         self.plugin.assembled(ctx)

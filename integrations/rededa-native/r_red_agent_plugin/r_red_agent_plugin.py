@@ -119,7 +119,8 @@ class RRedAgentPlugin(RPlugin):
         if context not in self.contexts or context in self.panels:
             return
         host = Path(sys.executable).name.lower()
-        if host == 'rededa.exe' and os.environ.get('REDAGENT_HOME') == '1':
+        mode = os.environ.get('REDAGENT_HOME')
+        if host == 'rededa.exe' and (mode == '1' or (mode is None and Path(__file__).with_name('home.enabled').is_file())):
             mount = mount_home
         elif host == 'red_pcb.exe' and os.environ.get('REDAGENT_PANEL') == '1':
             mount = mount_panel
