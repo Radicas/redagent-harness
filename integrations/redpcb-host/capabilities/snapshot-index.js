@@ -1,5 +1,6 @@
 /** Read-only indexes over one validated PCB capture. No editor handles or live queries. */
 import { circuitGraph } from './circuit-graph.js'
+import { repeatedBranches } from './repeated-branches.js'
 
 const pageSize = 20
 const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
@@ -36,6 +37,13 @@ export function indexSnapshot(data) {
     const page = (rows, extra) => respond(rows.slice(offset, offset + pageSize), rows.length, extra)
 
     if (operation === 'summary') return structuredClone({ ...result, ...summary })
+    if (operation === 'repeats') {
+      const { maxMembers } = input
+      if (!Number.isInteger(maxMembers) || maxMembers < 2 || maxMembers > 32) return invalid
+      const { items, ...stats } = repeatedBranches(graph, maxMembers)
+      return structuredClone({ ...result, ...stats, scope: 'local_topology_candidates', maxMembers,
+        total: items.length, offset, nextOffset: offset + 2 < items.length ? offset + 2 : null, items: items.slice(offset, offset + 2) })
+    }
     if (operation === 'branches' || operation === 'trace') return { ...meta, ...graph.query(input, page) }
     if (operation === 'outline') return edges ? page(edges, { scope: 'outer_and_cutouts_only' }) : { ...meta, status: 'unavailable', reason: 'outline_not_captured' }
     if (operation === 'components') return page(components)

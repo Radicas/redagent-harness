@@ -438,6 +438,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 实机回归遇矩形创建错误时保留[只读失败诊断](integrations/redpcb-host/smoke/report.mjs)，核对状态、阶段、创建数和放置边界；诊断不改变停写判定。
 
+升级时恢复[重复支路识别器](integrations/redpcb-host/capabilities/repeated-branches.js)、快照 `repeats` 入参和工程师快照。用[反例测试](integrations/redpcb-host/tests/repeated-branches.test.mjs)检查匿名重编号、跨接、共享端点和分页。只读候选不作为功能确认或移动许可。
+
 恢复[电路连接图](integrations/redpcb-host/capabilities/circuit-graph.js)时同步恢复快照索引、工程快照 `branches` 与 `trace` 及工程师无密钥快照。用[图查询反例](integrations/redpcb-host/tests/circuit-graph.test.mjs)验证多脚去重、无名脚、公共网筛选和路径范围；同网事实不得作为自动分组或移动许可。
 
 升级时核对 ecad-agent 的 `objects` 引脚摘要 `pinRefdes` 和 `idf_export` 只读 `design_board_loops_inspect_v1`；同时恢复快照 `outline`、`validate` 和[离线预览生成器](integrations/redpcb-host/smoke/snapshot-view.mjs)。按[批量对账与板框实测](rededa_bussiness_package/redpcb/bussiness/自动布局/05-批量读取与轮廓实测.md)复验归属、首尾轮廓、手动复核与旧工具兼容。不得覆盖本机已审批配置。

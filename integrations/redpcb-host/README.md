@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+[重复支路查询](capabilities/repeated-branches.js)由快照索引按需计算。至少三脚的器件可作锚点，按封装和一跳引脚连接模式比较；最多检查每个锚点 32 个具名网络、8 条展开支路和 32 条对端关系。名称不参与特征，歧义时跳过，不建立移动组。参见[实测和限制](../../rededa_bussiness_package/redpcb/bussiness/自动布局/08-重复支路自动发现.md)。
+
 [电路连接图](capabilities/circuit-graph.js)和[快照索引](capabilities/snapshot-index.js)共用器件、引脚及网络成员表。`branches` 分页提供每条同网关系的两端引脚数；`trace` 在调用者限定的网络中按广度优先查一条短路径，不经多脚器件内部推断导通。两者沿用[工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)的隔离和失效规则，不新增编辑器调用。
 
 [布局概况](../../rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)按 100 项分页，只返回统计和放置外接框。[工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)按需采集器件、网络、引脚和物理形状，核对首尾清单及子引脚归属。Runtime 仅允许预定读操作调整分页位置或子对象查询的令牌，逐次检查参数、绑定和权限。查询页最多 20 条，不返回编辑句柄。

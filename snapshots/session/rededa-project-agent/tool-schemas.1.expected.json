@@ -1569,7 +1569,8 @@
                         "region",
                         "outline",
                         "branches",
-                        "trace"
+                        "trace",
+                        "repeats"
                       ]
                     },
                     "target": {
@@ -1579,7 +1580,7 @@
                       "maxLength": 128
                     },
                     "maxMembers": {
-                      "description": "branches/trace 可选：只展开成员器件数不超过此值的网络。默认不筛。",
+                      "description": "只展开成员器件数不超过此值的网络。repeats 必填 2～32；branches/trace 可选，默认不筛。",
                       "type": "integer",
                       "minimum": 2,
                       "maximum": 9007199254740991
@@ -1622,7 +1623,7 @@
                     "operation"
                   ],
                   "additionalProperties": false,
-                  "description": "project-snapshot: 只读工程快照。capture 新建；capturing 用 continue 和 snapshotId 续采。查历史数据带同一编号：component/neighbors/branches 用 refdes，trace 从 refdes 到 target（name 限首网），net 用 name，region 用板单位 box。拓扑不代表导通或功能归属。改板后重采。"
+                  "description": "project-snapshot: 只读工程快照。capture 新建；capturing 用 continue 和 snapshotId 续采。查历史数据带同一编号：repeats 全板找重复支路候选，component/neighbors/branches 用 refdes，trace 从 refdes 到 target（name 限首网），net 用 name，region 用板单位 box。拓扑不代表导通或功能归属。改板后重采。"
                 },
                 {
                   "type": "object",
