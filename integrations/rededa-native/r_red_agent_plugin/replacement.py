@@ -11,8 +11,8 @@ def target(docks):
 
 
 def valid_url(url):
-    return bool(re.fullmatch(r'http://127\.0\.0\.1:3081/#rededaDesign=[A-Za-z]%3A%2F(?:[\w.~-]|%[0-9A-F]{2})+\.rpcb'
-                             r'(?:&rededaController=[A-Za-z0-9_-]{1,128})?', url, re.ASCII | re.I))
+    return bool(re.fullmatch(r'http://127\.0\.0\.1:3081/#rededaDesign=(?i:[a-z]%3A%2F(?:[\w.~-]|%[0-9A-F]{2})+\.rpcb)'
+                             r'(?:&rededa(?:Parent|Controller)=[A-Za-z0-9_-]{1,128})?', url, re.ASCII))
 
 
 def matches_board(url, path):

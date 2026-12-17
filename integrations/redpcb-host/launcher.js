@@ -78,7 +78,7 @@ async function panelEnvironment(path, route) {
   if (childId !== designId && childId !== derived) return undefined
   const encoded = encodeURIComponent(path.replaceAll('\\', '/')).replace(/[!'()*]/gu,
     value => '%' + value.charCodeAt(0).toString(16).toUpperCase())
-  const suffix = childId === designId ? '' : `&rededaController=${controllerId}`
+  const suffix = childId === designId ? `&rededaParent=${controllerId}` : `&rededaController=${controllerId}`
   return {
     REDAGENT_PANEL: '1', REDAGENT_REPLACE_COPILOT: '1', REDAGENT_WEBVIEW: '1',
     REDAGENT_DESIGN_URL: `http://127.0.0.1:3081/#rededaDesign=${encoded}${suffix}`,

@@ -89,6 +89,15 @@ class ProbeTest(unittest.TestCase):
                     'http://127.0.0.1:3081/?key=x#rededaDesign=abc', 'http://127.0.0.1:3081/#rededaDesign=x'):
             self.assertFalse(valid_url(url))
 
+    def test_original_engineer_route_accepts_exactly_one_parent(self):
+        from r_red_agent_plugin.replacement import valid_url
+        base = 'http://127.0.0.1:3081/#rededaDesign=C%3A%2Fprobe.rpcb'
+        self.assertTrue(valid_url(base + '&rededaParent=session-1'))
+        for suffix in ('&rededaParent=', '&rededaParent=one&rededaController=two',
+                       '&rededaParent=one&rededaParent=two', '&rededaParent=' + 'x' * 129,
+                       '&RededaParent=wrong', '&rededaParent=bad%26name'):
+            self.assertFalse(valid_url(base + suffix))
+
     def test_design_must_still_match_at_launch(self):
         from r_red_agent_plugin.replacement import matches_board
         url = 'http://127.0.0.1:3081/#rededaDesign=C%3A%2Ftest%20a.rpcb&rededaController=abc'

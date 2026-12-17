@@ -46,3 +46,5 @@ Windows x64 需 .NET 10 Desktop Runtime 和 WebView2 Runtime。在仓库根目�
 同日启动器联调：使用测试控制者和模拟的当前归属回调，调用生产启动器在唯一临时目录创建空板。HOME 与 PCB 同时存在各自的 WebView2 进程，PCB 自动记录 `replacement_attached` 和 `webview_login`。正常关闭空板后记录 `replacement_restored` 和 `destroy`，PCB 网页进程退出，HOME 网页和 3081 监听进程保持不变。本次没有真实模型委派或登录，不能证明工程师会话一致。
 
 端到端验收：在 HOME 完成授权后，用新主控会话委派创建唯一临时空板，不执行后续编辑。对照主控的工程回执、工程师会话的父级和执行 ID、侧栏实际选中的会话及编辑器读回的设计身份。再从侧栏发起只读问答，确认同一工程师收到用户输入，主控没有额外收尾轮次。仅有 `webview_loaded` 或 URL 匹配不算验收。
+
+受管侧栏必须分辨两种会话地址：`rededaParent` 保留设计 ID 并核对原主控，`rededaController` 用主控和设计 ID 推导隔离的执行会话。两者互斥。受管目标缺失或父级不符时拒绝打开，不创建独立会话。无主控参数的旧链接只用于兼容独立入口。

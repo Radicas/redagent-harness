@@ -84,7 +84,7 @@ test('only a new PCB receives the assigned engineer route, independent of compan
     start: async spec => starts.push(spec.env),
   })
   const url = 'http://127.0.0.1:3081/#rededaDesign=C%3A%2FBoards%2F%E6%B5%8B%E8%AF%95%20A%23%25%27%28b%29.rpcb'
-  for (const [child, suffix] of [[designId, ''], [childId, '&rededaController=session-2']]) {
+  for (const [child, suffix] of [[designId, '&rededaParent=session-2'], [childId, '&rededaController=session-2']]) {
     assert.equal((await run('open', path, undefined, undefined, { ...route, childId: child })).status, 'ready')
     assert.deepEqual(starts.splice(0), [{}, { REDAGENT_PANEL: '1', REDAGENT_REPLACE_COPILOT: '1',
       REDAGENT_WEBVIEW: '1', REDAGENT_DESIGN_URL: url + suffix }])
@@ -129,7 +129,7 @@ test('a new blank board uses the existing engineer address before a design file 
     { status: 'unavailable', reason: 'engineer_route_mismatch' })
   assert.equal((await launch(request)).status, 'ready')
   assert.equal((await launch(request)).reason, 'already_exists')
-  assert.deepEqual(starts, [`http://127.0.0.1:3081/#rededaDesign=${encodeURIComponent(designPath.replaceAll('\\', '/'))}`])
+  assert.deepEqual(starts, [`http://127.0.0.1:3081/#rededaDesign=${encodeURIComponent(designPath.replaceAll('\\', '/'))}&rededaParent=home`])
 })
 
 test('native launch reuses a ready HOME and waits for an existing HOME startup without duplicating it', async()=>{

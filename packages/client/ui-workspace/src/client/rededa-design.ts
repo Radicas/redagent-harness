@@ -30,7 +30,8 @@ async function rededaDesignIdentity(designPath: string): Promise<RededaDesignIde
 /**
  * Read the companion URL's design reference.
  * @param fragment - Browser fragment including the `#rededaDesign=` prefix.
- * @returns The path-based Session or, with `rededaController`, an existing child target requiring parent verification.
+ * @returns A path-based Session or a child requiring parent verification.
+ * `rededaParent` keeps the design ID; `rededaController` derives the execution ID.
  * @throws If the path or controller is invalid or improperly encoded.
  */
 export async function designTarget(fragment: string): Promise<RededaDesignIdentity> {
@@ -40,10 +41,10 @@ export async function designTarget(fragment: string): Promise<RededaDesignIdenti
   if (!path) throw new Error('Invalid RedEDA design path')
   const target = await rededaDesignIdentity(decodeURIComponent(path))
   if (controller === undefined) return target
-  const key = 'rededaController='
+  const key = controller.startsWith('rededaParent=') ? 'rededaParent=' : 'rededaController='
   if (!controller.startsWith(key) || extra.length > 0) throw new Error('Invalid RedEDA controller')
   const controllerId = decodeURIComponent(controller.slice(key.length))
   if (!/^[A-Za-z0-9_-]{1,128}$/u.test(controllerId)) throw new Error('Invalid RedEDA controller')
-  const id = await rededaId(`rededa-execution:v1:${target.id}:${controllerId}`)
+  const id = key === 'rededaParent=' ? target.id : await rededaId(`rededa-execution:v1:${target.id}:${controllerId}`)
   return { ...target, id, controllerId: controllerId as SessionId }
 }

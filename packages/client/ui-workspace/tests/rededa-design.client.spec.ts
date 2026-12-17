@@ -13,6 +13,8 @@ describe('RedEDA design identity', () => {
       filename: '123.rpcb',
     }
     await expect(designTarget(`#rededaDesign=${encodeURIComponent(path)}`)).resolves.toEqual(expected)
+    await expect(designTarget(`#rededaDesign=${encodeURIComponent(path)}&rededaParent=%63ontrol`))
+      .resolves.toEqual({ ...expected, controllerId: 'control' })
     await expect(designTarget(`#rededaDesign=${encodeURIComponent(path.replaceAll('/', '\\').toUpperCase())}`))
       .resolves.toMatchObject({ id: expected.id })
   })
@@ -27,8 +29,10 @@ describe('RedEDA design identity', () => {
     })
   })
 
-  it.each(['', 'a%2Fb', 'a'.repeat(129), 'a&rededaController=b', 'a.rpcb'])('rejects invalid controller %s', async (id) => {
-    await expect(designTarget(`#rededaDesign=C%3A%2F123.rpcb&rededaController=${id}`)).rejects.toThrow('Invalid RedEDA controller')
+  it.each(['', 'a%2Fb', 'a'.repeat(129), 'a&rededaController=b', 'a&rededaParent=b', 'a.rpcb'])('rejects invalid controller %s', async (id) => {
+    for (const key of ['rededaController', 'rededaParent']) {
+      await expect(designTarget(`#rededaDesign=C%3A%2F123.rpcb&${key}=${id}`)).rejects.toThrow('Invalid RedEDA controller')
+    }
   })
 
   it('keeps a literal percent in a Unicode drive-root filename', async () => {

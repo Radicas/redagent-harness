@@ -365,21 +365,23 @@ describe('RedEDA companion selection', () => {
     expect(unavailable.sessions.retain).not.toHaveBeenCalled()
   })
 
-  describe('controller-specific links', () => {
+  describe.each(['rededaParent', 'rededaController'])('controller-specific links: %s', (key) => {
     const cwd = 'C:/Repos/EDA_Designs/RedEDADesign'
     const parentSessionId = sid('control')
-    const childSessionId = sid('rededa-42bd51b3b3703b3cfa0a6e607c1b89902eeaf922cb4d51f5982d03c3849c03f9')
-    const legacy = summary('rededa-3e3c22de56e1a2c88a393ee2646566b643f37945a5b5c85e2a8618a37bb3aaed', { cwd })
+    const original = sid('rededa-3e3c22de56e1a2c88a393ee2646566b643f37945a5b5c85e2a8618a37bb3aaed')
+    const derived = sid('rededa-42bd51b3b3703b3cfa0a6e607c1b89902eeaf922cb4d51f5982d03c3849c03f9')
+    const childSessionId = key === 'rededaParent' ? original : derived
+    const other = summary(key === 'rededaParent' ? derived : original, { cwd })
     const child = summary(childSessionId, { origin: 'subagent', parentId: parentSessionId, cwd })
     const address = { mode: 'continuable' as const, parentSessionId, childSessionId }
 
     function open(rows: SessionSummary[], catalog = address, archived: SessionId[] = []) {
-      vi.stubGlobal('location', { hash: `#rededaDesign=${encodeURIComponent(`${cwd}/123.rpcb`)}&rededaController=control` })
-      return bench({ sessions: sessionState([legacy, ...rows]), workspaces: workspaceState([], archived),
+      vi.stubGlobal('location', { hash: `#rededaDesign=${encodeURIComponent(`${cwd}/123.rpcb`)}&${key}=control` })
+      return bench({ sessions: sessionState([other, ...rows]), workspaces: workspaceState([], archived),
         configureSessions: (sessions) => { sessions.subagentAddress.mockReturnValue(catalog) } })
     }
 
-    it('opens the verified execution child even when the path-only history exists', async () => {
+    it('opens only the verified child even when another history exists', async () => {
       const b = open([child])
       await vi.waitFor(() => { expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(address,
         { source: 'mainView', facets: { conversation: true } }) })
@@ -393,7 +395,7 @@ describe('RedEDA companion selection', () => {
       { reason: 'another controller', rows: [{ ...child, parentId: sid('other') }], catalog: { ...address, parentSessionId: sid('other') } },
       { reason: 'another directory', rows: [{ ...child, cwd: 'D:/' }] },
       { reason: 'archived', rows: [child], archived: [childSessionId] },
-      { reason: 'catalog mismatch', rows: [child], catalog: { ...address, childSessionId: legacy.id } },
+      { reason: 'catalog mismatch', rows: [child], catalog: { ...address, childSessionId: other.id } },
     ])('does not create or fall back when the child is unavailable: $reason', async ({ rows, catalog, archived }) => {
       const b = open(rows, catalog, archived)
       await vi.waitFor(() => { expect(b.notify).toHaveBeenCalledOnce() })
