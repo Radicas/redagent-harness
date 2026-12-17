@@ -5,7 +5,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { rededaDesignIdentity } from './identity.mjs'
+import { executionId, rededaDesignIdentity } from './identity.mjs'
 
 const exec = promisify(execFile)
 const observeScript = fileURLToPath(new URL('./launcher.ps1',import.meta.url))
@@ -70,17 +70,35 @@ async function startDetached(spec,signal) {
   return child.pid
 }
 
+// Match the companion fragment parser and EscapeDataString, including punctuation legal in filenames.
+async function panelEnvironment(path, route) {
+  const { designId, childId, controllerId } = route
+  if ((await rededaDesignIdentity(path)).id !== designId || !route.isCurrent()) return undefined
+  const derived = executionId(designId, controllerId)
+  if (childId !== designId && childId !== derived) return undefined
+  const encoded = encodeURIComponent(path.replaceAll('\\', '/')).replace(/[!'()*]/gu,
+    value => '%' + value.charCodeAt(0).toString(16).toUpperCase())
+  const suffix = childId === designId ? '' : `&rededaController=${controllerId}`
+  return {
+    REDAGENT_PANEL: '1', REDAGENT_REPLACE_COPILOT: '1', REDAGENT_WEBVIEW: '1',
+    REDAGENT_DESIGN_URL: `http://127.0.0.1:3081/#rededaDesign=${encoded}${suffix}`,
+  }
+}
+
 /**
  * Build the native product boundary with injectable HOME observation and process creation.
  * @param {object} [dependencies] Native installation, observation, process, platform, and environment providers.
- * @returns {(action: string, path: string, signal?: AbortSignal) => Promise<object>} One native open operation.
+ * @returns One native open operation. Only a managed launch supplies an engineer route.
  */
 export function createNativeAction({platform=process.platform,observe=observeNative,install=installedRedPcb,start=startDetached,environment=process.env}={}) {
-  return async (action,path,signal,observeHome)=>{
+  return async (action,path,signal,observeHome,engineerRoute)=>{
     if(platform!=='win32')return fail('unsupported_platform')
     const existing=await observe('lookup',path,signal,0)
     if(existing.status==='ready')return action==='open'?existing:fail('already_open')
     if(existing.reason!=='not_open')return existing
+    const route = environment.REDAGENT_NATIVE_PCB === '1' ? engineerRoute : undefined
+    const panel = route ? await panelEnvironment(path, route) : {}
+    if (!panel) return fail('engineer_route_mismatch')
     let product
     try{product=await install()}catch{return fail('unsupported_installation')}
     // Inherit only Windows runtime and EDA launcher/licensing context, not agent credentials or endpoint secrets.
@@ -95,7 +113,8 @@ export function createNativeAction({platform=process.platform,observe=observeNat
       const ready=await observe('home-wait','',signal,homePid,product.homeExe)
       if(ready.status!=='ready')return fail(ready.reason??'home_not_ready')
     }
-    const pid=await start({exe:product.exe,args:product.args.map(v=>v==='{file_path}'?path:v),cwd:product.root,env:{...env,...product.env}},signal)
+    if (route && !route.isCurrent()) return fail('engineer_route_mismatch')
+    const pid=await start({exe:product.exe,args:product.args.map(v=>v==='{file_path}'?path:v),cwd:product.root,env:{...env,...product.env,...panel}},signal)
     return observe(action,path,signal,pid)
   }
 }
@@ -120,7 +139,7 @@ export function createLauncher(runNative) {
     })
   }
   const release=()=>{const next=waiters.shift();if(next)next();else busy=false}
-  return async ({action,designPath,signal,observeHome})=>{
+  return async ({action,designPath,signal,observeHome,engineerRoute})=>{
     if(!['open','create'].includes(action)||typeof designPath!=='string')return fail('invalid_request')
     try{await rededaDesignIdentity(designPath)}catch{return fail('invalid_path')}
     if(designPath.split(/[\\/]/u).slice(1).some(part=>/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))return fail('invalid_path')
@@ -142,7 +161,8 @@ export function createLauncher(runNative) {
       signal?.throwIfAborted()
       // RedPCB itself creates a blank board when the launch path does not exist, so creation needs one launch.
       const startedAt=Date.now()
-      const result=await runNative('open',path,signal,observeHome)
+      const result=await runNative('open',path,signal,observeHome,engineerRoute)
+      if(result.reason==='engineer_route_mismatch')return result
       if(result.status!=='ready'||key(result.designPath)!==key(path))return {...fail(result.reason??'launch_unconfirmed'),...(action==='create'?{createdPath:path}:{})}
       // The window title appears before the editor finishes writing a new board; an existing board is already written.
       const f=action==='create'?await waitForFile(path,signal):await exists(path)

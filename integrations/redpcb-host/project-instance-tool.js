@@ -127,7 +127,14 @@ export function registerProjectInstanceTool(ctx, {
         }
         signal.throwIfAborted()
         launchStarted = true
-        const request = { action: args.action, designPath: args.path, signal }
+        // The companion route file may not be published yet when a new child starts work.
+        const engineerRoute = {
+          designId: identity.id, childId: agent.id, controllerId: project.controllerSessionId,
+          isCurrent: () => isManagedChild(agent) && projectState.isOwnershipVerified(agent.id)
+            && projectState.design(identity.id)?.childSessionId === agent.id
+            && projectState.project(agent.id)?.instance.phase === 'launching',
+        }
+        const request = { action: args.action, designPath: args.path, signal, engineerRoute }
         const opened = timings ? await timings.measure(agent.id, 'launch', observeHome => launch({ ...request, observeHome }))
           : await launch(request)
         if (opened.status !== 'ready') {

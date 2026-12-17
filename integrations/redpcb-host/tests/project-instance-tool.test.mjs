@@ -68,6 +68,22 @@ test('a routed child reserves the physical board and binds its own session, neve
   assert.deepEqual(foreign.sequence, [])
 })
 
+test('instance launch captures the verified project route, not model input', async () => {
+  const childId = executionId(identity.id, controller.id)
+  let route
+  const f = await mount({ childId, reserve: async () => async () => {}, launch: async request => {
+    route = request.engineerRoute
+    assert.equal(route.isCurrent(), true)
+    return { status: 'ready', designPath }
+  } })
+  assert.equal((await f.execute({ action: 'open', path: designPath, engineerRoute: {} })).reason, 'invalid_request')
+  assert.equal((await f.execute()).status, 'ready')
+  assert.equal(route.controllerId, controller.id)
+  assert.equal(route.childId, childId)
+  assert.equal(route.designId, identity.id)
+  assert.equal(route.isCurrent(), false)
+})
+
 test('the launch definition belongs only to the exact managed project child', async () => {
   const fixture = await mount()
   const definition = fixture.registry.get('rededa_project_instance', fixture.child)

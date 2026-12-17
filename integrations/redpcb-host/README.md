@@ -121,6 +121,8 @@ Windows 主控工具 `rededa_project` 接受 `create` 或 `open`。例如「在�
 
 启动器先按完整设计路径复用已经打开的目标，不根据前台窗口选择工程。目标未打开时，它核验 `RedEDA.exe` 的 `HomeIpcResponder` 是否仍由该 HOME 进程监听：服务已就绪就直接复用，HOME 正在启动就等待，HOME 未运行才启动一次并等待服务就绪，然后再启动 RedPCB。残留的 `RedIpcnetRegistry.exe`、旧日志端口或其他 RedEDA 软件窗口都不单独算 HOME 就绪；启动器不会关闭、重启或接管用户已经打开的其他软件。HOME 未能在时限内形成经过进程路径核验的 IPC 监听时，返回 `home_start_failed`、`home_not_ready` 或 `home_observation_failed`，并且不启动 RedPCB。
 
+开发版在启动独立 Host 前设置 `REDAGENT_NATIVE_PCB=1` 后，受管工程师启动的新 RedPCB 进程会收到 `REDAGENT_PANEL=1`、`REDAGENT_REPLACE_COPILOT=1`、`REDAGENT_WEBVIEW=1` 和 `REDAGENT_DESIGN_URL`。链接指向本机 3081，对原工程子会话使用 `rededaDesign`，跨主控执行会话另带 `rededaController`。工程师可先于桌面路由文件发布开始工作，因此启动器使用已核验的当前委派，在启动 PCB 前再次核对归属，不靠路由文件猜测或新建会话。开关及链接不传给 HOME；既有编辑器只复用，不重启、不热改侧栏。侧栏仍需[原生插件及 WebView2](../rededa-native/README.md)，启动成功不代表页面已登录或绑定。
+
 同目录的两块板可以在一条主控消息中指定两个不同名称，例如「在当前目录创建 `board_a` 和 `board_b`」。工具用 `names: ["board_a", "board_b"]` 接收这一批请求，分别创建两个持久工程子 Agent；部分派发成功时返回 `partial` 和逐项结果。不要重新派发已经成功的工程。
 
 `rededa_project` 派发本身不启动原生程序。两个 RedEDA 预设均提供启动原生 GUI 所需的 `danger-full-access` sandbox；单靠该 sandbox 不会授予自主权限。默认预设为 `rededa-restricted`，在所属主控会话选择 `/permission rededa-autonomous` 可启用自主权限。独立设计侧窗不是受管工程子 Agent，仍在自己的会话申请审批。主控和无关子 Agent 看不到 `rededa_project_instance` 或绑定编辑器工具，即使缓存了定义也会在任何原生操作前被拒绝。

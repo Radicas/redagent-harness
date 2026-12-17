@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import * as launcher from './launcher.js'
+import { executionId, rededaDesignIdentity } from './identity.mjs'
 
 const { createLauncher } = launcher
 
@@ -61,6 +62,74 @@ test('cold native launch starts HOME, waits for its responder, then starts RedPC
     ['start','C:/RedEDA/3.0/RedECAD/red_pcb.exe',['--input',path]],
     ['observe','open',path,202,undefined],
   ])
+})
+
+test('only a new PCB receives the assigned engineer route, independent of companion publication', async () => {
+  const path = "C:/Boards/测试 A#%'(b).rpcb"
+  const { id: designId } = await rededaDesignIdentity(path)
+  const controllerId = 'session-2'
+  const childId = executionId(designId, controllerId)
+  const route = { designId, controllerId, childId, isCurrent: () => true }
+  const starts = []
+  const environment = { REDAGENT_NATIVE_PCB: '1', REDAGENT_DESIGN_URL: 'stale', REDAGENT_PANEL: '1', DSH_HOME: 'not-forwarded' }
+  let existing = false
+  const run = launcher.createNativeAction({
+    platform: 'win32', environment,
+    install: async () => ({ exe: 'pcb.exe', args: [], homeExe: 'home.exe' }),
+    observe: async action => {
+      if (action === 'lookup' && !existing) return { reason: 'not_open' }
+      if (action === 'home-lookup') return { reason: 'home_not_running' }
+      return { status: 'ready', designPath: path }
+    },
+    start: async spec => starts.push(spec.env),
+  })
+  const url = 'http://127.0.0.1:3081/#rededaDesign=C%3A%2FBoards%2F%E6%B5%8B%E8%AF%95%20A%23%25%27%28b%29.rpcb'
+  for (const [child, suffix] of [[designId, ''], [childId, '&rededaController=session-2']]) {
+    assert.equal((await run('open', path, undefined, undefined, { ...route, childId: child })).status, 'ready')
+    assert.deepEqual(starts.splice(0), [{}, { REDAGENT_PANEL: '1', REDAGENT_REPLACE_COPILOT: '1',
+      REDAGENT_WEBVIEW: '1', REDAGENT_DESIGN_URL: url + suffix }])
+  }
+  existing = true
+  assert.equal((await run('open', path, undefined, undefined, route)).status, 'ready')
+  assert.deepEqual(starts, [])
+  existing = false
+  for (const stale of [{ ...route, controllerId: 'other' }, { ...route, designId: childId }, { ...route, isCurrent: () => false }]) {
+    assert.equal((await run('open', path, undefined, undefined, stale)).reason, 'engineer_route_mismatch')
+    assert.deepEqual(starts, [])
+  }
+  let checks = 0
+  const lostWhileWaiting = { ...route, isCurrent: () => ++checks === 1 }
+  assert.equal((await run('open', path, undefined, undefined, lostWhileWaiting)).reason, 'engineer_route_mismatch')
+  assert.deepEqual(starts.splice(0), [{}]) // HOME alone started.
+  await run('open', path)
+  environment.REDAGENT_NATIVE_PCB = '0'
+  await run('open', path, undefined, undefined, route)
+  assert.deepEqual(starts, [{}, {}, {}, {}])
+})
+
+test('a new blank board uses the existing engineer address before a design file is published', { skip: process.platform !== 'win32' }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'redpcb-embedded-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const designPath = join(root, 'test board.rpcb')
+  const { id: designId } = await rededaDesignIdentity(designPath)
+  const engineerRoute = { designId, childId: designId, controllerId: 'home', isCurrent: () => true }
+  const starts = []
+  const launch = createLauncher(launcher.createNativeAction({
+    platform: 'win32', environment: { REDAGENT_NATIVE_PCB: '1' },
+    install: async () => ({ exe: 'pcb.exe', args: ['{file_path}'] }),
+    observe: async action => action === 'lookup' ? { reason: 'not_open' } : { status: 'ready', designPath },
+    start: async spec => {
+      starts.push(spec.env.REDAGENT_DESIGN_URL)
+      await writeFile(spec.args[0], 'test board', { flag: 'wx' })
+      return 123
+    },
+  }))
+  const request = { action: 'create', designPath, engineerRoute }
+  assert.deepEqual(await launch({ ...request, engineerRoute: { ...engineerRoute, isCurrent: () => false } }),
+    { status: 'unavailable', reason: 'engineer_route_mismatch' })
+  assert.equal((await launch(request)).status, 'ready')
+  assert.equal((await launch(request)).reason, 'already_exists')
+  assert.deepEqual(starts, [`http://127.0.0.1:3081/#rededaDesign=${encodeURIComponent(designPath.replaceAll('\\', '/'))}`])
 })
 
 test('native launch reuses a ready HOME and waits for an existing HOME startup without duplicating it', async()=>{
