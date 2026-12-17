@@ -28,3 +28,11 @@
 仅对独立测试板进程同时设置 `REDAGENT_PANEL=1`、`REDAGENT_REPLACE_COPILOT=1` 和 `REDAGENT_DESIGN_URL`。最后一项使用独立 RedAgent 配置目录下的路由，由仓库 [session-url.ps1](../../scripts/rededa-companion/session-url.ps1) 按当前文件生成，不能传入凭据。普通启动不切换。装配后最多检查 90 次，每次间隔 500 ms，要求唯一的 `Red Copilot` 停靠面板、预期的嵌入控件和一致的现有设计路径。
 
 工程入口使用默认浏览器访问独立 RedAgent（本机 3081），仍需正常登录和 Host 工程核验。未接管登录或嵌入聊天，不关闭原后台服务。切换期间保留原控件，使用“恢复 Red Copilot”或退出测试实例回退。工程另存或主控切换后应重新生成路由并重开测试进程。
+
+## 04b｜原侧栏 WebView2 试点
+
+Windows x64 需 .NET 10 Desktop Runtime 和 WebView2 Runtime。在仓库根目录用 .NET SDK 执行 `dotnet publish integrations/rededa-native/webview/RedAgentView.csproj -c Release --no-self-contained`，将 `webview/bin/Release/net10.0-windows/win-x64/publish` 的内容部署到 RedECAD 插件的 `r_red_agent_plugin/webview` 子目录，更新 `replacement.py`。不要复制浏览器凭据或提交构建产物。
+
+在 04a 测试进程环境额外设置 `REDAGENT_WEBVIEW=1`，展开原 Red Copilot 标签。网页使用独立的 `%LOCALAPPDATA%\RedAgent\WebView2` 浏览器配置，主页面导航仅允许 `http://127.0.0.1:3081`，拦截新窗口。`webview_login` 表示 HTTP 401，`webview_loaded` 只代表 HTTP 200，不证明已选中正确的工程师。登录后需单独核对目标会话、工程绑定与消息收发。未通过核对前不操作设计。
+
+恢复按钮、网页加载失败、子进程退出或检测到工程路径变化会请求恢复原控件。验证 `replacement_restored` 后还需确认 Copilot 页面本身可以交互。取消内嵌开关并重新启动恢复 04a；不传面板开关正常启动则保留原 Copilot。此阶段不会停用后台 Copilot 服务，也不改变 Home。

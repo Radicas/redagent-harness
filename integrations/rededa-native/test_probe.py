@@ -83,6 +83,37 @@ class ProbeTest(unittest.TestCase):
         with patch('os.path.isfile', return_value=False):
             self.assertFalse(matches_board(url, 'C:\\test a.rpcb'))
 
+    def test_webview_restores_on_board_change_and_exit(self):
+        from r_red_agent_plugin.replacement import Replacement
+        view = Replacement.__new__(Replacement)
+        view.context = SimpleNamespace(board_path='C:/other.rpcb')
+        view.url = 'http://127.0.0.1:3081/#rededaDesign=C%3A%2Fprobe.rpcb'
+        view.restore = Mock()
+        view.report = Mock()
+        view.check_board()
+        view.restore.assert_called_once()
+        view.restore.reset_mock()
+        view.process = None
+        view.view_stopped()
+        view.restore.assert_not_called()
+        view.process = Mock()
+        view.view_stopped()
+        view.restore.assert_called_once()
+
+    def test_webview_login_is_not_a_loaded_session(self):
+        from r_red_agent_plugin.replacement import Replacement
+        view = Replacement.__new__(Replacement)
+        view.process = Mock()
+        view.process.canReadLine.side_effect = [True, True, False, True, False]
+        view.process.readLine.side_effect = [b'login\n', b'unexpected\n', b'failed\n']
+        view.report = Mock()
+        view.restore = Mock()
+        view.view_status()
+        view.report.assert_called_once_with('webview_login')
+        view.restore.assert_not_called()
+        view.view_status()
+        view.restore.assert_called_once()
+
     def test_optional_plugin_without_commands(self):
         manifest = json.loads((self.folder / 'plugin.info').read_text(encoding='utf8'))
         self.assertEqual(manifest['name'], self.info.metadata()['Name'])

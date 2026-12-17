@@ -1,6 +1,7 @@
 """Opt-in, reversible RedPCB dock handoff. Keep the embedded native view alive."""
 import os
 import re
+from pathlib import Path
 from urllib.parse import unquote
 
 
@@ -28,6 +29,7 @@ class Replacement:
         self.report = report
         self.url = os.environ.get('REDAGENT_DESIGN_URL', '')
         self.original = None
+        self.process = None
         self.attempts = 0
         self.timer = QTimer(context.main_window)
         self.timer.timeout.connect(self.check)
@@ -57,18 +59,24 @@ class Replacement:
             self.area = area = areas[0]
             self.body = QWidget()
             layout = QVBoxLayout(self.body)
-            layout.setContentsMargins(18, 22, 18, 18)
+            embedded = os.environ.get('REDAGENT_WEBVIEW') == '1'
+            layout.setContentsMargins(4, 4, 4, 4)
             layout.setSpacing(14)
-            title = QLabel('RedAgent  ·  PCB 工程师')
-            title.setStyleSheet('font-size: 16px; font-weight: 600;')
-            layout.addWidget(title)
-            self.status = QLabel('在浏览器中打开当前设计的工程师会话。首次使用需登录 RedAgent。')
-            self.status.setWordWrap(True)
-            layout.addWidget(self.status)
-            launch = QPushButton('打开 RedAgent 工程师')
-            launch.clicked.connect(self.launch)
-            layout.addWidget(launch)
-            layout.addStretch()
+            if embedded:
+                self.viewport = QWidget(self.body)
+                self.viewport.setMinimumSize(180, 150)
+                layout.addWidget(self.viewport, 1)
+            else:
+                title = QLabel('RedAgent  ·  PCB 工程师')
+                title.setStyleSheet('font-size: 16px; font-weight: 600;')
+                layout.addWidget(title)
+                self.status = QLabel('在浏览器中打开当前设计的工程师会话。首次使用需登录 RedAgent。')
+                self.status.setWordWrap(True)
+                layout.addWidget(self.status)
+                launch = QPushButton('打开 RedAgent 工程师')
+                launch.clicked.connect(self.launch)
+                layout.addWidget(launch)
+                layout.addStretch()
             restore = QPushButton('恢复 Red Copilot')
             restore.clicked.connect(self.restore)
             layout.addWidget(restore)
@@ -80,9 +88,47 @@ class Replacement:
             for label in self.labels:
                 label.setText('RedAgent')
             self.report('replacement_attached', active=area.widget() is self.body)
+            if embedded:
+                self.start_view()
         except Exception as error:
             self.timer.stop()
             self.report('replacement_error', error=type(error).__name__, line=error.__traceback__.tb_lineno)
+            self.restore()
+
+    def start_view(self):
+        from PySide2.QtCore import QProcess
+        exe = Path(__file__).parent / 'webview' / 'RedAgentView.exe'
+        if not exe.is_file():
+            raise FileNotFoundError('missing webview')
+        process = QProcess(self.body)
+        self.process = process
+        process.readyReadStandardOutput.connect(self.view_status)
+        process.errorOccurred.connect(self.view_stopped)
+        process.finished.connect(self.view_stopped)
+        self.timer.timeout.disconnect(self.check)
+        self.timer.timeout.connect(self.check_board)
+        self.timer.start(500)
+        process.start(str(exe), [str(int(self.viewport.winId())), str(os.getpid())])
+
+    def view_status(self):
+        while self.process is not None and self.process.canReadLine():
+            state = bytes(self.process.readLine()).strip()
+            if state in (b'login', b'loaded', b'failed'):
+                self.report('webview_' + state.decode('ascii'))
+                if state == b'failed':
+                    self.restore()
+
+    def check_board(self):
+        try:
+            if matches_board(self.url, self.context.board_path):
+                return
+        except Exception:
+            self.report('webview_context_unavailable')
+        self.restore()
+
+    def view_stopped(self, *args):
+        if self.process is not None:
+            self.report('webview_stopped')
             self.restore()
 
     def launch(self):
@@ -96,6 +142,12 @@ class Replacement:
 
     def restore(self):
         from shiboken2 import isValid
+        if isValid(self.timer):
+            self.timer.stop()
+        process, self.process = self.process, None
+        if process is not None and isValid(process):
+            process.kill()
+            process.waitForFinished(1000)
         if self.original is None or not isValid(self.area) or not isValid(self.original):
             return
         if self.area.widget() is self.body:
