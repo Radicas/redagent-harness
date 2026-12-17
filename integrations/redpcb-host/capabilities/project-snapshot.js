@@ -6,15 +6,19 @@ import { indexSnapshot } from './snapshot-index.js'
 
 const point = z.array(z.number()).length(2)
 const input = z.strictObject({
-  operation: z.enum(['capture', 'continue', 'validate', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region', 'outline']),
+  operation: z.enum(['capture', 'continue', 'validate', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region', 'outline', 'branches', 'trace']),
+  target: z.string().min(1).max(128).optional().describe('trace 终点位号，必须不同于起点。'),
+  maxMembers: z.int().min(2).optional().describe('branches/trace 可选：只展开成员器件数不超过此值的网络。默认不筛。'),
   snapshotId: z.uuid().optional(), refdes: z.string().min(1).max(128).optional(), name: z.string().min(1).max(128).optional(),
   box: z.array(point).length(2).optional(), offset: z.int().nonnegative().optional(),
 }).refine(q => (q.operation === 'capture') === (q.snapshotId === undefined)
-  && ['component', 'neighbors'].includes(q.operation) === (q.refdes !== undefined)
-  && (q.operation === 'net') === (q.name !== undefined)
+  && ['component', 'neighbors', 'branches', 'trace'].includes(q.operation) === (q.refdes !== undefined)
+  && (q.operation === 'trace') === (q.target !== undefined) && (q.target === undefined || q.target !== q.refdes)
+  && (q.maxMembers === undefined || ['branches', 'trace'].includes(q.operation))
+  && (q.operation === 'trace' || (q.operation === 'net') === (q.name !== undefined))
   && (q.operation === 'region') === (q.box !== undefined)
   && (!q.box || q.box[0].every((v, i) => v <= q.box[1][i]))
-  && (q.offset === undefined || !['capture', 'continue', 'validate', 'summary'].includes(q.operation)))
+  && (q.offset === undefined || !['capture', 'continue', 'validate', 'summary', 'trace'].includes(q.operation)))
 
 // Compare values independently of the editor's enumeration order and transient object handles.
 function fingerprint({ components, nets, pins, shapes, ...metadata }) {
@@ -42,7 +46,7 @@ export function projectSnapshot(steps = captureSteps, batchSize = 40) {
   const expired = () => ({ status: 'blocked', reason: 'snapshot_unavailable' })
   return {
     id: 'project-snapshot', version: 1, input, tools: snapshotTools, calls: snapshotCalls, optionalReads: ['outline'],
-    description: '只读工程快照。capture 新建；capturing 时用 continue 和 snapshotId 续采。查历史数据带同一编号：component/neighbors 用 refdes，net 用 name，region 用板单位 box。非原子，改板后重新采集。',
+    description: '只读工程快照。capture 新建；capturing 用 continue 和 snapshotId 续采。查历史数据带同一编号：component/neighbors/branches 用 refdes，trace 从 refdes 到 target（name 限首网），net 用 name，region 用板单位 box。拓扑不代表导通或功能归属。改板后重采。',
     async query(request, read, context) {
       const { session, assignment, designPath, revision, live, timeoutMs = 60000 } = context
       const { operation } = request

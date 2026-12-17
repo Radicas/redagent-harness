@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+[电路连接图](capabilities/circuit-graph.js)和[快照索引](capabilities/snapshot-index.js)共用器件、引脚及网络成员表。`branches` 分页提供每条同网关系的两端引脚数；`trace` 在调用者限定的网络中按广度优先查一条短路径，不经多脚器件内部推断导通。两者沿用[工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)的隔离和失效规则，不新增编辑器调用。
+
 [布局概况](../../rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)按 100 项分页，只返回统计和放置外接框。[工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)按需采集器件、网络、引脚和物理形状，核对首尾清单及子引脚归属。Runtime 仅允许预定读操作调整分页位置或子对象查询的令牌，逐次检查参数、绑定和权限。查询页最多 20 条，不返回编辑句柄。
 
 快照按编辑器连接保存在 Host 内存，不落盘。`capture` 取代旧编号，每段最多 40 次读取，达到单次预算的 65% 后在下一次读回处暂停。`continue` 只接受同一连接、任务和编号；采集失败丢弃中间结果。上限为 1000 个器件、10000 个网络、各 20000 个引脚和形状，超出时不发布。经 Host 发出的写入使同设计快照失效。`validate` 重读并比较已覆盖字段，不是全板修订号。外部编辑后不能直接用缓存决定写入。

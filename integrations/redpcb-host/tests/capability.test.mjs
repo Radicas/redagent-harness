@@ -367,9 +367,13 @@ test('a snapshot uses only planned reads, serves indexed answers, then expires o
   const result = await run(q)
   assert.equal(result.items[0].net, 'VDD')
   assert.doesNotMatch(JSON.stringify(result), /sel-pin|sel-component/u)
+  const branches = { ...q, operation: 'branches' }
+  assert.equal((await run(branches)).distinctPeers, 0)
+  assert.equal((await run({ ...q, operation: 'trace', target: 'J2' })).status, 'not_found')
   assert.equal(f.editor.calls.length, count)
   await f.call(mcp('ecad_file_save_v1'), {})
   assert.equal((await run(q)).reason, 'snapshot_unavailable')
+  assert.equal((await run(branches)).reason, 'snapshot_unavailable')
 })
 
 test('layout overview pages both inventories and screens only origins against the scaled placement bounds', async t => {

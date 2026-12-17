@@ -1,4 +1,6 @@
 /** Read-only indexes over one validated PCB capture. No editor handles or live queries. */
+import { circuitGraph } from './circuit-graph.js'
+
 const pageSize = 20
 const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
 const validBox = b => Array.isArray(b) && b.length === 2 && b.every(point)
@@ -17,20 +19,8 @@ export function indexSnapshot(data) {
     ({ name, position: position?.slice() ?? null, side, rotation, footprint, bbox: copyBox(bbox), locatable }))
   const pins = data.pins.map(({ refdes, net, bbox, locked }) => ({ refdes, net, bbox: copyBox(bbox), locked }))
   const shapes = data.shapes.map(({ subclass, net, bbox, locked }) => ({ subclass, net, bbox: copyBox(bbox), locked }))
-  const byRef = new Map(components.map(component => [component.name, { component, pins: [] }]))
-  const countsByNet = new Map(data.nets.map(name => [name, new Map()]))
-  let noNetName = 0
-  for (const pin of pins) {
-    byRef.get(pin.refdes).pins.push(pin)
-    if (!pin.net) { noNetName++; continue }
-    const counts = countsByNet.get(pin.net)
-    counts.set(pin.refdes, (counts.get(pin.refdes) ?? 0) + 1)
-  }
-  const nets = [], members = new Map()
-  for (const [name, counts] of countsByNet) {
-    nets.push({ name, memberCount: counts.size })
-    members.set(name, Array.from(counts, ([refdes, pinCount]) => ({ refdes, pinCount })))
-  }
+  const graph = circuitGraph(components, pins, data.nets)
+  const { byRef, members, nets, noNetName } = graph
   const edges = data.loops?.flatMap((loop, ring) => loop.map(edge => ({ ring, edge: edge.slice() })))
   const summary = { boardLoops: data.loops?.length ?? null, placementBounds: copyBox(data.placementBounds), components: components.length, nets: nets.length, pins: pins.length,
     shapes: shapes.length, noNetName }
@@ -46,6 +36,7 @@ export function indexSnapshot(data) {
     const page = (rows, extra) => respond(rows.slice(offset, offset + pageSize), rows.length, extra)
 
     if (operation === 'summary') return structuredClone({ ...result, ...summary })
+    if (operation === 'branches' || operation === 'trace') return { ...meta, ...graph.query(input, page) }
     if (operation === 'outline') return edges ? page(edges, { scope: 'outer_and_cutouts_only' }) : { ...meta, status: 'unavailable', reason: 'outline_not_captured' }
     if (operation === 'components') return page(components)
     if (operation === 'nets') return page(nets)
@@ -59,7 +50,7 @@ export function indexSnapshot(data) {
       if (!entry) return missing
       if (operation === 'component') return page(entry.pins, { component: entry.component })
       const peers = new Map()
-      for (const net of new Set(entry.pins.map(pin => pin.net).filter(Boolean))) {
+      for (const net of entry.counts.keys()) {
         for (const { refdes: other } of members.get(net)) {
           if (other !== refdes) peers.set(other, (peers.get(other) ?? 0) + 1)
         }
