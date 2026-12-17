@@ -39,6 +39,8 @@ Windows x64 需 .NET 10 Desktop Runtime 和 WebView2 Runtime。在仓库根目�
 
 ## 05｜从 HOME 启动主控
 
+2026-12-17 用户实机验收通过。验收范围为方案 A 的 HOME 主控、内部 Host、主控委派及 RedPCB 工程师侧栏。以下联调记录和升级复验步骤与用户验收结论分开记录。
+
 方案 A：在 HOME 的产品插件目录部署 `r_red_agent_plugin` 和 04b 的 `webview` 发布目录。将本机已构建且可信的仓库绝对路径写入该插件目录的 `repository.txt`，创建 `home.enabled` 标记，正常启动 RedEDA。仅本机管理员或受信任的部署者应能修改这些文件。`REDAGENT_HOME=0` 可临时停用，`REDAGENT_HOME=1` 可临时启用。移除标记且不设开关后重启恢复原入口。
 
 HOME 用 Qt 子进程直接启动 `%ProgramFiles%\nodejs\node.exe` 运行仓库 Web Host（`.dsh-redagent`、`REDAGENT_NATIVE_PCB=1`、3081、`--no-open`），不启动外置跟随器或接管已有服务。仅在唯一的 `RHomePageView` 中替换唯一的 `REmbedWidget`。HOME 经标准输入把本次启动授权和子进程编号交给自己的 WebView2；核验父子关系、监听和连接归属后通过正常 HTTP 交换建立登录态，不把启动令牌写入参数、日志或浏览器地址。PCB 复用相同用户目录，不接收启动令牌。恢复按钮只恢复页面；关闭 HOME 会结束自有 Host，请先完成工程任务。异常退出和任务中关闭未验收。

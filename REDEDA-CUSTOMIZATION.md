@@ -424,6 +424,6 @@ HOME 方案 A 按[原生集成说明](integrations/rededa-native/README.md)恢�
 
 原生 Host 启动时设置 `REDAGENT_NATIVE_PCB=1`。恢复 [实例工具](integrations/redpcb-host/project-instance-tool.js)和[启动器](integrations/redpcb-host/launcher.js)后，核验只有受管的新建或打开操作才向新 PCB 进程传入已核对的执行会话地址。既有窗口不会被热切换；跨主控接管时应校验当前控制权和子会话，不以旧路由文件作为授权依据。
 
-按[双窗口验收步骤](integrations/rededa-native/README.md)区分临时板启动器联调与真实主控委派；关闭测试板后核对原控件恢复、工程师网页退出和 HOME 共享服务仍可用。
+HOME 与 RedPCB 原生集成已于 2026-12-17 通过用户实机验收。升级后按[双窗口验收步骤](integrations/rededa-native/README.md)复验真实主控委派，不能只测启动器；关闭测试板后核对原控件恢复、工程师网页退出和 HOME 共享服务仍可用。
 
 同步升级原生启动器、[侧栏链接校验](integrations/rededa-native/r_red_agent_plugin/replacement.py)和[客户端地址解析](packages/client/ui-workspace/src/client/rededa-design.ts)。原主控使用 `rededaParent`，隔离会话使用 `rededaController`；两类受管链接都必须拒绝缺失或父级不符的目标，不能新建空白会话。
