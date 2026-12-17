@@ -60,7 +60,9 @@ description: 当用户要求在当前 PCB 上新增矩形板框或矩形 outline
 
 若后续可能放置器件，在 `DESIGN_OUTLINE` 绘制完成后，再绘制一个**同尺寸**的 `OUTLINE` 矩形。重新配置 subclass 后再次调用 create 即可。实测两次绘制共约 0.4 秒。
 
-放置后若 `num_placed` 为 0，先补画 `OUTLINE` 层，再重新放置；不要先检查器件库或网表。（观测环境：RedEDA 3.0，2026-12。）
+最小闭环固定使用 `BOARD GEOMETRY`，先 `DESIGN_OUTLINE` 后 `OUTLINE`，同一外接框；`fill=unfilled`、`net=""`、`grid_mode=none`、`corner=orthogonal`、`rect_mode=draw`。使用板单位和精度换算，不把某块板的 mils 坐标硬编码到其他设计。放置数为 0 时停写，只读核对层、边界与放置回执，禁止自动补画或再次放置。
+
+`CREATE_FAILED / shape_create` 表示原生创建未返回有效对象，不是明确的参数非法。保留原请求、配置回显和错误阶段，只读核对矩形状态及放置边界；`created_count=0` 或放置边界为空都不能证明设计层未写入。不得换参数重画。
 
 ## 按所选类型验收
 

@@ -292,6 +292,21 @@ test('failed readiness stops at the first invalid read, without editing or guess
   assert.equal(f.runtime.status(id), undefined)
 })
 
+test('the disposable loop selects installed CLIs without an editor export channel', async t => {
+  const f = await loopFixture(t)
+  const bin = join(f.root, 'ecad', 'bin')
+  await mkdir(bin, { recursive: true })
+  for (const file of ['plctxt.exe', 'pdf_out.exe']) await writeFile(join(bin, file), 'fixture only')
+  f.editor.tools.splice(f.editor.tools.findIndex(tool => tool.rawName === 'plctxt_usage'), 1)
+  await f.restart()
+  const result = await f.call(name, preflight)
+  assert.equal(result.route, 'cli_after_save')
+  assert.equal(result.executable, join(bin, 'plctxt.exe'))
+  assert.equal(result.pdfExecutable, join(bin, 'pdf_out.exe'))
+  assert.equal(result.exported, false)
+  assert.deepEqual(f.editor.calls, [])
+})
+
 test('placement preflight reads usage once and requires every editor export tool without dispatching them', async t => {
   const f = await fixture(t)
   assert.deepEqual(await f.call(name, preflight), {

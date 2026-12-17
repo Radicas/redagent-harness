@@ -51,9 +51,9 @@ export async function early({ call, designPath, report, tools }) {
     requireThat(environment.status === 'verified', environment.reason)
     const { units, accuracy } = environment
     const input = { operation: 'preflight' }
-    const coordinates = preflight.coordinates = await query(coordinateExport(), input)
+    const coordinates = preflight.coordinates = await coordinateExport().localPreflight({ action: 'create', scenario: 'pcb-min-loop' })
     const silkscreen = preflight.silkscreen = await query(silkscreenCheck, input)
-    requireThat(coordinates.status === 'verified', coordinates.reason)
+    requireThat(coordinates?.status === 'verified' && coordinates.pdfExecutable, coordinates?.reason ?? 'cli_exporter_missing')
     requireThat(silkscreen.status === 'verified', silkscreen.reason)
     requireThat(silkscreen.units === units && silkscreen.accuracy === accuracy, 'board_settings_changed')
     report(0, { status: 'verified', ...preflight })

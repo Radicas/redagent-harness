@@ -81,7 +81,7 @@ export async function finish({ call, designPath, report, count, pid, generation,
   const route = preflight.coordinates
   assert.equal(route.status, 'verified')
   assert.equal(route.route, 'cli_after_save')
-  assert.equal(route.editorError, 'PLCTXT_NATIVE_BINDING_MISMATCH')
+  assert.equal(key(route.pdfExecutable), key(pdf))
   assert.equal(key(route.executable), key(plc))
   assert.equal(route.exported, false)
   const bound = async () => {
@@ -141,26 +141,7 @@ export async function finish({ call, designPath, report, count, pid, generation,
   const gerbers = await files()
   report(13, { status: 'verified', film: 'TOP', files: gerbers, warnings: exported.warnings, manufacturingVerified: false })
 
-  const usage = await call('pdf_usage', {})
-  assert.equal(usage.status, 'success')
-  assert.equal(usage.data.operation, 'pdf_usage')
-  assert.match(usage.data.usage, /-o\s+output_name/u)
-  let opened
-  try { opened = await call('pdf_open', {}) }
-  catch (error) {
-    if (!error.structuredContent) throw error
-    opened = error.structuredContent
-  }
-  if (opened.status === 'success') {
-    await call('pdf_close', {})
-    throw new Error('PDF channel opened; native route requires separate validation, no export submitted')
-  }
-  assert.equal(opened.status, 'error')
-  assert.equal(opened.stage, 'open')
-  assert.equal(opened.error.code, 'PDF_OPEN_FAILED')
-  assert.equal(opened.error.native_return_code, 26001)
-  report(14, { status: 'deferred', reason: opened.error.code, nativeCode: 26001, route: 'cli_after_save' })
-  report(15, { status: 'deferred', reason: route.editorError, route: route.route })
+  for (const step of [14, 15]) report(step, { status: 'deferred', reason: 'awaiting_save', route: route.route })
 
   await emptyDirectory(output)
   await bound()

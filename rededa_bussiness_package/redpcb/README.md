@@ -24,7 +24,7 @@ RedPCB 业务包让 Agent 在一个已经核验绑定的 PCB 设计中执行声�
 
 [相对移动](skills/move-component/SKILL.md)和[原地旋转](skills/rotate-component/SKILL.md)各有独立的自主执行方法。每次按位号重新取得可编辑的 `component`，不沿用上次写入前的对象标识。旋转以最新器件位置为原点，读回核验位置不变且角度符合请求。
 
-自主工程师遇到坐标导出接口不兼容或 PDF 通道无法打开时，可按[器件坐标](skills/export-fpt-coordinates/SKILL.md)和 [PDF](skills/export-pdf/SKILL.md) 的说明，在任务授权的保存成功后从同一设计的副本导出。没有可用方法时由用户决定是否跳过独立步骤。跳过的项目不计入验收通过项。
+最小闭环自主工程师优先按[器件坐标](skills/export-fpt-coordinates/SKILL.md)和 [PDF](skills/export-pdf/SKILL.md) 的 CLI 流程，在任务授权的保存成功后从同一设计快照导出。没有可用方法时由用户决定是否跳过独立步骤。跳过的项目不计入验收通过项。
 
 ## 执行最小闭环
 

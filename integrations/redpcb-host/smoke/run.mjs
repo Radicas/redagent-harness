@@ -55,14 +55,13 @@ async function call(tool,args={}){
     const diagnostic=tool==='design_copper_rect_cc_create_v1'
       ? await inspectRejectedRectangle((name,input)=>session.call(name,input,AbortSignal.any([signal,AbortSignal.timeout(15000)])))
       : undefined
-    if(['pdf_open','plctxt_usage'].includes(tool))failed=false
     throw Object.assign(Error('MCP '+tool),{structuredContent:r.structuredContent,diagnostic})
   }
   if(r.structuredContent!==undefined)return r.structuredContent
   const text=r.content[0].text
   try{return JSON.parse(text)}catch{return text}
  }
- catch(e){if(!['pdf_open','plctxt_usage'].includes(tool))failed=true;throw e}finally{active=false}
+  catch(e){failed=true;throw e}finally{active=false}
 }
 const shared={call,report,designPath,pid,generation,tools:session.tools}
 const preflight=await early(shared);assert.equal(last,2)

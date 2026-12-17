@@ -305,6 +305,11 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
     run.live = () => !signal.aborted && active.get(run.designId) === run && available(agent) && designIdOf(id) === run.designId
       && bindings.currentSession(id) === session
       && JSON.stringify(projectState.project(id).assignment) === assignment
+    if (method.query && method.localPreflight) {
+      const local = await method.localPreflight(project.assignment)
+      if (!run.live()) return { status: 'failed', reason: 'binding_or_deadline_changed' }
+      if (local) return local
+    }
     const planned = plan(ctx, exec, entry, method, input, resume)
     if (!planned.steps) return resume ? unknown(planned.reason) : planned
     const trace = run.trace

@@ -34,7 +34,7 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 [器件原地旋转](../../rededa_bussiness_package/redpcb/skills/rotate-component/SKILL.md)与移动共用[可编辑对象核验](capabilities/editable-component.js)。[旋转方法](capabilities/rotate-component.js)以最新位置为原点，要求 `rotated: 1` 并按整圈等价核对角度，位置、单位、面和封装不变；不保存。缺失回执或读回不符时锁定后续写入，复核不重新旋转。
 
-坐标预检只调用 `plctxt_usage`。正常返回时核对导出工具是否对本步可见。只读方法可用 `acceptsQueryError` 识别特定的编辑器错误；仅用法查询明确返回原生接口不匹配时，才按[启动器](launcher.js)核验的安装目录检查备用程序。未找到与无法检查分别报告。预检不执行程序，也不确认导出产物。
+最小闭环新板的坐标预检先按[启动器](launcher.js)核验安装目录，优先返回 `cli_after_save` 和 `executable`，另附可用的 `pdfExecutable`。不要求编辑器接口先失败。没有坐标程序时才检查编辑器用法，安装检查异常则停止。普通任务仍先查 `plctxt_usage`，仅明确的接口不兼容允许走备用路径。预检不执行程序、不保存、不确认导出产物。
 
 丝印预检只调用 `inspect_silkscreen_check`。`hasTool(name, args)` 用当前工程在本步可见的工具定义校验参数，不下发调用。预检验证全量 DRC 的配置兼容性，保留缺层警告，不生成检查标记或违规数。
 
