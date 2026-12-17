@@ -23,6 +23,14 @@ pwsh -NoProfile -File scripts/rededa-companion/start.ps1 -Authorize
 
 跟随器从 `$env:DSH_HOME/rededa-routes/<designId>.json` 读取当前执行会话，未设置 `DSH_HOME` 时使用用户目录下的 `.dsh-redagent`。没有路由文件或原主控沿用设计会话时，侧窗仍打开原会话。其他主控接管时，跟随器关闭旧来宾窗口，核验新会话后重新显示侧窗；切换前请先保存未发送的草稿。路由内容无效时，跟随器关闭旧侧窗并等待有效路由，不会自动回到原会话。
 
+## 原生 HOME 启动入口
+
+原生 HOME 以 `pwsh -NoProfile -File <仓库绝对路径>\scripts\rededa-companion\ensure-native-host.ps1` 调用，不传参数，建议异步等待 150 秒。调用工作目录不限，需保留仓库结构、已构建的应用、PowerShell 7 和 PATH 中兼容的 `node.exe`。只启动本机 Web Host，固定 `DSH_HOME=%USERPROFILE%\.dsh-redagent`、`REDAGENT_NATIVE_PCB=1`、端口 3081 和 `--no-open`，不启动外置跟随器或浏览器。
+
+入口使用 Windows 命名互斥锁串行检查。独立配置目录的 `native-web-3081.json` 只记录工作进程 PID、启动时间、仓库和配置路径、Node 路径及模式。复用时核对工作进程、监听进程父子关系、命令行、唯一回环监听和未登录时的 RedEDA 登录页。旧外置服务不能复用；不要直接删除运行中实例的回执。退出码 `0` 为服务就绪，`2` 为端口冲突或身份不匹配，`3` 为环境或启动失败，`4` 为等待超时。失败不关闭或接管其他进程。
+
+服务就绪不代表浏览器已登录。使用正常登录或已授权设备的配对流程；此入口不回传启动链接，也不向浏览器注入凭据。运行 `pwsh -NoProfile -File scripts/rededa-companion/ensure-native-host-test.ps1` 检查离线复用、冲突和启动分支，不会启动或关闭真实服务。
+
 ## 验证
 
 打开两个不同的 PCB 设计，分别激活其窗口。确认聊天框显示对应设计，然后在两边输入不同草稿或发出测试消息。切回第一个设计，确认未进入第二个设计的对话。移动、最小化并还原编辑器，再用同一路径重开文件，检查窗口位置和会话历史。把编辑器放大到两侧都放不下侧窗，确认侧窗移到屏幕外而非覆盖画布；缩小编辑器后确认侧窗回到框外。在侧窗输入框切换中文输入法并输入中文，确认候选窗正常、任务栏图标不持续闪烁。普通 RedAgent 主页面不需要使用侧窗链接。

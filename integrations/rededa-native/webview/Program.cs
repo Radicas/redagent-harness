@@ -20,9 +20,10 @@ internal sealed class EmbeddedView : ApplicationContext
     [STAThread]
     static int Main(string[] args)
     {
-        var url = Environment.GetEnvironmentVariable("REDAGENT_DESIGN_URL") ?? "";
-        if (args.Length != 2 || !nint.TryParse(args[0], out var hwnd) || !uint.TryParse(args[1], out var pid)
-            || !Allowed(url) || !url.StartsWith("http://127.0.0.1:3081/#rededaDesign=", StringComparison.Ordinal)) return 2;
+        var home = args.Length == 3 && args[2] == "home";
+        var url = home ? "http://127.0.0.1:3081/" : Environment.GetEnvironmentVariable("REDAGENT_DESIGN_URL") ?? "";
+        if ((!home && args.Length != 2) || !nint.TryParse(args[0], out var hwnd) || !uint.TryParse(args[1], out var pid)
+            || !Allowed(url) || (!home && !url.StartsWith("http://127.0.0.1:3081/#rededaDesign=", StringComparison.Ordinal))) return 2;
         System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         using var app = new EmbeddedView(hwnd, pid, url);
         System.Windows.Forms.Application.Run(app);

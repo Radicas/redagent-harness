@@ -419,3 +419,5 @@ RedPCB 右侧静态面板需随插件恢复 [panel.py](integrations/rededa-nativ
 RedPCB 原位入口试点需恢复 [replacement.py](integrations/rededa-native/r_red_agent_plugin/replacement.py) 和插件装配入口。按[原侧栏试点步骤](integrations/rededa-native/README.md)核对设计路径匹配、浏览器交接和原面板恢复。升级后容器不匹配时保留原界面，不要强行移除宿主控件。
 
 原位内嵌模式另需按[WebView2 试点说明](integrations/rededa-native/README.md)发布并部署 [RedAgentView](integrations/rededa-native/webview/RedAgentView.csproj)，仅在测试编辑器设置 `REDAGENT_WEBVIEW=1`。分别核验登录页、工程会话和恢复操作，不把 HTTP 成功当作工程绑定成功。
+
+HOME 试点按[原生集成说明](integrations/rededa-native/README.md)恢复 [HOME 视图](integrations/rededa-native/r_red_agent_plugin/home.py)、主控模式 WebView2 和[独立启动器](scripts/rededa-companion/ensure-native-host.ps1)。给 HOME 进程设置 `REDAGENT_HOME=1`，检查原 AI 页面、左侧导航、冷启动、重复启动复用和端口冲突保护。移除开关后重启恢复原页面。

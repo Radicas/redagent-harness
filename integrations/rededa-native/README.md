@@ -36,3 +36,9 @@ Windows x64 需 .NET 10 Desktop Runtime 和 WebView2 Runtime。在仓库根目�
 在 04a 测试进程环境额外设置 `REDAGENT_WEBVIEW=1`，展开原 Red Copilot 标签。网页使用独立的 `%LOCALAPPDATA%\RedAgent\WebView2` 浏览器配置，主页面导航仅允许 `http://127.0.0.1:3081`，拦截新窗口。`webview_login` 表示 HTTP 401，`webview_loaded` 只代表 HTTP 200，不证明已选中正确的工程师。登录后需单独核对目标会话、工程绑定与消息收发。未通过核对前不操作设计。
 
 恢复按钮、网页加载失败、子进程退出或检测到工程路径变化会请求恢复原控件。验证 `replacement_restored` 后还需确认 Copilot 页面本身可以交互。取消内嵌开关并重新启动恢复 04a；不传面板开关正常启动则保留原 Copilot。此阶段不会停用后台 Copilot 服务，也不改变 Home。
+
+## 05｜从 HOME 启动主控
+
+在 HOME 的产品插件目录部署 `r_red_agent_plugin` 和 04b 同版本的 `webview` 发布目录。在插件目录中准备仅包含本机可信仓库绝对路径的 `repository.txt`，其内容决定启动脚本位置，不接受工程传入的值。只给测试用 `RedEDA.exe` 设置 `REDAGENT_HOME=1`。插件异步调用[启动入口](../../scripts/rededa-companion/ensure-native-host.ps1)，成功后在唯一的 `RHomePageView` 里替换唯一的 `REmbedWidget`，保留侧栏导航。Home 使用固定的 3081 根页面，不继承 PCB 工程片段。Home 和 RedPCB 使用相同的 WebView2 用户目录。首次登录仍需授权，禁止把凭据写进部署文件。
+
+2026-12-17 实机：旧外置服务占用 3081 时启动器拒绝接管；关闭旧测试服务后，HOME 冷启动产生单个回环监听，重复调用启动器时监听 PID 不变。原 AI 入口改为 RedAgent，主页面出现登录响应。恢复按钮将原控件放回布局，不传开关重启可取消试点。退出 HOME 不停止共享 Host。登录、主控对话和实际委派需分别验收。

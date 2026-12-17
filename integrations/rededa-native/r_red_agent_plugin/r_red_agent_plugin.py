@@ -66,6 +66,11 @@ def _surface(context):
     return info
 
 
+def mount_home(context, report):
+    from .home import Home
+    return Home(context, report)
+
+
 def mount_panel(context, report):
     if os.environ.get('REDAGENT_REPLACE_COPILOT') == '1':
         from .replacement import Replacement
@@ -111,8 +116,14 @@ class RRedAgentPlugin(RPlugin):
     def post_assembled(self, context, *args, **kwargs):
         fields = {'ui': _surface(context)} if os.environ.get('REDAGENT_PROBE_UI') == '1' else {}
         self._record('post_assembled', context, self.contexts.get(context), **fields)
-        if (os.environ.get('REDAGENT_PANEL') != '1' or Path(sys.executable).name.lower() != 'red_pcb.exe'
-                or context not in self.contexts or context in self.panels):
+        if context not in self.contexts or context in self.panels:
+            return
+        host = Path(sys.executable).name.lower()
+        if host == 'rededa.exe' and os.environ.get('REDAGENT_HOME') == '1':
+            mount = mount_home
+        elif host == 'red_pcb.exe' and os.environ.get('REDAGENT_PANEL') == '1':
+            mount = mount_panel
+        else:
             return
         number = self.contexts[context]
 
@@ -120,7 +131,7 @@ class RRedAgentPlugin(RPlugin):
             self._record(event, context, number, **data)
 
         try:
-            self.panels[context] = mount_panel(context, report)
+            self.panels[context] = mount(context, report)
         except Exception as error:
             report('panel_error', error=type(error).__name__)
 

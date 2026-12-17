@@ -14,7 +14,7 @@ class ProbeTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        environment = patch.dict(os.environ, LOCALAPPDATA=folder.name, REDAGENT_PROBE_UI='0', REDAGENT_PANEL='0')
+        environment = patch.dict(os.environ, LOCALAPPDATA=folder.name, REDAGENT_PROBE_UI='0', REDAGENT_PANEL='0', REDAGENT_HOME='0')
         environment.start()
         self.addCleanup(environment.stop)
         modules = patch.dict(sys.modules, {
@@ -44,6 +44,21 @@ class ProbeTest(unittest.TestCase):
                 self.plugin.post_assembled(ctx)
             mount.assert_not_called()
             with patch.object(sys, 'executable', 'red_pcb.exe'):
+                self.plugin.post_assembled(ctx)
+                self.plugin.post_assembled(ctx)
+            mount.assert_called_once()
+            self.plugin.destroy(ctx)
+            mount.return_value.dispose.assert_called_once()
+
+    def test_home_is_independent_of_pcb_flags(self):
+        ctx = Mock()
+        self.plugin.assembled(ctx)
+        os.environ['REDAGENT_HOME'] = '1'
+        with patch('r_red_agent_plugin.r_red_agent_plugin.mount_home') as mount:
+            with patch.object(sys, 'executable', 'red_pcb.exe'):
+                self.plugin.post_assembled(ctx)
+            mount.assert_not_called()
+            with patch.object(sys, 'executable', 'RedEDA.exe'):
                 self.plugin.post_assembled(ctx)
                 self.plugin.post_assembled(ctx)
             mount.assert_called_once()
