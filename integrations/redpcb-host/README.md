@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+[锚点与模块候选](capabilities/module-candidates.js)按快照复用连接图和角色索引。`anchors` 返回分析优先级，`module` 返回局部、共享、边界和待核成员及网络证据。只查询内存，不改变当前设计。详见[电源板分析](../../rededa_bussiness_package/redpcb/bussiness/自动布局/10-锚点评价与局部模块.md)。
+
 [角色候选](capabilities/circuit-roles.js)在快照首次 `componentRoles` 或 `netRoles` 查询时计算，复用当前连接图。规则使用位号、封装、引脚记录及网络标注，既不读外部资料也不将分类回写设计。`verified` 不表示角色已签核。详见[回放记录](../../rededa_bussiness_package/redpcb/bussiness/自动布局/09-器件与网络角色识别.md)。
 
 [重复支路查询](capabilities/repeated-branches.js)由快照索引按需计算。至少三脚的器件可作锚点，按封装和一跳引脚连接模式比较；最多检查每个锚点 32 个具名网络、8 条展开支路和 32 条对端关系。名称不参与特征，歧义时跳过，不建立移动组。参见[实测和限制](../../rededa_bussiness_package/redpcb/bussiness/自动布局/08-重复支路自动发现.md)。

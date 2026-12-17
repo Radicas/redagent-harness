@@ -438,6 +438,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 实机回归遇矩形创建错误时保留[只读失败诊断](integrations/redpcb-host/smoke/report.mjs)，核对状态、阶段、创建数和放置边界；诊断不改变停写判定。
 
+升级时同步恢复[锚点评价和局部模块](integrations/redpcb-host/capabilities/module-candidates.js)、角色索引和工程快照 `anchors`、`module` 两个只读操作。用[局部模块反例](integrations/redpcb-host/tests/module-candidates.test.mjs)和工程师无密钥回放核对纯供电锚点、公共网歧义、跨锚点证据及快照失效。
+
 恢复[器件和网络角色查询](integrations/redpcb-host/capabilities/circuit-roles.js)时同步恢复工程快照的 `componentRoles`、`netRoles` 和工程师工具定义。验证[冲突和缺证反例](integrations/redpcb-host/tests/circuit-roles.test.mjs)，确认同网与同封装不自动产生功能归属，缓存失效不沿用分类。
 
 升级时恢复[重复支路识别器](integrations/redpcb-host/capabilities/repeated-branches.js)、快照 `repeats` 入参和工程师快照。用[反例测试](integrations/redpcb-host/tests/repeated-branches.test.mjs)检查匿名重编号、跨接、共享端点和分页。只读候选不作为功能确认或移动许可。

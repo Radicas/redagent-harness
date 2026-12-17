@@ -83,7 +83,7 @@ function indexed(rows, key) {
 
 /**
  * @param graph - Validated incidence tables from one PCB snapshot.
- * @returns Paged role evidence. No physical pin identities, electrical directions or model inference.
+ * @returns Internal role indexes and a paged query. No physical pin identities or electrical directions.
  */
 export function circuitRoles(graph) {
   const nets = indexed(Array.from(graph.members, ([name, members]) => ({ name, memberCount: members.length,
@@ -112,7 +112,7 @@ export function circuitRoles(graph) {
   }
   for (const group of buckets.values()) for (const row of group) row.equivalentCount = group.length
   const parts = indexed(components, 'refdes')
-  return (input, page) => {
+  function query(input, page) {
     const component = input.operation === 'componentRoles'
     const table = component ? parts : nets
     const selector = component ? input.refdes : input.name
@@ -121,4 +121,5 @@ export function circuitRoles(graph) {
     const row = table.lookup.get(selector)
     return row ? page([row], { scope }) : { status: 'not_found', scope }
   }
+  return { parts: parts.lookup, nets: nets.lookup, query }
 }

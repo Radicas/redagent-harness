@@ -31,3 +31,9 @@ description: 只读采集当前 PCB 的器件、引脚、网络、放置外接�
 用户要找全板相似通道时，传 `{"operation":"repeats","snapshotId":"已有编号","maxMembers":5}`。不指定起点。`maxMembers` 必填 2～32，按每网不同位号数限制展开，5 只是示例。检查 `excluded`，换阈值对照遗漏的局部支路；不能把过滤掉的网络认定为公共地。
 
 `families` 是候选家族数，`total` 是匹配的锚点数。此操作每页最多两个锚点，按 `nextOffset` 取完同一家族。`local` 是两脚邻件，`singlePin` 是单脚对象，`shared` 是家族内多个锚点共享的对端，`boundary` 是其他多脚对端。`branches` 提供逐网证据。`skipped` 列出缺资料、证据不足、超范围、对应不唯一及冲突数。家族编号只在本次快照和阈值下有效。无匹配不代表没有重复电路；相似仅为拓扑候选，禁止据此认定具体功能、引脚等价或联动器件。
+
+## 锚点与局部模块
+
+需要整板分组建议时，先用 `{"operation":"anchors","snapshotId":"已有编号"}` 查看重点、次级和接口锚点，再用 `{"operation":"module","refdes":"U6","snapshotId":"已有编号"}` 查看指定锚点的一跳候选。两者按 `nextOffset` 翻页，不需要存在重复电路。`not_anchor` 区别于位号不存在。优先级是分析顺序，不是布局顺序或置信度。
+
+`local_candidate` 是局部候选，不保证专属；`shared` 有通往其他锚点的局部连接，`boundary` 是相邻锚点，`test_point` 是测试点候选。`rail_ambiguous` 仅共享一对供电和参考网络，`unresolved` 表示角色或引脚证据不足。`distribution` 各项互斥，`sections` 可重叠。`evidence` 记录直接同网，`links` 记录关联其他锚点的局部网；两者与 `otherAnchors` 各最多 8 条，数量超过时用 `component`、`branches`、`net` 回查。不把公共网筛掉的器件视作无关，不将候选组当作移动许可。

@@ -373,6 +373,10 @@ test('a snapshot uses only planned reads, serves indexed answers, then expires o
   assert.equal((await run(repeats)).families, 0)
   const roles = { operation: 'netRoles', name: 'VDD', snapshotId: snapshot.snapshotId }
   assert.equal((await run(roles)).items[0].role, 'power')
+  const anchors = { operation: 'anchors', snapshotId: snapshot.snapshotId }
+  assert.equal((await run(anchors)).total, 0)
+  assert.equal((await run({ ...q, operation: 'module' })).status, 'not_anchor')
+  assert.equal((await run({ ...anchors, refdes: 'U1' })).reason, 'invalid_input')
   assert.equal((await run({ ...q, operation: 'componentRoles' })).items[0].assessment, 'unresolved')
   assert.equal((await run({ ...roles, refdes: 'U1' })).reason, 'invalid_input')
   assert.equal((await run({ ...repeats, refdes: 'U1' })).reason, 'invalid_input')
@@ -383,6 +387,7 @@ test('a snapshot uses only planned reads, serves indexed answers, then expires o
   assert.equal((await run(branches)).reason, 'snapshot_unavailable')
   assert.equal((await run(repeats)).reason, 'snapshot_unavailable')
   assert.equal((await run(roles)).reason, 'snapshot_unavailable')
+  assert.equal((await run(anchors)).reason, 'snapshot_unavailable')
 })
 
 test('layout overview pages both inventories and screens only origins against the scaled placement bounds', async t => {
