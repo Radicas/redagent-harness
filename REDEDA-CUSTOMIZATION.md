@@ -429,3 +429,5 @@ HOME 方案 A 按[原生集成说明](integrations/rededa-native/README.md)恢�
 HOME 与 RedPCB 原生集成已于 2026-12-17 通过用户实机验收。升级后按[双窗口验收步骤](integrations/rededa-native/README.md)复验真实主控委派，不能只测启动器；关闭测试板后核对原控件恢复、工程师网页退出和 HOME 共享服务仍可用。
 
 同步升级原生启动器、[侧栏链接校验](integrations/rededa-native/r_red_agent_plugin/replacement.py)和[客户端地址解析](packages/client/ui-workspace/src/client/rededa-design.ts)。原主控使用 `rededaParent`，隔离会话使用 `rededaController`；两类受管链接都必须拒绝缺失或父级不符的目标，不能新建空白会话。
+
+最小闭环第 3 步恢复 [V3 Logic 输入隔离](integrations/redpcb-host/min-loop.js)、委派摘要字段 `netlistV3Sha256`、绑定层对会话及目录的校验和[导入技能](rededa_bussiness_package/redpcb/skills/import-netlist/SKILL.md)。升级后核对指定文件副本、目录参数、逻辑计数及放置数；拒绝错目录、文件名重复、错误格式或变更内容，失败不在原板重导。参见[专项体检](rededa_bussiness_package/专题/业务执行效率优化/实验记录/最小闭环稳定交付体检.md)。

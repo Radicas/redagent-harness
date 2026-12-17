@@ -128,7 +128,7 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
         if (!args || typeof args !== 'object' || Array.isArray(args)) return { status: 'unavailable', reason: 'invalid_arguments' }
         if (empty && Object.keys(args).length > 0) return { status: 'unavailable', reason: 'in_place_only' }
         const approvedArgs = structuredClone(args)
-        const classify = () => fileOperationScope(tool.rawName, approvedArgs, entry.designPath, autonomous)
+        const classify = () => fileOperationScope(tool.rawName, approvedArgs, entry.designPath, autonomous, entry.sessionId)
         const file = await classify()
         if (file?.kind === 'blocked') return { status: 'unavailable', reason: 'unsupported_file_operation' }
         const needsAccess = !autonomous && (external || file?.kind === 'outside')

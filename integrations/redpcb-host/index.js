@@ -5,6 +5,7 @@ import { hasAutonomousAccess, registerBusinessPolicy } from './business-policy.j
 import { approveOnce, rededaMode, registerModeSelection } from './approval.js'
 import { createEngineerAuthorization } from './engineer-authorization.js'
 import { fileOperationScope, supportsEngineerFileTool } from './engineer-files.js'
+import { validLoopImport } from './min-loop.js'
 import { readFileSync } from 'node:fs'
 import { registerDesignTool } from './tool.js'
 import { registerProjectTool } from './project-tool.js'
@@ -60,7 +61,16 @@ export function apply(ctx, config = {}) {
     reserveWrite: (exec, args) => runtime ? runtime.reserveWrite(exec, args)
       : exec.agent.session.header.origin === undefined ? () => true : undefined,
     autonomousAccess: id => hasAutonomousAccess(ctx, ctx.agents.get(id), checkVerifiedChild),
-    fileOperationScope,
+    async fileOperationScope(name, args, path, autonomous, id) {
+      if (name === 'import_netlist') {
+        const assignment = projectOf(id)?.assignment
+        if (assignment?.scenario === 'pcb-min-loop' && assignment.netlistV3Sha256) {
+          if (!autonomous || !await validLoopImport(path, args, assignment.netlistV3Sha256)) return { kind: 'blocked' }
+          return { kind: 'inside', scope: assignment.netlistV3Sha256 }
+        }
+      }
+      return fileOperationScope(name, args, path, autonomous)
+    },
     supportsTool: supportsEngineerFileTool,
     authorize: (exec, name, reason, details) => details.external && checkVerifiedChild(exec.agent)
       ? authorizeExternal(exec, name, details)

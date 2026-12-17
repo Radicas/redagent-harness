@@ -20,8 +20,8 @@ description: 将外部网表文件导入当前打开的 PCB 设计。当用户�
 
 ## 怎么做
 
-1. 调用导入工具（参考：`import_netlist`），传入网表路径及必要格式参数。
-2. **补充核验**：若导入工具本身不返回器件/网络计数，可调用对象列表查询工具（参考：`ecad_objects_list_v1`）分别统计导入后的器件数与网络数。
+1. 先读取 `get_netlist_import_options` 并核对本次已确认的来源及选项；没有明确确认时先询问。调用 `import_netlist` 一次。最小闭环的 V3 Logic 任务如已给出专用输入目录，`netlist_path` 传该目录，不能再拼 `netlist.txt`，不能改用原文件或原文件所在目录。普通第三方网表仍传文件。
+2. **补充核验**：最小闭环在放置前用 `design_findbyname_query_v1` 分别查询 `object_type=component` 和 `net`，均使用 `name="*"`、`match_mode=wildcard`、`offset=0`、`limit=1`，读取两个 `total`。未放置器件可能不可定位，不用物理视图代替逻辑计数。V3 还应核对本次 `netrev.lst` 的设计归属、结论与错误数。
 
 ## 怎么知道做成了
 

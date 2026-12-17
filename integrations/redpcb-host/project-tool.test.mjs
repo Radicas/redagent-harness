@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import { registerProjectTool, resolveProjectPath } from './project-tool.js'
 import { registerDesignTool } from './tool.js'
 import { rededaDesignIdentity } from './identity.mjs'
 import { loadBusinessActions } from './business-actions.js'
-import { prepareMinLoop } from './min-loop.js'
+import { prepareMinLoop, validLoopImport } from './min-loop.js'
 import * as plugin from './index.js'
 
 const check = { action: 'create', name: 'demo' }
@@ -93,9 +93,34 @@ test('repeated smoke runs recognize a binary .txt by its header and keep separat
     assert.ok(run.assignment.background.length <= 4000)
     assert.ok(run.assignment.objective.includes(input))
     assert.match(run.assignment.objective, /kNetlistV3Logic/u)
-    assert.deepEqual(await readdir(join(run.designPath, '..')), ['export'])
+    const folder = join(run.designPath, '..', 'input')
+    assert.deepEqual((await readdir(join(run.designPath, '..'))).sort(), ['export', 'input'])
+    assert.deepEqual(await readdir(folder), ['netlist.txt'])
+    assert.deepEqual(await readFile(join(folder,'netlist.txt')), await readFile(input))
+    assert.ok(run.assignment.objective.includes(folder))
+    const args = { source: 'kNetlistV3', netlist_path: folder, netlist_v3_type: 'kNetlistV3Logic' }
+    const digest = run.assignment.netlistV3Sha256
+    assert.match(digest, /^[a-f0-9]{64}$/u)
+    assert.equal(await validLoopImport(run.designPath, args, digest), true)
+    assert.equal(await validLoopImport(run.designPath, args, '0'.repeat(64)), false)
+    for (const bad of [{ netlist_path: input }, { netlist_path: join(folder, 'netlist.txt') },
+      { source: 'kNetlist' }, { netlist_v3_type: 'kNetlistV3System' }]) {
+      assert.equal(await validLoopImport(run.designPath, { ...args, ...bad }, digest), false)
+    }
+    await writeFile(join(folder, 'other.net'), 'unrelated')
+    assert.equal(await validLoopImport(run.designPath, args, digest), false)
     assert.deepEqual(await readdir(join(run.designPath, '..', 'export')), [])
   }
+})
+
+test('text netlists keep the original file and do not get V3 staging', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rededa-text-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const input = join(root, 'third.net')
+  await writeFile(input, 'text netlist')
+  const run = await prepareMinLoop(input, { body: 'test' }, new AbortController().signal, root)
+  assert.deepEqual(await readdir(join(run.designPath, '..')), ['export'])
+  assert.ok(run.assignment.objective.includes(input))
 })
 
 test('only a genuine top-level controller can assign projects', async () => {

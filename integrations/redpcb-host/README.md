@@ -54,6 +54,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 开发版自主模式支持[最小闭环](../../rededa_bussiness_package/redpcb/README.md#执行最小闭环)快捷派发。每次调用在用户的 `Downloads` 下独立创建 `rededa-minloop-<随机后缀>/minloop.rpcb` 的父目录和 `export` 子目录。只有工程师启动编辑器。`assigned` 表示任务已投递；工程师结束时自动把最终报告交回主控。网表不可读、格式无法识别或未选自主模式时，派发前返回原因。
 
+V3 Logic 最小闭环将指定文件独占复制为测试板同级的 `input/netlist.txt`，把 SHA-256 保存在本轮委派中。导入只接受该 `input` 目录、匹配的格式和同一内容，发送前重新核实。已有工程的单独导入和普通文本输入不改路径。测试目录包含用户网表副本，不提交或公开分享。
+
 完整工程编排能力依赖 base profile 提供的 `ctx.storageDomain`。插件激活时打开具名、版本化的 `rededa_project_agents` domain；其中的 controller 与 project 记录均由 zod schema 在 reopen 时校验，不写入 Session 对话日志。该服务保存全局交互模式、工程与所属子 Agent/主控身份、任务和实例阶段以及受限问题；进程重启后，已有工程记录先标为 `unverified`，此时子 Agent 只能看到用于重新核验的 `rededa_project_instance`，工程、子 Agent、主控、设计路径和工作区路径全部匹配后才恢复 skill、提问和编辑器能力。状态视图只包含身份、阶段、等待标记和失败代码，不包含任务正文、问题正文、选项、工具参数或 transcript。
 
 `defaultInteractionMode` 只决定尚无持久 controller 记录时的默认值，可设为 `autonomous` 或 `restricted`；仓库本地 patch 明确使用 `restricted`。非法配置在插件加载时失败。domain 无法打开、版本不兼容或记录不符合 schema 时，工程编排工具不会注册；精简 profile 中已有的只读 `pcb_current_design` 仍可独立加载。
