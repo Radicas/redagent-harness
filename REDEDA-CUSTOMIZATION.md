@@ -433,3 +433,5 @@ HOME 与 RedPCB 原生集成已于 2026-12-17 通过用户实机验收。升级�
 最小闭环第 3 步恢复 [V3 Logic 输入隔离](integrations/redpcb-host/min-loop.js)、委派摘要字段 `netlistV3Sha256`、绑定层对会话及目录的校验和[导入技能](rededa_bussiness_package/redpcb/skills/import-netlist/SKILL.md)。升级后核对指定文件副本、目录参数、逻辑计数及放置数；拒绝错目录、文件名重复、错误格式或变更内容，失败不在原板重导。参见[专项体检](rededa_bussiness_package/专题/业务执行效率优化/实验记录/最小闭环稳定交付体检.md)。
 
 升级后先离线运行[实机验收驱动](integrations/redpcb-host/smoke/README.md)的报告测试。实机入口只接受已授权固定样本并新建板；先核实预检、导入、放置，再对照导出和进程退出。不得将 `smoke_with_mock` 当作全部真实核验或 HOME 性能基线。
+
+HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业务执行效率优化/实验记录/最小闭环稳定交付体检.md)区分最后一次成功回执与下一次模型失败；没有完整证据不判通过，不自动重发历史操作。
