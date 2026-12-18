@@ -156,6 +156,21 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(self.info.Supports, [17, 18])
         self.assertEqual(manifest['contributes']['commands'], [])
 
+    def test_exclusive_panel_keeps_its_container_after_navigation_failure(self):
+        from r_red_agent_plugin.replacement import Replacement
+        view = Replacement.__new__(Replacement)
+        view.exclusive = True
+        view.status = Mock()
+        view.process = Mock()
+        view.process.canReadLine.side_effect = [True, False]
+        view.process.readLine.return_value = b'failed\n'
+        view.report = Mock()
+        view.restore = Mock()
+        view.view_status()
+        view.report.assert_called_once_with('webview_failed')
+        view.restore.assert_not_called()
+        view.status.setText.assert_called_once()
+
     def test_two_independent_contexts(self):
         a, b = object(), object()
         self.assertEqual(self.plugin.initialize(), (True, ''))

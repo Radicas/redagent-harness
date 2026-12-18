@@ -72,7 +72,8 @@ def mount_home(context, report):
 
 
 def mount_panel(context, report):
-    if os.environ.get('REDAGENT_REPLACE_COPILOT') == '1':
+    from .exclusive import enabled
+    if enabled() or os.environ.get('REDAGENT_REPLACE_COPILOT') == '1':
         from .replacement import Replacement
         return Replacement(context, report)
     from .panel import Panel
@@ -114,6 +115,7 @@ class RRedAgentPlugin(RPlugin):
         self._record('assembled', context, self.contexts[context])
 
     def post_assembled(self, context, *args, **kwargs):
+        from .exclusive import enabled
         fields = {'ui': _surface(context)} if os.environ.get('REDAGENT_PROBE_UI') == '1' else {}
         self._record('post_assembled', context, self.contexts.get(context), **fields)
         if context not in self.contexts or context in self.panels:
@@ -122,7 +124,7 @@ class RRedAgentPlugin(RPlugin):
         mode = os.environ.get('REDAGENT_HOME')
         if host == 'rededa.exe' and (mode == '1' or (mode is None and Path(__file__).with_name('home.enabled').is_file())):
             mount = mount_home
-        elif host == 'red_pcb.exe' and os.environ.get('REDAGENT_PANEL') == '1':
+        elif host == 'red_pcb.exe' and (os.environ.get('REDAGENT_PANEL') == '1' or enabled()):
             mount = mount_panel
         else:
             return

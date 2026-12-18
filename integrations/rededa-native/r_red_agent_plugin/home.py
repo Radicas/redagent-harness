@@ -7,11 +7,13 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QV
 from shiboken6 import isValid
 
 from .owned_host import Launch, start_child, stop_child
+from .exclusive import enabled
 
 
 class Home:
     def __init__(self, context, report):
         self.report = report
+        self.exclusive = enabled()
         self.original = self.body = self.process = None
         self.attempts = 0
         self.base = Path(__file__).parent
@@ -76,9 +78,10 @@ class Home:
             header = QHBoxLayout()
             self.status = QLabel('RedAgent 主控  ·  Host 已启动，正在连接', self.body)
             header.addWidget(self.status, 1)
-            restore = QPushButton('恢复 Red Copilot', self.body)
-            restore.clicked.connect(self.restore)
-            header.addWidget(restore)
+            if not self.exclusive:
+                restore = QPushButton('恢复 Red Copilot', self.body)
+                restore.clicked.connect(self.restore)
+                header.addWidget(restore)
             box.addLayout(header)
             viewport = QWidget(self.body)
             box.addWidget(viewport, 1)
@@ -89,6 +92,10 @@ class Home:
                 raise RuntimeError('layout rejected view')
             self.original = original
             original.hide()
+            if self.exclusive:
+                original.setEnabled(False)
+                original.deleteLater()
+                self.original = None
             self.body.show()
             for label in self.labels:
                 label.setText('RedAgent')
@@ -110,10 +117,17 @@ class Home:
             if state in (b'login', b'loaded', b'failed'):
                 self.status.setText('RedAgent 主控  ·  Host ' + {b'loaded': '已连接', b'login': '授权未完成', b'failed': '连接失败'}[state])
                 self.report('home_webview_' + state.decode('ascii'))
-                if state == b'failed':
+                if state == b'failed' and not self.exclusive:
                     self.restore()
 
     def restore(self, *args):
+        if self.exclusive:
+            process, self.process = self.process, None
+            if process is not None and isValid(process):
+                process.kill()
+            if self.body is not None and isValid(self.body):
+                self.status.setText('RedAgent 主控 · 连接已停止，请重启 HOME')
+            return
         body, self.body = self.body, None
         if body is None or not isValid(body):
             return

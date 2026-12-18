@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 from urllib.parse import unquote
+from .exclusive import enabled, design_url
 
 
 def target(docks):
@@ -27,7 +28,12 @@ class Replacement:
         from PySide2.QtCore import QTimer
         self.context = context
         self.report = report
+        self.exclusive = enabled()
         self.url = os.environ.get('REDAGENT_DESIGN_URL', '')
+        if self.exclusive and not self.url:
+            self.url = design_url(context.board_path)
+            if self.url:
+                os.environ['REDAGENT_DESIGN_URL'] = self.url
         self.original = None
         self.process = None
         self.attempts = 0
@@ -59,7 +65,7 @@ class Replacement:
             self.area = area = areas[0]
             self.body = QWidget()
             layout = QVBoxLayout(self.body)
-            embedded = os.environ.get('REDAGENT_WEBVIEW') == '1'
+            embedded = self.exclusive or os.environ.get('REDAGENT_WEBVIEW') == '1'
             layout.setContentsMargins(4, 4, 4, 4)
             layout.setSpacing(14)
             if embedded:
@@ -77,13 +83,21 @@ class Replacement:
                 launch.clicked.connect(self.launch)
                 layout.addWidget(launch)
                 layout.addStretch()
-            restore = QPushButton('恢复 Red Copilot')
-            restore.clicked.connect(self.restore)
-            layout.addWidget(restore)
+            self.status = QLabel('RedAgent 工程师 · 正在连接')
+            self.status.setWordWrap(True)
+            layout.addWidget(self.status)
+            if not self.exclusive:
+                restore = QPushButton('恢复 Red Copilot')
+                restore.clicked.connect(self.restore)
+                layout.addWidget(restore)
             self.labels = [label for label in dock.findChildren(QLabel) if label.text() == 'Red Copilot']
             self.original = area.takeWidget()
             self.original.hide()
             self.original.setParent(dock)
+            if self.exclusive:
+                self.original.setEnabled(False)
+                self.original.deleteLater()
+                self.original = None
             area.setWidget(self.body)
             for label in self.labels:
                 label.setText('RedAgent')
@@ -115,6 +129,9 @@ class Replacement:
             state = bytes(self.process.readLine()).strip()
             if state in (b'login', b'loaded', b'failed'):
                 self.report('webview_' + state.decode('ascii'))
+                if getattr(self, 'exclusive', False):
+                    self.status.setText({b'login': 'RedAgent · 请先在 HOME 完成授权', b'loaded': 'RedAgent · 页面已加载，工程绑定以会话核验为准', b'failed': 'RedAgent · 页面连接失败，请检查 HOME 服务'}[state])
+                    continue
                 if state == b'failed':
                     self.restore()
 
@@ -148,6 +165,10 @@ class Replacement:
         if process is not None and isValid(process):
             process.kill()
             process.waitForFinished(1000)
+        if getattr(self, 'exclusive', False):
+            if hasattr(self, 'status') and isValid(self.status):
+                self.status.setText('RedAgent · 当前连接已停止，请重新打开此工程')
+            return
         if self.original is None or not isValid(self.area) or not isValid(self.original):
             return
         if self.area.widget() is self.body:
