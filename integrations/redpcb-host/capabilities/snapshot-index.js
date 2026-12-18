@@ -44,7 +44,7 @@ export function indexSnapshot(data) {
       roles ??= circuitRoles(graph)
       return { ...meta, ...roles.query(input, page) }
     }
-    if (operation === 'anchors' || operation === 'module') {
+    if (['anchors', 'module', 'brief', 'checkEvidence'].includes(operation)) {
       roles ??= circuitRoles(graph)
       modules ??= moduleCandidates(graph, roles)
       return { ...meta, ...modules(input, page) }

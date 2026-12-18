@@ -1574,8 +1574,46 @@
                         "componentRoles",
                         "netRoles",
                         "anchors",
-                        "module"
+                        "module",
+                        "brief",
+                        "checkEvidence"
                       ]
+                    },
+                    "claims": {
+                      "description": "仅 checkEvidence：核对 refdes—net—peer，可同时给出 viaNet 和 other 核对第二段。",
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "peer": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "net": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "viaNet": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "other": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          }
+                        },
+                        "required": [
+                          "peer",
+                          "net"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "target": {
                       "description": "trace 终点位号，必须不同于起点。",
@@ -1627,7 +1665,7 @@
                     "operation"
                   ],
                   "additionalProperties": false,
-                  "description": "project-snapshot: 只读工程快照。capture 新建；capturing 用 continue 和 snapshotId 续采。同编号：anchors 全板选锚点，module 按 refdes 查局部候选；componentRoles/netRoles 查角色（可选 refdes/name），repeats 找重复支路，component/neighbors/branches 用 refdes，trace 从 refdes 到 target（name 限首网），net 用 name，region 用板单位 box。候选不是功能确认。改板后重采。"
+                  "description": "project-snapshot: 只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接而非功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。"
                 },
                 {
                   "type": "object",

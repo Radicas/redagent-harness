@@ -93,16 +93,48 @@ export function moduleCandidates(graph, roles) {
     return rows
   }
 
-  return ({ operation, refdes }, page) => {
+  function verify(anchor, rows, claims) {
+    const byPeer = new Map(rows.map(row => [row.refdes, row]))
+    const items = claims.map(({ peer, net, other, viaNet }, index) => {
+      const rejected = reason => ({ index, supported: false, reason })
+      const row = byPeer.get(peer)
+      if (!row) return rejected('not_in_module')
+      const source = graph.byRef.get(anchor.refdes).counts
+      const middle = graph.byRef.get(peer).counts
+      if (!source.has(net) || !middle.has(net) || kind(roles.nets.get(net)) === 'broad') return rejected('direct_net_mismatch')
+      if (other !== undefined && (other === peer || other === anchor.refdes || net === viaNet
+        || !middle.has(viaNet) || !localAnchors.get(viaNet)?.includes(other))) return rejected('other_anchor_mismatch')
+      return { index, supported: true, relation: row.relation, netRole: roles.nets.get(net).role }
+    })
+    return { status: items.every(i => i.supported) ? 'verified' : 'rejected', refdes: anchor.refdes,
+      scope: 'module_incidence_only', functionVerified: false, items }
+  }
+
+  return ({ operation, refdes, offset = 0, claims }, page) => {
     if (operation === 'anchors') return page(sorted, { scope, localLimit, reviewedComponents: graph.byRef.size })
     const anchor = anchors.get(refdes)
     if (!anchor) return { scope, status: graph.byRef.has(refdes) ? 'not_anchor' : 'not_found' }
     const rows = neighborhood(anchor)
+    if (operation === 'checkEvidence') return verify(anchor, rows, claims)
     const distribution = {}, sections = {}
     for (const row of rows) {
       distribution[row.relation] = (distribution[row.relation] ?? 0) + 1
       for (const section of row.sections) sections[section] = (sections[section] ?? 0) + 1
     }
-    return page(rows, { scope, localLimit, anchor, distribution, sections })
+    if (operation !== 'brief') return page(rows, { scope, localLimit, anchor, distribution, sections })
+    // Show an example of each available relation before filling the rest of the first page.
+    const order = ['shared', 'local_candidate', 'boundary', 'unresolved', 'rail_ambiguous', 'test_point']
+    const groups = Map.groupBy(rows, row => row.relation)
+    const ordered = Array.from({ length: rows.length }, (_, i) => order.map(k => groups.get(k)?.[i]).filter(Boolean)).flat()
+    const part = roles.parts.get(refdes)
+    const items = ordered.slice(offset, offset + 8).map(row => {
+      const nets = row.evidence.toSorted((a,b) => a.memberCount - b.memberCount).slice(0, 3).map(e => e.net)
+      const links = row.links.filter(l => !nets.includes(l.net) && row.relation === 'shared').slice(0, 2).map(l => [l.net, l.anchor])
+      return { peer: row.refdes, role: row.role, relation: row.relation, nets, links,
+        ...(row.evidenceCount > nets.length || row.linkCount > links.length ? { truncated: true } : {}) }
+    })
+    return structuredClone({ status: 'verified', scope: 'hypotheses_only',
+      anchor: { ...anchor, footprint: part.footprint, pinCount: part.pinCount }, distribution, sections,
+      total: rows.length, offset, nextOffset: offset + items.length < rows.length ? offset + items.length : null, items })
   }
 }
