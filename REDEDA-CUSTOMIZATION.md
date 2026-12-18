@@ -456,7 +456,7 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 升级后恢复[布局概况](rededa_bussiness_package/redpcb/skills/layout-overview/SKILL.md)的产品目录、[Host 查询](integrations/redpcb-host/capabilities/layout-overview.js)及只读分页参数校验。用超过 100 个器件的隔离副本核对跨页去重、面别、单位和原点粗筛；无外接框时返回未检查。验证工程师无密钥快照，参考[实机记录](rededa_bussiness_package/redpcb/bussiness/自动布局/03-只读感知实机记录.md)复验引脚对账，不把研发全量扫描接入默认请求。
 
-工程师模型可见的编辑器工具由默认只读清单、能力声明和显式配置决定，自主模式不再把编辑器全部工具 schema 带入请求；`design_board_loops_inspect_v1` 为默认只读工具。快照可选轮廓读取被拒绝或工具不可用时其余清单继续采集、`boardLoops` 为 null，取消、绑定变化或不合规轮廓仍失败。升级时同步保留[绑定](integrations/redpcb-host/binding.js)、[适配器](integrations/redpcb-host/adapters/pcb.js)与[采集](integrations/redpcb-host/capabilities/snapshot-capture.js)，按绑定、快照采集和能力测试核对工具清单、轮廓降级与失败详情；实际模型上下文以会话记录核对。
+工程师模型可见的编辑器工具由默认只读清单、能力声明和显式配置决定，自主模式不再把编辑器全部工具 schema 带入请求；`design_board_loops_inspect_v1` 为默认只读工具。绑定的编辑器结果把 `-0` 归一为 `0`，避免无损 JSON 输出校验拒绝含负零的板框或坐标结果。快照可选轮廓读取被拒绝或工具不可用时其余清单继续采集、`boardLoops` 为 null，取消、绑定变化或不合规轮廓仍失败。升级时同步保留[绑定](integrations/redpcb-host/binding.js)、[适配器](integrations/redpcb-host/adapters/pcb.js)与[采集](integrations/redpcb-host/capabilities/snapshot-capture.js)，按绑定、快照采集和能力测试核对工具清单、轮廓降级与失败详情；实际模型上下文以会话记录核对。
 
 升级后用[离线报告反例](integrations/redpcb-host/smoke/report.test.mjs)确认板框回执缺失、同层重复、边界不符、仅有 Gerber 参数文件和补导失败均返回 `incomplete`。
 

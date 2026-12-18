@@ -93,6 +93,26 @@ test('broad exposure cannot expand the executable operation set', async () => {
   assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_list'])
 })
 
+test('negative zero from an editor result becomes zero in the lossless tool value', async () => {
+  const { adapter } = stubAdapter()
+  const open = adapter.open
+  adapter.open = async () => {
+    const session = await open()
+    session.call = async () => ({
+      content: [{ type: 'text', text: '{"loops":[[0,0,10,0]]}' }],
+      structuredContent: { loops: [[-0, 0, 10, 0]], angle: { value: -0 } },
+    })
+    return session
+  }
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]) })
+  const entry = bindings.ensure(first)
+  await waitFor(() => entry.status === 'ready')
+  const result = await entry.definitions[0].execute({}, { agent: { session: { id: first } }, signal: AbortSignal.timeout(1000) })
+  assert.equal(Object.is(result.structuredContent.loops[0][0], 0), true)
+  assert.equal(Object.is(result.structuredContent.angle.value, 0), true)
+  bindings.dispose(first)
+})
+
 test('autonomous engineers receive only curated or capability-declared editor tools', async () => {
   const { adapter } = stubAdapter()
   const bindings = createBindings({ adapters: createAdapterRegistry([adapter]),

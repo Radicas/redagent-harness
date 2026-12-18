@@ -6,6 +6,11 @@ const RETRY_DELAY_MS = 5_000
 const reasons = new Set(['unbound', 'ambiguous', 'disconnected', 'mismatch', 'unsupported', 'aborted'])
 
 const reasonOf = error => reasons.has(error?.message) ? error.message : 'disconnected'
+// The editor may serialize coordinates or angles as -0; JSON cannot round-trip it, and Host tool outputs require lossless JSON.
+const withoutNegativeZero = value => typeof value === 'number' ? (Object.is(value, -0) ? 0 : value)
+  : Array.isArray(value) ? value.map(withoutNegativeZero)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutNegativeZero(item)]))
+      : value
 
 /**
  * Track one adapter-backed MCP session per engineering conversation.
@@ -170,8 +175,8 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       const result = await session.call(rawName, args, signal, preflight)
       return {
         status: result?.isError === true ? 'error' : 'ok',
-        content: result?.content ?? [],
-        ...(result?.structuredContent === undefined ? {} : { structuredContent: result.structuredContent }),
+        content: withoutNegativeZero(result?.content ?? []),
+        ...(result?.structuredContent === undefined ? {} : { structuredContent: withoutNegativeZero(result.structuredContent) }),
       }
     } catch (error) {
       // A cancelled turn is not a lost connection: keep the binding for the next step.
