@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { captureSteps, snapshotCalls, snapshotTools, SnapshotEvidenceError } from './snapshot-capture.js'
 import { indexSnapshot } from './snapshot-index.js'
+import { schematicEvidence } from './schematic-source.js'
 
 const point = z.array(z.number()).length(2)
 const exact = z.string().min(1).max(128)
@@ -49,9 +50,10 @@ function begin(steps, { assignment, designPath, revision, hasTool }) {
 /**
  * @param steps - Validated capture iterator, suspended only between completed reads.
  * @param batchSize - Maximum yielded reads per capability invocation.
+ * @param readSchematic - Optional Host-configured reader for the bound design.
  * @returns A session-owned, read-only snapshot provider.
  */
-export function projectSnapshot(steps = captureSteps, batchSize = 40) {
+export function projectSnapshot(steps = captureSteps, batchSize = 40, readSchematic) {
   const cache = new WeakMap()
   const expired = () => ({ status: 'blocked', reason: 'snapshot_unavailable' })
   return {
@@ -89,8 +91,18 @@ export function projectSnapshot(steps = captureSteps, batchSize = 40) {
           }
           if (next.done) {
             row.digest = fingerprint(next.value)
+            if (readSchematic) {
+              try {
+                row.schematic = await schematicEvidence(readSchematic, designPath, next.value)
+              } catch (error) {
+                console.warn('RedPCB schematic source unavailable:', error.code ?? error.name)
+                row.schematic = { query: () => ({ status: 'source_error' }) }
+              }
+              if (!live() || cache.get(session) !== row) return expired()
+            }
             if (row.prior) {
-              if (row.digest !== row.prior.digest) {
+              if (row.digest !== row.prior.digest || row.schematic?.digest !== row.prior.schematic?.digest
+                || row.schematic && !row.schematic.digest || row.prior.schematic && !row.prior.schematic.digest) {
                 cache.delete(session)
                 return { status: 'blocked', reason: 'snapshot_changed' }
               }
@@ -98,7 +110,14 @@ export function projectSnapshot(steps = captureSteps, batchSize = 40) {
               return { ...metadata, status: 'verified', comparison: 'unchanged', scope: 'captured_fields_only',
                 capturedAt: row.prior.capturedAt, checkedAt: new Date().toISOString(), startedAt: row.prior.startedAt }
             }
-            row.query = indexSnapshot(next.value)
+            const query = indexSnapshot(next.value)
+            row.query = request => {
+              const result = query(request)
+              if (row.schematic && result.status === 'verified' && ['summary', 'component'].includes(request.operation)) {
+                result.schematic = structuredClone(row.schematic.query(request))
+              }
+              return result
+            }
             row.capturedAt = new Date().toISOString()
             delete row.iterator
             return { ...row.query({ operation: 'summary' }), ...metadata, capturedAt: row.capturedAt, historical: true }

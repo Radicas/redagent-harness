@@ -24,6 +24,8 @@ import { registerInteractionRouter } from './interaction-router.js'
 import { registerProjectStatusTool } from './project-status-tool.js'
 import { registerCircuitEvidence } from './circuit-evidence.js'
 import { registerCapabilities } from './capabilities/index.js'
+import { projectSnapshot } from './capabilities/project-snapshot.js'
+import { schematicReader } from './capabilities/schematic-source.js'
 import { join } from 'node:path'
 import { registerPerformance } from './performance/host.js'
 import { buildMetadata } from './performance/metadata.js'
@@ -162,6 +164,7 @@ export function apply(ctx, config = {}) {
     })
     inner.effect(() => () => projectState.close(), 'redpcb: close durable project-agent state')
     const methods = await registerCapabilities(inner, {
+      snapshot: projectSnapshot(undefined, undefined, schematicReader(config.schematicSources ?? [])),
       actions, capabilities, projectState, bindings, config: config.capabilityExecution,
       enableSimulation: config.includeDevelopmentActions === true && config.runnerSimulation === true,
       allowed: agent => hasAutonomousAccess(inner, agent, checkVerifiedChild),

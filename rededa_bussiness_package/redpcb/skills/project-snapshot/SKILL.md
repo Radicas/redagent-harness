@@ -5,6 +5,8 @@ description: 只读采集当前 PCB 的器件、引脚、网络、放置外接�
 
 # 工程快照
 
+分析电路时先看采集结果的 `schematic`。若 `status=available`，用 `component` 加 `refdes` 和同一 `snapshotId` 查询目标器件。`designValue` 是设计标注，`libraryPart` 是库名，不代表采购选型。`logicalPins` 是原理图引脚，每页 20 条，用 `nextPinOffset` 传给 `offset`，不与 PCB 引脚按行配对。`placement` 和 `nearby` 为图纸坐标及最多八个同页同网近邻，不是 PCB 距离、归属或移动许可。遇到 `issues` 报告差异；缺少原理图、`source_error` 或 `alignment_failed` 时只用 PCB 事实。提交连接时从已知锚点出发，勿以电容作为锚点。
+
 只问数量和面别时用 `layout-overview`。需要反复查同一版器件、网络或区域时，自主工程师用 `rededa_execute_capability`，skill 为 `project-snapshot`，以下为 input。
 
 1. `{"operation":"capture"}` 新建或刷新，立即取代旧编号。若返回 `capturing`，用 `{"operation":"continue","snapshotId":"返回的编号"}` 接续，不能重新发 capture 顶替。只在 `verified` 后使用。采集可能需要多轮，用户取消则停止。

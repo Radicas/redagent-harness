@@ -464,9 +464,11 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。升级时保留两份材料并核对题号，不把问题或假设当作业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
 
-## 原理图与 PCB 离线对齐
+## 原理图与 PCB 快照对齐
 
-升级后保留[原理图对齐实验](integrations/redpcb-host/experiments/schematic-alignment.mjs)，运行 `node --test integrations/redpcb-host/tests/schematic-alignment.test.mjs`。用电源板的 Capture 导出、日志和历史 PCB 快照复核：封装名仅大小写不同不报冲突，库名与设计值分列，J4 仅在坐标表出现时待确认，J3.15、J3.16 的 ORCAP-36038 标记为电气设计冲突并保留导出网络 `GND_EARTH1`。未提供日志时不得推定无警告。
+升级后保留[原理图对齐](integrations/redpcb-host/capabilities/schematic-alignment.js)和[数据源绑定](integrations/redpcb-host/capabilities/schematic-source.js)，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)恢复 `schematicSources` 中的工程、坐标表与网表目录，重启后重新采集。检查 `component` 返回 U6 逻辑引脚、C13 与 C22 的同页近邻；未配置工程不得带入其他板的参数。原理图位置不作为实际布局约束。
+
+运行 `node --test integrations/redpcb-host/tests/schematic-alignment.test.mjs`。用电源板的 Capture 导出、日志和历史 PCB 快照复核：封装名仅大小写不同不报冲突，库名与设计值分列，J4 仅在坐标表出现时待确认，J3.15、J3.16 的 ORCAP-36038 标记为电气设计冲突并保留导出网络 `GND_EARTH1`。未提供日志时不得推定无警告。
 
 ## HOME 电路理解的答案证据约束
 

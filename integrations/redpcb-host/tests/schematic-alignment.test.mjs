@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alignSchematic } from '../experiments/schematic-alignment.mjs'
+import { alignSchematic } from '../capabilities/schematic-alignment.js'
+import { projectSnapshot } from '../capabilities/project-snapshot.js'
 
 const ref = 'C1'
 const instance = '@A:INS1@LIB.C'
@@ -11,6 +12,29 @@ const files = {
   nets: `NET_NAME\n'VCC'\nNODE_NAME C1 1\n '${instance}':\n 'A':;`,
 }
 const board = { components: [{ name: ref, footprint: '0603' }], pins: [{ refdes: ref, net: 'VCC' }] }
+
+test('component queries use capture-time schematic evidence and never reuse a different design', async () => {
+  const ctx = { designPath: 'C:/test/a.rpcb', session: {}, assignment: 'test', live: () => true }
+  let source = files
+  const method = projectSnapshot(async function* () {
+    return { ...board, designName: 'a', units: 'mils', accuracy: 1, nets: ['VCC'], shapes: [], placementBounds: null }
+  }, 40, async path => path === 'C:/test/a.rpcb' ? source : undefined)
+  const run = (operation, snapshotId) => method.query({ operation, snapshotId, refdes: ref }, null, ctx)
+  const first = await run('capture')
+  assert.equal(first.schematic.status, 'available')
+  source = { ...files, nets: files.nets.replace('VCC', 'OTHER') }
+  const profile = (await run('component', first.snapshotId)).schematic
+  assert.equal(profile.designValue, '1u')
+  assert.equal(profile.logicalPins[0].name, 'A')
+  assert.deepEqual(profile.nearby, [])
+  assert.equal((await run('validate', first.snapshotId)).reason, 'snapshot_changed')
+  const changed = await run('capture')
+  assert.equal(changed.schematic.status, 'alignment_failed')
+  assert.equal((await run('component', changed.snapshotId)).schematic.designValue, undefined)
+  ctx.designPath = 'C:/other/a.rpcb'
+  assert.equal((await run('component', changed.snapshotId)).reason, 'snapshot_unavailable')
+  assert.equal((await run('capture')).schematic, undefined)
+})
 
 test('joins by reference and compares network multiplicities, not physical pin numbers', () => {
   const data = alignSchematic(files, board)

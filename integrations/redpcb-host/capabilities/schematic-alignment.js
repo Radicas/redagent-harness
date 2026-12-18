@@ -1,4 +1,4 @@
-/** Offline reader for single-section Capture PST exports and unquoted Export Placement rows. */
+/** Reader for single-section Capture PST exports and unquoted Export Placement rows. */
 import { isDeepStrictEqual } from 'node:util'
 
 function requireField(value, field) {
