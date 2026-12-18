@@ -464,6 +464,10 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。升级时保留两份材料并核对题号，不把问题或假设当作业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
 
+## 原理图与 PCB 离线对齐
+
+升级后保留[原理图对齐实验](integrations/redpcb-host/experiments/schematic-alignment.mjs)，运行 `node --test integrations/redpcb-host/tests/schematic-alignment.test.mjs`。用电源板的 Capture 导出、日志和历史 PCB 快照复核：封装名仅大小写不同不报冲突，库名与设计值分列，J4 仅在坐标表出现时待确认，J3.15、J3.16 的 ORCAP-36038 标记为电气设计冲突并保留导出网络 `GND_EARTH1`。未提供日志时不得推定无警告。
+
 ## HOME 电路理解的答案证据约束
 
 原生独占部署在 HOME 和 RedECAD 的 `r_red_agent_plugin` 中启用 `exclusive.enabled`，同步 `exclusive.py`、入口及 HOME/PCB 面板模块，两端复制同一份 WebView 发布产物。保留原 AI 插件容器依赖，接管后销毁原页面，不卸载后台服务。失败保留 RedAgent 状态提示。手动打开已有 PCB 时按文件路径读取既有受管路由，无路由则使用独立入口，不能视为受管任务已创建。升级后运行原生离线测试并分别核对 HOME 页面、PCB 页面与真实 MCP 身份。回退时关闭原生程序，移除独占标记并重启，或恢复两端备份。

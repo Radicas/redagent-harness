@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+[离线原理图对齐](experiments/schematic-alignment.mjs)的 `alignSchematic(files, board)` 接受 Capture 单分段导出的无引号坐标 CSV、PST 器件表、库、网表及可选导出日志（依次为 `placements`、`parts`、`chips`、`nets`、`log` 文本），与 `captureSnapshot` 返回的历史数据按位号和每网引脚数量对账。本格式的 NC 表示未连接。`profile(ref)` 保留原始封装、页坐标和逻辑引脚，不证明物理焊盘映射。`bom` 按库定义分组，`designValue` 为设计值，`libraryPart` 仅为库名，不是采购确认。封装名忽略大小写，但不据此确认几何等价。
+
+`conflicts` 中的 `pending` 表示缺少器件表或 PCB 记录，不代表未装配。日志中 ORCAP-36038 警告与位号、引脚和导出网络一致时，标记为“电气设计冲突”，保留网络与日志行号，不修改设计。无法对应的该类警告列入 `unmatchedWarnings`；`logChecked` 为 false 时未检查日志。对齐结果不授权布局或接线；该离线实验未接入 HOME。
+
 [工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)的 `brief` 轮流抽取各关系的局部对象，`checkEvidence` 用同一快照的实际网络成员表复核显式提交的直接同网或经另一网络到另一锚点的两段关系。功能解释、导通和未提交的陈述不在验证范围。参见[按需取证回放](../../rededa_bussiness_package/redpcb/bussiness/自动布局/11-局部摘要与按需取证.md)。
 
 `reportEvidence` 对最多 32 条来自不同锚点的连接逐项调用同一核验逻辑，保留通过、拒绝和无法核验三种结果。候选范围之外的关系保持无法核验。独立的 [Flash 复测程序](experiments/flash-evidence.mjs)只将程序生成的结果保存为最终报告，模型自由文本保存在原始记录中。普通工程师的自由文本目前没有此输出约束。
