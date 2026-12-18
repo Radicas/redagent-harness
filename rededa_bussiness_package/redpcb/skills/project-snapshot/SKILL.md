@@ -43,4 +43,6 @@ description: 只读采集当前 PCB 的器件、引脚、网络、放置外接�
 3. 陈述局部连接前，以同一编号提交 `{"operation":"checkEvidence","snapshotId":"已有编号","refdes":"U6","claims":[{"peer":"R29","net":"OSCIN","viaNet":"N16687709","other":"U8"}]}`。每批 1～8 项。直接同网只传 `peer`、`net`；另一段必须同时给出不同的 `viaNet` 和另一锚点 `other`。`index` 从零起。若 `rejected`，逐项撤回不受支持的引用，先查缺口，不改写名称试错。
 4. 最终分列“已核连接、功能假设、替代解释、待确认资料”。`verified` 只代表所提交的局部连接吻合，`functionVerified` 始终为 false。共享地或电源不足以指定专属外围；不能把未提交的推断当成已验证事实，不得发起写操作。
 
+`reportEvidence` 可将多个锚点的连接整理成逐项核验结果，例如 `{"operation":"reportEvidence","snapshotId":"已有编号","reportClaims":[{"refdes":"U6","peer":"R29","net":"OSCIN"}]}`。最多 32 项，允许空数组。每项独立复用 `checkEvidence`，`supported` 表示提交的局部同网或两段关系吻合，`rejected` 表示提交的关系未通过该核验，`unverified` 表示超出候选范围、锚点不可用或无法取得核验结果。`not_in_module` 不表示器件没有连接。`relation` 和 `netRole` 仍是规则给出的候选分类，不因连接通过而得到验证。报告不能证明功能、串联、信号方向或归属，也不自动约束模型的自由文本。
+
 `local_candidate` 是局部候选，不保证专属；`shared` 有通往其他锚点的局部连接，`boundary` 是相邻锚点，`test_point` 是测试点候选。`rail_ambiguous` 仅共享一对供电和参考网络，`unresolved` 表示角色或引脚证据不足。`distribution` 各项互斥，`sections` 可重叠。`evidence` 记录直接同网，`links` 记录关联其他锚点的局部网；两者与 `otherAnchors` 各最多 8 条，数量超过时用 `component`、`branches`、`net` 回查。不把公共网筛掉的器件视作无关，不将候选组当作移动许可。

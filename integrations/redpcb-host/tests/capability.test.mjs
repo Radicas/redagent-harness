@@ -379,6 +379,8 @@ test('a snapshot uses only planned reads, serves indexed answers, then expires o
   assert.equal((await run({ ...q, operation: 'brief' })).status, 'not_anchor')
   const evidence = { ...q, operation: 'checkEvidence', claims: [{ peer: 'R1', net: 'VDD' }] }
   assert.equal((await run(evidence)).status, 'not_anchor')
+  const report = { operation: 'reportEvidence', snapshotId: snapshot.snapshotId, reportClaims: [{ refdes: 'U1', peer: 'R1', net: 'VDD' }] }
+  assert.equal((await run(report)).items[0].reason, 'not_anchor')
   assert.equal((await run({ ...evidence, claims: [] })).reason, 'invalid_input')
   assert.equal((await run({ ...anchors, refdes: 'U1' })).reason, 'invalid_input')
   assert.equal((await run({ ...q, operation: 'componentRoles' })).items[0].assessment, 'unresolved')
@@ -393,6 +395,7 @@ test('a snapshot uses only planned reads, serves indexed answers, then expires o
   assert.equal((await run(roles)).reason, 'snapshot_unavailable')
   assert.equal((await run(anchors)).reason, 'snapshot_unavailable')
   assert.equal((await run(evidence)).reason, 'snapshot_unavailable')
+  assert.equal((await run(report)).reason, 'snapshot_unavailable')
 })
 
 test('layout overview pages both inventories and screens only origins against the scaled placement bounds', async t => {

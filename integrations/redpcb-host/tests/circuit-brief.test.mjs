@@ -56,6 +56,33 @@ test('model inputs reject unsupported fields, one-sided links, empty checks and 
   }
 })
 
+test('connection reports check each item and preserve scope limits', () => {
+  const q = indexSnapshot(fixture())
+  const reportClaims = [
+    { refdes: 'U9', peer: 'R7', net: 'A', viaNet: 'A_', other: 'J2' },
+    { refdes: 'U9', peer: 'R7', net: 'A_' },
+    { refdes: 'U9', peer: 'R8', net: 'B' },
+    { refdes: 'C1', peer: 'U9', net: 'VDD' },
+    { refdes: 'U404', peer: 'R7', net: 'A' },
+  ]
+  const result = q({ operation: 'reportEvidence', reportClaims })
+  assert.equal(result.functionVerified, false)
+  assert.equal(result.scope, 'module_incidence_only')
+  assert.deepEqual(result.items.map(i => [i.assessment, i.reason]), [
+    ['supported', undefined], ['rejected', 'direct_net_mismatch'], ['unverified', 'not_in_module'],
+    ['unverified', 'not_anchor'], ['unverified', 'not_found'],
+  ])
+  assert.deepEqual(q({ operation: 'reportEvidence', reportClaims: [] }).items, [])
+  const schema = projectSnapshot().input
+  const request = { operation: 'reportEvidence', snapshotId, reportClaims }
+  assert.equal(schema.safeParse(request).success, true)
+  for (const patch of [
+    { reportClaims: [{ ...reportClaims[0], assessment: 'supported' }] },
+    { reportClaims: [{ refdes: 'U9', peer: 'R7', net: 'A', other: 'J2' }] },
+    { reportClaims: Array(33).fill(reportClaims[0]) }, { refdes: 'U9' }, { offset: 0 },
+  ]) assert.equal(schema.safeParse({ ...request, ...patch }).success, false)
+})
+
 test('brief pages cover every peer once and preserve the exact names of ambiguous nets', () => {
   const d = fixture()
   for (let i = 0; i < 17; i++) {

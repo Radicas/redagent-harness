@@ -1,6 +1,7 @@
 /** Read-only indexes over one validated PCB capture. No editor handles or live queries. */
 import { circuitGraph } from './circuit-graph.js'
 import { circuitRoles } from './circuit-roles.js'
+import { evidenceReport } from './evidence-report.js'
 import { moduleCandidates } from './module-candidates.js'
 import { repeatedBranches } from './repeated-branches.js'
 
@@ -43,6 +44,11 @@ export function indexSnapshot(data) {
     if (operation === 'componentRoles' || operation === 'netRoles') {
       roles ??= circuitRoles(graph)
       return { ...meta, ...roles.query(input, page) }
+    }
+    if (operation === 'reportEvidence') {
+      roles ??= circuitRoles(graph)
+      modules ??= moduleCandidates(graph, roles)
+      return { ...meta, ...evidenceReport(input.reportClaims, request => modules(request, page)) }
     }
     if (['anchors', 'module', 'brief', 'checkEvidence'].includes(operation)) {
       roles ??= circuitRoles(graph)

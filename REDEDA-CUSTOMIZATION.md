@@ -440,6 +440,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 恢复方案 E 时同步更新[工程快照技能](rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)、`brief` 和 `checkEvidence` 查询、工程师工具定义。用[证据反例](integrations/redpcb-host/tests/circuit-brief.test.mjs)验证分页、错网、伪造对端和过期编号。连接证据通过不表示功能或布局已验收。
 
+升级时恢复快照 `reportEvidence`、[逐项核验](integrations/redpcb-host/capabilities/evidence-report.js)、[模型提交处理](integrations/redpcb-host/capabilities/evidence-submission.js)及技能说明，运行 `node --test integrations/redpcb-host/tests/circuit-brief.test.mjs integrations/redpcb-host/tests/evidence-submission.test.mjs`，核对混合结果、候选范围外关系和非法入参。[Flash 复测记录](rededa_bussiness_package/redpcb/bussiness/自动布局/13-答案证据约束复测.md)说明程序生成的最终报告和回放方式。普通工程师自由文本尚未接入该约束；模型功能判断、串联和归属仍须额外证据。
+
 升级时同步恢复[锚点评价和局部模块](integrations/redpcb-host/capabilities/module-candidates.js)、角色索引和工程快照 `anchors`、`module` 两个只读操作。用[局部模块反例](integrations/redpcb-host/tests/module-candidates.test.mjs)和工程师无密钥回放核对纯供电锚点、公共网歧义、跨锚点证据及快照失效。
 
 恢复[器件和网络角色查询](integrations/redpcb-host/capabilities/circuit-roles.js)时同步恢复工程快照的 `componentRoles`、`netRoles` 和工程师工具定义。验证[冲突和缺证反例](integrations/redpcb-host/tests/circuit-roles.test.mjs)，确认同网与同封装不自动产生功能归属，缓存失效不沿用分类。

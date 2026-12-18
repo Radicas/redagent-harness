@@ -1576,7 +1576,8 @@
                         "anchors",
                         "module",
                         "brief",
-                        "checkEvidence"
+                        "checkEvidence",
+                        "reportEvidence"
                       ]
                     },
                     "claims": {
@@ -1609,6 +1610,47 @@
                           }
                         },
                         "required": [
+                          "peer",
+                          "net"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "reportClaims": {
+                      "description": "仅 reportEvidence：逐项核对不同锚点的连接并生成结构化报告；空数组表示没有待核连接，不验证电路功能。",
+                      "maxItems": 32,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "refdes": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "peer": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "net": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "viaNet": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "other": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          }
+                        },
+                        "required": [
+                          "refdes",
                           "peer",
                           "net"
                         ],
@@ -1665,7 +1707,7 @@
                     "operation"
                   ],
                   "additionalProperties": false,
-                  "description": "project-snapshot: 只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接而非功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。"
+                  "description": "project-snapshot: 只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接；reportEvidence 逐项生成连接核验报告，均不核验功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。"
                 },
                 {
                   "type": "object",

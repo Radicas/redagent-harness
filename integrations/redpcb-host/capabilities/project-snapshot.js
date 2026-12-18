@@ -8,9 +8,12 @@ const point = z.array(z.number()).length(2)
 const exact = z.string().min(1).max(128)
 const claim = z.strictObject({ peer: exact, net: exact, viaNet: exact.optional(), other: exact.optional() })
   .refine(c => (c.other === undefined) === (c.viaNet === undefined))
+const reportClaim = z.strictObject({ refdes: exact, peer: exact, net: exact, viaNet: exact.optional(), other: exact.optional() })
+  .refine(c => (c.other === undefined) === (c.viaNet === undefined))
 const input = z.strictObject({
-  operation: z.enum(['capture', 'continue', 'validate', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region', 'outline', 'branches', 'trace', 'repeats', 'componentRoles', 'netRoles', 'anchors', 'module', 'brief', 'checkEvidence']),
+  operation: z.enum(['capture', 'continue', 'validate', 'summary', 'components', 'nets', 'component', 'neighbors', 'net', 'region', 'outline', 'branches', 'trace', 'repeats', 'componentRoles', 'netRoles', 'anchors', 'module', 'brief', 'checkEvidence', 'reportEvidence']),
   claims: z.array(claim).min(1).max(8).optional().describe('仅 checkEvidence：核对 refdes—net—peer，可同时给出 viaNet 和 other 核对第二段。'),
+  reportClaims: z.array(reportClaim).max(32).optional().describe('仅 reportEvidence：逐项核对不同锚点的连接并生成结构化报告；空数组表示没有待核连接，不验证电路功能。'),
   target: z.string().min(1).max(128).optional().describe('trace 终点位号，必须不同于起点。'),
   maxMembers: z.int().min(2).optional().describe('只展开成员器件数不超过此值的网络。repeats 必填 2～32；branches/trace 可选，默认不筛。'),
   snapshotId: z.uuid().optional(), refdes: z.string().min(1).max(128).optional(), name: z.string().min(1).max(128).optional(),
@@ -18,13 +21,14 @@ const input = z.strictObject({
 }).refine(q => (q.operation === 'capture') === (q.snapshotId === undefined)
   && (q.operation === 'componentRoles' || ['component', 'neighbors', 'branches', 'trace', 'module', 'brief', 'checkEvidence'].includes(q.operation) === (q.refdes !== undefined))
   && (q.operation === 'checkEvidence') === (q.claims !== undefined)
+  && (q.operation === 'reportEvidence') === (q.reportClaims !== undefined)
   && (q.operation === 'trace') === (q.target !== undefined) && (q.target === undefined || q.target !== q.refdes)
   && (q.operation === 'repeats' ? q.maxMembers <= 32 : q.maxMembers === undefined || ['branches', 'trace'].includes(q.operation))
   && (['trace', 'netRoles'].includes(q.operation) || (q.operation === 'net') === (q.name !== undefined))
   && !(q.offset !== undefined && ((q.operation === 'componentRoles' && q.refdes !== undefined) || (q.operation === 'netRoles' && q.name !== undefined)))
   && (q.operation === 'region') === (q.box !== undefined)
   && (!q.box || q.box[0].every((v, i) => v <= q.box[1][i]))
-  && (q.offset === undefined || !['capture', 'continue', 'validate', 'summary', 'trace', 'checkEvidence'].includes(q.operation)))
+  && (q.offset === undefined || !['capture', 'continue', 'validate', 'summary', 'trace', 'checkEvidence', 'reportEvidence'].includes(q.operation)))
 
 // Compare values independently of the editor's enumeration order and transient object handles.
 function fingerprint({ components, nets, pins, shapes, ...metadata }) {
@@ -52,7 +56,7 @@ export function projectSnapshot(steps = captureSteps, batchSize = 40) {
   const expired = () => ({ status: 'blocked', reason: 'snapshot_unavailable' })
   return {
     id: 'project-snapshot', version: 1, input, tools: snapshotTools, calls: snapshotCalls, optionalReads: ['outline'],
-    description: '只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接而非功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。',
+    description: '只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接；reportEvidence 逐项生成连接核验报告，均不核验功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。',
     async query(request, read, context) {
       const { session, assignment, designPath, revision, live, timeoutMs = 60000 } = context
       const { operation } = request

@@ -32,6 +32,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 [工程快照](../../rededa_bussiness_package/redpcb/skills/project-snapshot/SKILL.md)的 `brief` 轮流抽取各关系的局部对象，`checkEvidence` 用同一快照的实际网络成员表复核显式提交的直接同网或经另一网络到另一锚点的两段关系。功能解释、导通和未提交的陈述不在验证范围。参见[按需取证回放](../../rededa_bussiness_package/redpcb/bussiness/自动布局/11-局部摘要与按需取证.md)。
 
+`reportEvidence` 对最多 32 条来自不同锚点的连接逐项调用同一核验逻辑，保留通过、拒绝和无法核验三种结果。候选范围之外的关系保持无法核验。独立的 [Flash 复测程序](experiments/flash-evidence.mjs)只将程序生成的结果保存为最终报告，模型自由文本保存在原始记录中。普通工程师的自由文本目前没有此输出约束。
+
 [锚点与模块候选](capabilities/module-candidates.js)按快照复用连接图和角色索引。`anchors` 返回分析优先级，`module` 返回局部、共享、边界和待核成员及网络证据。只查询内存，不改变当前设计。详见[电源板分析](../../rededa_bussiness_package/redpcb/bussiness/自动布局/10-锚点评价与局部模块.md)。
 
 [角色候选](capabilities/circuit-roles.js)在快照首次 `componentRoles` 或 `netRoles` 查询时计算，复用当前连接图。规则使用位号、封装、引脚记录及网络标注，既不读外部资料也不将分类回写设计。`verified` 不表示角色已签核。详见[回放记录](../../rededa_bussiness_package/redpcb/bussiness/自动布局/09-器件与网络角色识别.md)。
