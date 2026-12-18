@@ -65,3 +65,25 @@ test('the complete stated assignment reaches the child instead of becoming anoth
   assert.equal((await tool.execute({ action: 'open', name: 'board', task: '   ' },
     { agent, signal: new AbortController().signal })).reason, 'invalid_path_or_arguments')
 })
+
+
+test('circuit analysis dispatch opens the stated board with a durable read-only scenario', async () => {
+  let registry, attached
+  const agent = { id: 'controller', session: { id: 'controller', header: {} } }
+  const ctx = { agents: { get: id => id === agent.id ? agent : undefined },
+    tools: { include: value => { registry = value; return () => {} } },
+    effect: callback => callback(), workingDirectory: { get: () => 'D:/Root' } }
+  registerProjectTool(ctx, { attach: async request => {
+    attached = request
+    return { status: 'assigned', mode: 'child', workspaceId: 'board', sessionId: 'child', parentSessionId: agent.id }
+  } })
+  const tool = registry.get('rededa_project', agent)
+  assert.ok(tool.parameters.properties.action.enum.includes('circuit-evidence'))
+  const result = await tool.execute({ action: 'circuit-evidence', name: 'board', task: 'Analyze U6.' },
+    { agent, signal: new AbortController().signal })
+  assert.equal(result.status, 'assigned')
+  assert.equal(attached.designPath, 'D:\\Root\\board.rpcb')
+  assert.deepEqual(attached.assignment, { action: 'open', scenario: 'circuit-evidence', objective: 'Analyze U6.' })
+  const handoff = projectHandoff({ designPath: attached.designPath, cwd: 'D:/Root', assignment: attached.assignment })
+  assert.match(handoff, /rededa_submit_circuit_report/)
+})

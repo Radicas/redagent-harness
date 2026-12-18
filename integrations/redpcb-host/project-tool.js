@@ -56,7 +56,7 @@ function isMain(ctx, agent) {
 }
 
 function assignmentOf(args) {
-  const assignment = { action: args.action }
+  const assignment = args.action === 'circuit-evidence' ? { action: 'open', scenario: 'circuit-evidence' } : { action: args.action }
   for (const [input, field] of [['task', 'objective'], ['background', 'background'], ['constraints', 'constraints'], ['acceptance', 'acceptance']]) {
     const value = projectBrief(args[input])
     if (value !== undefined) assignment[field] = value
@@ -73,7 +73,7 @@ function assignmentOf(args) {
 
 const result = (phase, reason, fields = {}) => ({ status: 'unavailable', phase, reason, ...fields })
 const properties = {
-  action: { type: 'string', enum: ['create', 'open'], description: 'Create a new design without overwriting, or open an existing design.' },
+  action: { type: 'string', enum: ['create', 'open', 'circuit-evidence'], description: 'Create a new design, open an existing design, or use circuit-evidence for read-only circuit analysis with a host-checked final report.' },
   path: { type: 'string', description: 'Complete .rpcb file path, absolute or relative to this controller Session current directory. Use instead of name and directory.' },
   name: { type: 'string', description: 'File name, optionally ending in .rpcb. Use instead of path.' },
   names: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2, description: 'Two distinct file names for one explicit two-board request. Use with action and optional directory, instead of name or path.' },
@@ -90,7 +90,7 @@ export function registerProjectTool(ctx, { attach, minLoop }) {
   const inFlight = new Set()
   const inputs = minLoop ? {
     ...properties,
-    action: { type: 'string', enum: ['create', 'open', 'pcb-min-loop'], description: 'For 最小闭环 use pcb-min-loop with only netlist. For other designs use create or open.' },
+    action: { type: 'string', enum: ['create', 'open', 'circuit-evidence', 'pcb-min-loop'], description: 'For 最小闭环 use pcb-min-loop with only netlist. For read-only circuit analysis use circuit-evidence. For other designs use create or open.' },
     netlist: { type: 'string', description: 'Absolute input netlist for pcb-min-loop. The host selects a fresh test board, outputs and scenario defaults.' },
   } : properties
   const definition = {
@@ -123,14 +123,14 @@ export function registerProjectTool(ctx, { attach, minLoop }) {
         } else if (pair) {
           const allowed = new Set(['action', 'names', 'directory', 'task', 'background', 'constraints', 'acceptance', 'unresolvedQuestions'])
           if (!Array.isArray(args.names) || args.names.length !== 2 || Object.keys(args).some(key => !allowed.has(key))) invalid()
-          paths = args.names.map(name => resolveProjectPath(cwd, { action: args.action, name,
+          paths = args.names.map(name => resolveProjectPath(cwd, { action: assignment.action, name,
             ...(Object.hasOwn(args, 'directory') ? { directory: args.directory } : {}) }))
           if (paths[0].toLowerCase() === paths[1].toLowerCase()) invalid()
         } else {
           const pathArgs = Object.fromEntries(pathKeys.filter(key => Object.hasOwn(args, key)).map(key => [key, args[key]]))
           const allowed = new Set([...pathKeys, 'task', 'background', 'constraints', 'acceptance', 'unresolvedQuestions'])
           if (Object.keys(args).some(key => !allowed.has(key))) invalid()
-          paths = [resolveProjectPath(cwd, pathArgs)]
+          paths = [resolveProjectPath(cwd, { ...pathArgs, action: assignment.action })]
         }
       } catch { return result('validate', signal.aborted ? 'cancelled' : 'invalid_path_or_arguments') }
       const assign = async designPath => {

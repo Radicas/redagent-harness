@@ -19,7 +19,7 @@ const controllerRecord = z.object({
 
 const assignmentBrief = z.object({
   action: z.enum(['create', 'open']),
-  scenario: z.literal('pcb-min-loop').optional(),
+  scenario: z.enum(['pcb-min-loop', 'circuit-evidence']).optional(),
   netlistV3Sha256: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
   originalRequest: text.optional(),
   objective: text.optional(),

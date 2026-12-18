@@ -16,6 +16,10 @@ import { createBindings, waitForBinding } from '../../../../../integrations/redp
 import { loadBusinessCapabilities } from '../../../../../integrations/redpcb-host/business-capabilities.js'
 import { registerCapabilities } from '../../../../../integrations/redpcb-host/capabilities/index.js'
 import { registerMcpTools } from '../../../../../integrations/redpcb-host/mcp-tools.js'
+import { projectSnapshot } from '../../../../../integrations/redpcb-host/capabilities/project-snapshot.js'
+import { registerCircuitEvidence } from '../../../../../integrations/redpcb-host/circuit-evidence.js'
+import { registerSkillCatalog } from '../../../../../integrations/redpcb-host/skill-catalog.js'
+import { circuitEditor } from '../../../../../integrations/redpcb-host/tests/circuit-editor.mjs'
 import { copperEditor } from '../../../../../integrations/redpcb-host/tests/copper-editor.mjs'
 
 export const name = 'rededa-project-agent-snapshot'
@@ -44,7 +48,7 @@ function missingFile() {
  * Mount production project ownership and routing with only native editor I/O replaced.
  * @param ctx - snapshot profile context.
  */
-export async function apply(ctx) {
+export async function apply(ctx, config = {}) {
   const projectState = await openProjectState(ctx, {
     defaultMode: 'autonomous',
     now: (() => { let value = 1; return () => value++ })(),
@@ -82,7 +86,8 @@ export async function apply(ctx) {
     minLoop: loadBusinessActions({ includeDevelopment: true }).get('pcb-min-loop'),
   })
   const isVerifiedChild = agent => isVerifiedProjectChild(ctx, projectState, agent)
-  const editor = copperEditor(DESIGN_PATH)
+  if (config.circuitEvidence) registerSkillCatalog(ctx, { actions: loadBusinessActions(), isManagedChild: isVerifiedChild })
+  const editor = config.circuitEvidence ? circuitEditor(DESIGN_PATH) : copperEditor(DESIGN_PATH)
   const capabilities = loadBusinessCapabilities()
   const bindings = createBindings({
     adapters: { match: () => editor.adapter }, capabilities,
@@ -93,9 +98,27 @@ export async function apply(ctx) {
   const runtime = await registerCapabilities(ctx, {
     actions: loadBusinessActions(), capabilities, projectState, bindings, allowed: isVerifiedChild,
     enableSimulation: true,
+    ...(config.circuitEvidence ? { snapshot: circuitSnapshotTransport() } : {}),
   })
   registerMcpTools(ctx, { bindings, projectSessionId: agent => isVerifiedChild(agent) ? agent.id : undefined })
-  let launched = false
+  if (config.circuitEvidence) registerCircuitEvidence(ctx, {
+    projectState, bindings, runtime, verified: isVerifiedChild,
+    isAssigned: agent => isAssignedProjectChild(ctx, projectState, agent),
+  })
+  if (config.circuitEvidence) {
+    const reviewed = new WeakSet()
+    ctx.on('tools/result', (exec, result) => {
+      if (exec.name === 'rededa_submit_circuit_report' && !result.isError && result.value?.status === 'reviewed') {
+        reviewed.add(exec.agent)
+      }
+    })
+    ctx.on('llm/stream', async function* (request, next) {
+      const agent = request.sessionId && ctx.agents.get(request.sessionId)
+      if (agent && reviewed.has(agent)) throw new Error('Reviewed circuit report reached the model provider')
+      yield* next()
+    })
+  }
+  let launched = config.circuitEvidence === true
   registerProjectInstanceTool(ctx, {
     projectState,
     isManagedChild: agent => isAssignedProjectChild(ctx, projectState, agent),
@@ -130,4 +153,24 @@ export async function apply(ctx) {
     capabilityStatus: runtime.status,
     projectCatalog: agent => ctx.sessionProjections.snapshot(agent.session, ['subagentCatalog']).values.subagentCatalog,
   })
+}
+
+/** Translate volatile snapshot metadata at the fixture provider without changing the production cache. */
+function circuitSnapshotTransport() {
+  const native = projectSnapshot()
+  const stableId = '00000000-0000-0000-0000-000000000000'
+  let nativeId
+  const canonical = value => {
+    if (Array.isArray(value)) return value.map(canonical)
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+      key === 'snapshotId' ? stableId : ['startedAt', 'capturedAt', 'checkedAt'].includes(key)
+        ? '2026-12-18T01:00:00.000Z' : canonical(item)]))
+  }
+  return { ...native, async query(request, read, context) {
+    const translated = request.snapshotId === stableId ? { ...request, snapshotId: nativeId } : request
+    const result = await native.query(translated, read, context)
+    if (result.snapshotId) nativeId = result.snapshotId
+    return canonical(result)
+  } }
 }

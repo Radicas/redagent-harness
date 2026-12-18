@@ -22,6 +22,7 @@ import { openProjectState } from './project-state.js'
 import { registerSkillCatalog } from './skill-catalog.js'
 import { registerInteractionRouter } from './interaction-router.js'
 import { registerProjectStatusTool } from './project-status-tool.js'
+import { registerCircuitEvidence } from './circuit-evidence.js'
 import { registerCapabilities } from './capabilities/index.js'
 import { join } from 'node:path'
 import { registerPerformance } from './performance/host.js'
@@ -48,6 +49,7 @@ export function apply(ctx, config = {}) {
   let statusDefinitionCheck = () => false
   let authorizeExternal = () => false
   let runtime
+  let circuitDefinitionCheck = () => false
   const actions = loadBusinessActions({ includeDevelopment: config.includeDevelopmentActions === true })
   const capabilities = loadBusinessCapabilities()
   const skillCatalog = registerSkillCatalog(ctx, { actions, isManagedChild: agent => checkVerifiedChild(agent) })
@@ -95,7 +97,7 @@ export function apply(ctx, config = {}) {
     isBoundDefinition: (agent, definition) => bindingId(agent) !== undefined
       && (definition === designDefinition || bindings.ensure(agent.id).definitions.includes(definition)),
     isBusinessDefinition: (agent, definition) => skillCatalog.isDefinition(agent, definition),
-    isCapabilityDefinition: (agent, definition) => runtime?.isDefinition(agent, definition),
+    isCapabilityDefinition: (agent, definition) => runtime?.isDefinition(agent, definition) || circuitDefinitionCheck(agent, definition),
     writesLocked: id => runtime?.locked(id) === true,
     isInteractionDefinition: (agent, definition) => interactionDefinitionCheck(agent, definition),
     isStatusDefinition: (agent, definition) => statusDefinitionCheck(agent, definition),
@@ -188,6 +190,14 @@ export function apply(ctx, config = {}) {
         projectOf = () => undefined
         designIdOf = id => id
       }
+    })
+    inner.inject(['llm'], circuit => {
+      const reports = registerCircuitEvidence(circuit, { projectState, bindings, runtime: methods,
+        verified: agent => checkVerifiedChild(agent), isAssigned: agent => checkAssignedChild(agent) })
+      circuit.effect(() => {
+        circuitDefinitionCheck = reports.isDefinition
+        return () => { circuitDefinitionCheck = () => false }
+      })
     })
     registerProjectTaskLifecycle(inner, projectState)
     const interactionRouter = registerInteractionRouter(inner, {

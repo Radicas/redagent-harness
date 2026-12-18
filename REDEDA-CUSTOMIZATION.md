@@ -461,3 +461,11 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 最小闭环优先使用[本机 CLI 预检](integrations/redpcb-host/capabilities/export-fpt-coordinates.js)及 Runtime 的 `localPreflight`，与[闭环步骤](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)和[实机入口](integrations/redpcb-host/smoke/README.md)同步恢复。核对双层板框固定选项、CLI 可用时无 PDF/坐标编辑器调用、保存后副本导出和文件证据；普通任务仍可选编辑器。
 
 自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。升级时保留两份材料并核对题号，不把问题或假设当作业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
+
+## HOME 电路理解的答案证据约束
+
+主控使用 `rededa_project(action=circuit-evidence)` 将已有工程交给受管工程师进行只读分析。工程师提交 `rededa_submit_circuit_report` 后，Host 通过原能力运行时核验关键连接并生成最终文本。正文中的工程含义均标为未核验推断，空报告不能作为电路理解成功。该任务禁止改板和本地写入，恢复后工程归属未核验时仍保留只读和正文过滤限制。普通 create/open 任务保持原有行为。
+
+报告输出后不再调用模型改写。查询过程的模型正文过滤，包括省略文本块起始标记的流，推理、工具、错误和真实 Token 用量保留。报告有效期限定于本轮、本次输入、任务和编辑器绑定，记录历史采集时间；自动运行上下文更新不使已提交报告失效。未提交有效报告时显示未验收提示。
+
+升级恢复时保留 HOME profile 中 redpcb-host 及其模型路由，确认 bundle 打包清单包含 `circuit-evidence.js`，运行 build:artifacts、build:check 后重启原生 Host。执行 circuit-evidence.test.mjs 并在 HOME 对已有工程做一次只读电路分析，确认报告由 Host 生成、拒绝项不升级为已核事实、功能与布局仍标为未核验。持久化 assignment.scenario 新增 circuit-evidence，旧记录无需迁移，旧版本不支持读取该新任务值。

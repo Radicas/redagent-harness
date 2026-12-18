@@ -546,3 +546,18 @@ test('the durable schemas reject malformed restored records', () => {
     updatedAt: 1,
   }).success, false)
 })
+
+
+test('circuit analysis scenario survives durable restoration', async () => {
+  const storage = persistentBackend()
+  const first = storageContext(storage.backend)
+  const initial = await openProjectState({ storageDomain: first.facility }, { defaultMode: 'autonomous' })
+  const request = { ...assignment, assignment: { action: 'open', scenario: 'circuit-evidence', objective: 'Analyze U6.' } }
+  await initial.assign(request)
+  await initial.close()
+  await first.ctx.fiber.dispose()
+  const second = storageContext(persistentBackend(storage.pool).backend)
+  const restored = await openProjectState({ storageDomain: second.facility }, { defaultMode: 'autonomous' })
+  try { assert.deepEqual(restored.project(assignment.projectId).assignment, request.assignment) }
+  finally { await restored.close(); await second.ctx.fiber.dispose() }
+})

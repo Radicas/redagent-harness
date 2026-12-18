@@ -9,7 +9,7 @@
     "./icon": "./icon.png",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["index.js", "approval.js", "engineer-authorization.js", "engineer-files.js", "business-policy.js", "business-actions.js", "business-capabilities.js", "capabilities", "performance", "skill-catalog.js", "interaction-router.js", "project-status-tool.js", "tool.js", "project-tool.js", "min-loop.js", "project-agent.js", "project-instance-tool.js", "project-state.js", "binding.js", "prompt.js", "mcp-tools.js", "adapters", "reservation.js", "launcher.js", "adapter.js", "identity.mjs", "*.ps1", "cordis.patch.yml", "locale", "icon.png", "README.md"],
+  "files": ["index.js", "circuit-evidence.js", "approval.js", "engineer-authorization.js", "engineer-files.js", "business-policy.js", "business-actions.js", "business-capabilities.js", "capabilities", "performance", "skill-catalog.js", "interaction-router.js", "project-status-tool.js", "tool.js", "project-tool.js", "min-loop.js", "project-agent.js", "project-instance-tool.js", "project-state.js", "binding.js", "prompt.js", "mcp-tools.js", "adapters", "reservation.js", "launcher.js", "adapter.js", "identity.mjs", "*.ps1", "cordis.patch.yml", "locale", "icon.png", "README.md"],
   "dependencies": {
     "zod": "4.6.6"
   },

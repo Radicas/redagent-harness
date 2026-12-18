@@ -8,6 +8,7 @@ import { findComponent } from './find-component.js'
 import { layoutOverview } from './layout-overview.js'
 import { mergeCopper } from './merge-copper.js'
 import { moveComponent } from './move-component.js'
+import { submitEvidence } from './evidence-submission.js'
 import { projectSnapshot } from './project-snapshot.js'
 import { rotateComponent } from './rotate-component.js'
 import { openCapabilityRuntime, resolveMethods } from './runtime.js'
@@ -20,10 +21,10 @@ import { startEnvironment } from './start-environment.js'
  * @param options - enabled actions, editor catalog, profile settings and runtime services.
  * @returns the project write guard, controller status and tool identity checks.
  */
-export async function registerCapabilities(ctx, { actions, capabilities, config, install, enableSimulation = false, ...options }) {
+export async function registerCapabilities(ctx, { actions, capabilities, config, install, enableSimulation = false, snapshot = projectSnapshot(), ...options }) {
   const methods = resolveMethods(actions, capabilities, [
     coordinateExport(install), drawRectangleOutline(actions.get('pcb-min-loop')), findComponent, layoutOverview, mergeCopper,
-    moveComponent, projectSnapshot(), rotateComponent, silkscreenCheck, startEnvironment,
+    moveComponent, snapshot, rotateComponent, silkscreenCheck, startEnvironment,
   ])
   const budget = z.strictObject({
     timeoutMs: z.int().positive().max(2_147_483_647).default(60_000),
@@ -100,6 +101,10 @@ export async function registerCapabilities(ctx, { actions, capabilities, config,
   }), 'rededa: autonomous engineering capabilities')
   return {
     ...runtime, previewComponent,
+    checkCircuitReport: (snapshotId, claims, exec) => submitEvidence({
+      input: snapshot.input,
+      query: request => runtime.invokeMethod({ skill: snapshot.id, input: request }, exec),
+    }, snapshotId, claims),
     isDefinition: (agent, candidate) => candidate === simulation ? canSimulate(agent)
       : candidate === preview ? canPreview(agent) : candidate === definition && visible(agent),
   }

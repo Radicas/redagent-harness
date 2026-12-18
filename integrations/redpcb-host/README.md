@@ -187,3 +187,11 @@ Runner 的 `inspectWrites(childId, runId)` 仅返回指定设计与任务的写�
 绑定就绪的自主工程师可用 `rededa_preview_component_plan` 预览器件移动与旋转。仅在用户要求预览时调用，收到 `previewed` 后停止。该结果不证明器件存在、可编辑或操作已执行。
 
 用户直问只在工程窗口答复。同次激活含委派时，工程师写一次最终答复，Host 从首行提取“摘要：”及结论（含前缀不超过 240 个 UTF-16 代码单元），通过完成通知发给主控，完整证据保留在工程会话。缺少合规摘要时提示核对原报告。委派中的 send_message 仅用于带【进度】【求助】【异常】【确认】前缀的中途消息；用户确认走 rededa_ask_user。
+
+### 电路理解报告
+
+主控用 `rededa_project` 的 `circuit-evidence` 动作打开指定已有工程。该任务禁止编辑器写入和本地写入工具，恢复后尚未核验工程归属时仍保留只读和正文过滤限制。工程师仍通过真实工程绑定、skill 目录和快照能力取证，最后调用 `rededa_submit_circuit_report`。Host 在同一能力运行时核对连接，保留格式错误和拒绝项，并把模型解释逐项标为未核验。空连接报告和缺少解释的主题保持可见，`answerComplete` 固定为 false。
+
+Host 只在报告工具的最终成功结果被确认后生成本轮最终文本，该步骤不请求模型改写。查询步骤中的模型正文不展示也不写入模型历史，包含省略文本块起始标记的流；推理、工具调用、错误和真实用量继续保留。私有 replayState 随正文过滤移除。未提交有效报告时只显示未验收提示。报告标明采集时间、历史快照和非原子采集限制。新输入、新轮次、任务变更、编辑器重连和失败结果不能复用旧报告；自动运行上下文更新不视为新输入。普通工程任务保持既有行为。
+
+升级后保留 profile 中 redpcb-host 插件配置及 bundle 的 `circuit-evidence.js` 文件，重新构建并重启 HOME 使用的 Host。用 `node --test integrations/redpcb-host/tests/circuit-evidence.test.mjs` 验证打包清单、拒绝连接、失败结果、文本流过滤、上下文更新、旧报告隔离和普通任务，再通过 HOME 验证一次只读分析。报告须显示 Host 生成，错误连接只能出现在拒绝项中。持久化项目 assignment.scenario 增加 circuit-evidence，既有记录仍有效；旧版本不支持读取含该新值的记录，不支持降级恢复该任务。

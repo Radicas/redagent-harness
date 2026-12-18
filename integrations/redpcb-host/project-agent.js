@@ -95,6 +95,7 @@ export function projectHandoff({ designPath, cwd, assignment }) {
     'Use a documented equivalent method when available within the assignment. If only an independent step is blocked, explain the failure and missing result, and ask whether to skip that step or stop. Continue on the same design only after explicit agreement. Report skipped steps separately.',
     'A pending, cancelled or unavailable question is not consent. If there is no question provider, leave the actual question and choices in this conversation and pause. Never skip required prerequisites, override a policy denial or repeat a write with unknown outcome.',
   ]
+  if (assignment.scenario === 'circuit-evidence') lines.push('This is read-only circuit analysis. Finish by calling rededa_submit_circuit_report. Connection evidence does not establish function, signal direction, series topology, component ownership, or placement requirements.')
   if (assignment.originalRequest !== undefined) lines.push(`Original request: ${assignment.originalRequest}`)
   if (assignment.objective !== undefined) lines.push(`Objective: ${assignment.objective}`)
   if (assignment.background !== undefined) lines.push(`Background: ${assignment.background}`)

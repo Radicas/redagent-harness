@@ -70,7 +70,7 @@ export function registerBindingPrompt(ctx, { bindings, projectSessionId, project
       if (info === undefined) return ''
       const text = render(info)
       return session.header?.origin === 'subagent'
-        ? `${text}\nFor a requested PCB edit, invoke the available bound operation directly once without a controller round trip. Wait for its result; do not request broader permissions or repeat an unknown outcome.\n${reportInstruction}`
+        ? `${text}\nFor a requested PCB edit, invoke the available bound operation directly once without a controller round trip. Wait for its result; do not request broader permissions or repeat an unknown outcome.\n${project?.assignment.scenario === 'circuit-evidence' ? '本任务为只读电路分析。先读取相关 skill，再基于快照取证。最终报告由 Host 输出，连接以外的解释均为未核验推断；不要把同网理解为功能、方向、串联、归属或布局要求。' : reportInstruction}`
         : text
     },
     retirement: 'The earlier RedPCB design binding no longer applies.',

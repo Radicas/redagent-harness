@@ -1,0 +1,10 @@
+version: 1
+scenario: rededa-circuit-evidence
+profile: headless
+composition: rededa-circuit-evidence
+recording: authored
+header:
+  class: rededa-circuit-evidence
+  pin: true
+  childSystemPrompts: [1]
+  childToolSchemas: [1]
