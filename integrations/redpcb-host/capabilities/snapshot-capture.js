@@ -104,8 +104,17 @@ async function* header(read, path, withOutline) {
   const b = result.data.result.boardOutline
   check(!b || (b.x0 < b.x1 && b.y0 < b.y1), 'invalid_outline_readback')
   const scale = 10 ** accuracy
+  let loops
+  if (withOutline) {
+    let raw
+    try { raw = yield* query(read, 'outline') } catch (error) {
+      // A denied or unavailable optional outline read leaves every inventory field intact; invalid loop data still fails.
+      if (!['tool_denied_or_failed', 'tool_unavailable', 'query_failed'].includes(error?.capabilityReason)) throw error
+    }
+    if (raw !== undefined) loops = outline(raw, units, accuracy)
+  }
   return { designName: design.name, units, accuracy,
-    ...(withOutline ? { loops: outline(yield* query(read, 'outline'), units, accuracy) } : {}),
+    ...(loops === undefined ? {} : { loops }),
     placementBounds: b && [[b.x0 / scale, b.y0 / scale], [b.x1 / scale, b.y1 / scale]] }
 }
 

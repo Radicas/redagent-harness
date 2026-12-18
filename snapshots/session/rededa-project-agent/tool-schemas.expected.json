@@ -296,9 +296,10 @@
             "enum": [
               "create",
               "open",
+              "circuit-evidence",
               "pcb-min-loop"
             ],
-            "description": "For 最小闭环 use pcb-min-loop with only netlist. For other designs use create or open."
+            "description": "For 最小闭环 use pcb-min-loop with only netlist. For read-only circuit analysis use circuit-evidence. For other designs use create or open."
           },
           "path": {
             "type": "string",

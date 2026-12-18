@@ -101,7 +101,7 @@ export function createBindings({ adapters, allowWrites = false, tools, capabilit
       const external = adapter.externalQueries?.includes(tool.rawName)
       const query = (adapter.approvalFreeTools ?? adapter.defaultTools)?.includes(tool.rawName)
       if (!supportsTool(tool.rawName, autonomous)) return false
-      if (!autonomous && (!exposed(tool) || !cap && !query && !external)) return false
+      if (!exposed(tool) || !cap && !query && !external) return false
       return compatibleCapability(external ? { arguments: 'empty-object' } : cap, tool)
     }).map(tool => definition(entry, adapter, tool, autonomous))
     entry.autonomous = autonomous

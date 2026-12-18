@@ -356,13 +356,20 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       if (batch.concluded) exec.concludeTurn()
       const { result } = batch.results[0]
       attempt.outcome = result.isError ? 'denied_or_failed' : result.value.status
+      if (result.isError) {
+        const detail = String(result.error?.message ?? result.content?.[0]?.text ?? '').slice(0, 200)
+        if (detail && run.failureDetail === undefined) run.failureDetail = detail
+      }
       // Only the read-only provider can recognize a specific editor error as a preflight result.
       if (!batch.concluded && !result.isError && result.value.status === 'error' && run.live()
         && method.query && method.acceptsQueryError?.(step, result.value.structuredContent)) return result.value.structuredContent
       if (batch.concluded || result.isError || result.value.status !== 'ok' || !run.live()) {
-        run.failure ??= signal.aborted ? 'cancelled_or_timed_out' : result.isError ? 'tool_denied_or_failed'
+        const reason = signal.aborted ? 'cancelled_or_timed_out' : result.isError ? 'tool_denied_or_failed'
           : result.value.reason ?? (method.query !== undefined && result.value.status === 'error' ? 'query_failed' : 'tool_unavailable')
-        throw new Error('RedEDA nested tool did not complete')
+        run.failure ??= reason
+        const error = new Error('RedEDA nested tool did not complete')
+        error.capabilityReason = reason
+        throw error
       }
       return result.value.structuredContent
     }
@@ -426,6 +433,7 @@ export async function openCapabilityRuntime(ctx, { projectState, bindings, metho
       if (reason === 'execution_interrupted') console.warn(`RedEDA ${method.id}: ${reason}`, error)
       result = run.record ? unknown(reason) : method.query !== undefined && run.trace.length
         ? { status: 'failed', reason } : blocked(reason)
+      if (run.failureDetail !== undefined) result = { ...result, detail: run.failureDetail }
     }
     if (run.record) {
       const { reason: _priorFailure, ...record } = run.record

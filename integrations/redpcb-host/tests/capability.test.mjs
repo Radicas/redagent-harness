@@ -517,6 +517,7 @@ test('a denial, invalid usage, unrelated editor error or disconnect never select
   }
   f.deny = mcp('plctxt_usage')
   assert.equal((await f.call(name, preflight)).reason, 'tool_denied_or_failed')
+  assert.ok((await f.call(name, preflight)).detail)
   assert.deepEqual(f.editor.calls, [])
   f.deny = undefined
   for (const response of [

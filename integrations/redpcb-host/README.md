@@ -46,6 +46,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 快照按编辑器连接保存在 Host 内存，不落盘。`capture` 取代旧编号，每段最多 40 次读取，达到单次预算的 65% 后在下一次读回处暂停。`continue` 只接受同一连接、任务和编号；采集失败丢弃中间结果。上限为 1000 个器件、10000 个网络、各 20000 个引脚和形状，超出时不发布。经 Host 发出的写入使同设计快照失效。`validate` 重读并比较已覆盖字段，不是全板修订号。外部编辑后不能直接用缓存决定写入。
 
+工程师模型可见的编辑器工具按默认只读清单、能力声明和显式配置暴露，自主模式同样不携带编辑器全部工具 schema；`design_board_loops_inspect_v1` 属于默认只读工具。快照的可选轮廓读取被拒绝或工具不可用时保留其余清单并将 `boardLoops` 置为 null，取消、绑定变化或不合规轮廓数据仍使采集失败；能力失败结果显示 `tool_denied_or_failed` 时附带 `detail` 以便定位拒绝原因。
+
 快照每页最多 200 条。全板引脚都有 `pinRefdes` 时批量归属，全部不带此字段时逐件查询；混合缺失不发布。`design_board_loops_inspect_v1` 可用时首尾复核外环和切口，不可用时 `boardLoops` 为 null，不能将外接框冒充实体。离线预览见[实测说明](../../rededa_bussiness_package/redpcb/bussiness/自动布局/05-批量读取与轮廓实测.md)。
 
 受管工程子 Agent 同时拥有自主权限和自主交互模式时，使用 `rededa_execute_capability({ skill, input })` 调用[已注册的方法](capabilities/index.js)。当前支持[环境就绪核验](../../rededa_bussiness_package/redpcb/skills/start-environment/SKILL.md)、[坐标导出预检](../../rededa_bussiness_package/redpcb/skills/export-fpt-coordinates/SKILL.md#只读预检)、[丝印检查预检](../../rededa_bussiness_package/redpcb/skills/silkscreen-check/SKILL.md#只读预检)、[按位号查找器件](../../rededa_bussiness_package/redpcb/skills/find-component/SKILL.md)、[按位号相对移动器件](../../rededa_bussiness_package/redpcb/skills/move-component/SKILL.md)和[合并铜皮](../../rededa_bussiness_package/redpcb/skills/merge-copper/SKILL.md)。执行前需要核验本工程的实例。每次编辑器操作都通过原生工具调度，检查当步可见的工具定义、权限、取消信号和设计绑定。工程子会话记录一次调用及其内部工具顺序和结果，主控的 `rededa_project_status` 只多出 `capability.phase` 和可选的 `failureCode`。

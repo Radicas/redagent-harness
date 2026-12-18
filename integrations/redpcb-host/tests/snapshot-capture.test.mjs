@@ -104,6 +104,20 @@ test('optional board geometry preserves ordered cutouts and rejects open or chan
   await assert.rejects(sample((d, n) => { if (n === 2) d.loops.pop() }))
 })
 
+test('a denied optional outline read keeps the inventories without publishing loops', async () => {
+  const f = fixture()
+  const read = thrown => (step, patch) => {
+    if (step !== 'outline') return f.read(step, patch)
+    throw Object.assign(new Error('denied'), thrown)
+  }
+  const result = await captureSnapshot(read({ capabilityReason: 'tool_denied_or_failed' }), path, true)
+  assert.equal(result.loops, undefined)
+  assert.equal(result.components.length, 1)
+  assert.equal(result.pins.length, 1)
+  await assert.rejects(captureSnapshot(read({ capabilityReason: 'cancelled_or_timed_out' }), path, true))
+  await assert.rejects(captureSnapshot(read({ capabilityReason: 'binding_or_deadline_changed' }), path, true))
+})
+
 test('both passes follow editor cursors and offsets without leaking unrelated patches', async () => {
   const f = fixture((step, data, patch) => {
     if (step === 'nets') {

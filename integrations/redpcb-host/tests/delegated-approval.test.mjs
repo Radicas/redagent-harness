@@ -94,8 +94,9 @@ test('autonomous access follows the live controller on an already connected edit
   assert.equal(find('pdf_export'), undefined)
   assert.equal((await find(external).execute({}, exec)).reason, 'not_approved')
   autonomous = true
-  const cached = find(extra)
-  for (const name of [extra, external, ...exports]) assert.equal((await find(name).execute({}, exec)).status, 'ok', name)
+  assert.equal(find(extra), undefined)
+  const cached = find(external)
+  for (const name of [external, ...exports]) assert.equal((await find(name).execute({}, exec)).status, 'ok', name)
   const input = { source: 'kNetlist', netlist_path: 'D:/inputs/demo.txt' }
   assert.equal((await find('import_netlist').execute(input, exec)).status, 'ok')
   assert.deepEqual(f.editorCalls.at(-1), { name: 'import_netlist', input })
@@ -110,6 +111,6 @@ test('autonomous access follows the live controller on an already connected edit
   assert.equal(find('plctxt_export'), undefined)
   assert.equal((await find(external).execute({}, exec)).reason, 'not_approved')
   assert.equal(f.approvals(), 2)
-  assert.equal(f.editorCalls.length, exports.length + 3)
+  assert.equal(f.editorCalls.length, exports.length + 2)
   assert.equal(f.bindings.currentSession(childId), session)
 })

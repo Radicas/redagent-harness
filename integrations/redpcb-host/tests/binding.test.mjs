@@ -93,6 +93,17 @@ test('broad exposure cannot expand the executable operation set', async () => {
   assert.deepEqual(bindings.describe(first).tools, ['mcp__pcb__ecad_list'])
 })
 
+test('autonomous engineers receive only curated or capability-declared editor tools', async () => {
+  const { adapter } = stubAdapter()
+  const bindings = createBindings({ adapters: createAdapterRegistry([adapter]),
+    capabilities: new Map([['ecad_delete', { tool: 'ecad_delete', skills: ['draw'] }]]),
+    autonomousAccess: () => true })
+  const entry = bindings.ensure(first)
+  await waitFor(() => entry.status === 'ready')
+  assert.deepEqual(entry.definitions.map(tool => tool.rawName), ['ecad_list', 'ecad_delete'])
+  bindings.dispose(first)
+})
+
 test('a PCB write requires a fresh decision on the same live design and exact arguments', async () => {
   const { adapter, state } = stubAdapter()
   let allow = false
