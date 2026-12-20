@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power P3 在 `.tmp` 使用下述 V3 命令对应的输入和 `Power-V3-preview/v3-fixed.json`，运行 `node ../integrations/redpcb-host/experiments/placement-p3.mjs Power-P3`，复跑须换用新目录名。检查 `congestion-compare.svg` 和 `p3.json`：三版共用 125 × 90 mm 观察窗和色阶，人工板双面合并投影，观察窗不代表人工板框。仅纳入 2–24 脚网络。色块按网络焊盘包围框与网格的重叠比例分摊半周长，再除以格面积；水平或垂直网络按长度分摊。主图每格 2.5 mm，另报 1.25 和 5 mm 的敏感性。红色编号按严格交叉次数挑选，间隔至少三格；关联位号属于交叉线段的端点，未必位于格内。结果不计层叠、线宽、过孔和禁布区，不能推断布通率。
+
 Power V3 只在 `.tmp` 离线副本中微调 V2 的 47 个指定位号。先完成下述 P0–P2 核验，再从 `.tmp` 运行 `node ../integrations/redpcb-host/experiments/placement-v3-review.mjs Power-V2-final groups-frozen.json p0-pads-80125da4/manual.ipc356 placed-check-8d41440e/placements.txt Power-V2-final/V2-concept.json Power-V3-preview/v3-fixed.json Power-V3-preview/v3-fixed.svg`。输出目录须已存在，复跑时换用两个新文件名。脚本沿用 V2 的矩形、顶层及排除指定铜区的预览假设，人工板和 V2 交叉数须为 63 和 270。两轮搜索按同一 IPC 代理和 240 mil 阻容中心对齐容差评分，另报 60 mil 对齐数。检查目标值不升、间距与板框无违规，再比较严格交叉和全部入选网络的欧氏 MST 总长；结果不代表实际布线或 DRC，不导入 PCB。
 
 P0–P2 的[人工与算法对照](experiments/layout-diff.mjs)需要同源人工 `placements.txt`、V2 候选坐标、冻结分组、同版网表引脚记录及 IPC-356 文件。用[诊断器](experiments/routing-diagnostics.mjs)将 IPC 焊盘中心按 footprint origin、旋转和镜像变换到两套坐标，建立每网欧氏距离最小生成树，并统计严格线段相交和树长。该数只比较候选拓扑，不是布线器、DRC 或可布通结论。核对[报告生成器](experiments/p0-p2-report.mjs)中的 457 脚、15 个 NC、4 个无钻孔机械脚警告后，生成摘要；用[对照图工具](experiments/layout-compare.mjs)标示热点。脚位缺失、版本不一、重复、脚号不能映射或输入文件改变时停止评估。

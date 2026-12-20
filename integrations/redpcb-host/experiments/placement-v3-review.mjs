@@ -23,13 +23,15 @@ export function createProxy(ipc, original) {
     const a = placement.angle*Math.PI/180
     return [placement.x+x*Math.cos(a)-y*Math.sin(a), placement.y+x*Math.sin(a)+y*Math.cos(a)]
   }
-  return function proxyFor(placements) {
+  return function proxyFor(placements, {trace = false} = {}) {
+    const details = trace ? {pads:[],hits:[]} : null
     const point = new Map(placements.map(p => [p.ref,p])), edges = [], longNets = []
     assert.equal(point.size, placements.length, 'Duplicate placement')
     let treeMil = 0
     for (const [net,pads] of netPins) {
       if (pads.length < 2 || pads.length > 24) continue
-      const rows = pads.map(pin => ({ref:pin.ref, point:transform(pin,point.get(pin.ref))}))
+      const rows = pads.map(pin => ({ref:pin.ref, pin:pin.pin, net, point:transform(pin,point.get(pin.ref))}))
+      if (trace) details.pads.push(...rows)
       const used = new Set([0])
       let length = 0
       while (used.size < rows.length) {
@@ -54,11 +56,38 @@ export function createProxy(ipc, original) {
       const p = a.a.point, q = a.b.point, r = b.a.point, s = b.b.point
       if (orientation(p,q,r)*orientation(p,q,s)<0 && orientation(r,s,p)*orientation(r,s,q)<0) {
         crossings++
+        if (trace) {
+          const fraction = orientation(r,s,p)/(orientation(r,s,p)-orientation(r,s,q))
+          const ends = [a.a,a.b,b.a,b.b]
+          details.hits.push({point:p.map((v,k)=>v+fraction*(q[k]-v)), nets:[a.net,b.net],
+            refs:[...new Set(ends.map(e=>e.ref))], pins:ends.map(e=>`${e.ref}.${e.pin}`)})
+        }
         if (a.pair && b.pair) pairCrossings++
       }
     }
-    return {crossings, pairCrossings, edges:edges.length, treeMil, longNets}
+    return {crossings, pairCrossings, edges:edges.length, treeMil, longNets, ...details}
   }
+}
+
+/** Read the frozen Power IPC and origins without starting a placement search. */
+export function readPowerPads(ipcFile, manualFile) {
+  const read = name => fs.readFileSync(name,'utf8')
+  const ipc = read(ipcFile).split(/\r?\n/).filter(l=>/^3(?:17|27)/.test(l)).map(line=>{
+    const n = line.match(/X([+-]\d+)Y([+-]\d+)X\d+Y\d+/)
+    const net = line.slice(3,20).trim(), ref = line.slice(20,26).trim(), pin = line.slice(27,31).trim()
+    assert.ok(n && net && ref && pin,line)
+    return {net,ref,pin,x:Number(n[1])/10,y:Number(n[2])/10}
+  })
+  assert.equal(ipc.length,457)
+  assert.equal(ipc.filter(p=>p.net==='N/C').length,15)
+  const manual = read(manualFile).split(/\r?\n/).filter(l=>/^\w+\s+\//.test(l)).map(line=>{
+    const [ref,x,y,angle,side] = line.split('/').map(v=>v.trim())
+    return {ref,x:+x,y:+y,angle:+angle,side:side==='m'?'bottom':'top'}
+  })
+  const original = new Map(manual.map(p=>[p.ref,p]))
+  assert.equal(original.size,202)
+  assert.equal(manual.length,202)
+  return {ipc,manual,original}
 }
 
 if (import.meta.main) {
@@ -84,20 +113,7 @@ if (import.meta.main) {
   assert.deepEqual(model.obstacles[0],v2.options.excludeObstacleForPreview)
   assert.deepEqual(v2.obstacles,[])
   const trial = {...model,frame:v2.best.frame,obstacles:v2.obstacles}
-  const ipc = read(ipcFile).split(/\r?\n/).filter(l=>/^3(?:17|27)/.test(l)).map(line=>{
-    const n = line.match(/X([+-]\d+)Y([+-]\d+)X\d+Y\d+/)
-    const net = line.slice(3,20).trim(), ref = line.slice(20,26).trim(), pin = line.slice(27,31).trim()
-    assert.ok(n && net && ref && pin,line)
-    return {net,ref,pin,x:Number(n[1])/10,y:Number(n[2])/10}
-  })
-  assert.equal(ipc.length,457)
-  assert.equal(ipc.filter(p=>p.net==='N/C').length,15)
-  const manual = read(manualFile).split(/\r?\n/).filter(l=>/^\w+\s+\//.test(l)).map(line=>{
-    const [ref,x,y,angle,side] = line.split('/').map(v=>v.trim())
-    return {ref,x:+x,y:+y,angle:+angle,side:side==='m'?'bottom':'top'}
-  })
-  const original = new Map(manual.map(p=>[p.ref,p]))
-  assert.equal(original.size,202)
+  const {ipc,manual,original} = readPowerPads(ipcFile,manualFile)
   assert.equal(base.length,202)
   assert.ok(base.every(p=>original.has(p.ref)))
   const proxyFor = createProxy(ipc,original)
