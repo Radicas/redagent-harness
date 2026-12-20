@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+独立副本上的[自动布局实验](experiments/placement-trial.mjs)不注册工程师写板工具。先准备同源 `input.rpcb`、原点模式导出的 `original.txt`、含 `observed` 双遍采集及 `components` 锁定记录的 `source.json`，以及带 `boardHash` 的冻结分组。执行 `node integrations/redpcb-host/experiments/placement-trial.mjs <目录> <分组文件> solve`。仅支持单矩形、顶层、未锁定且可唯一识别占位框的板外器件。试验间隔 15 mil、板边 40 mil；将已有板内图形外框保守避让，孔位和接口位置暂定，按焊盘半周长和分组距离优化。没有机械确认、布线或完整 DRC。
+
+仅在明确授权的隔离副本上，使用新输出名和封装原点模式。已放在板外的器件用 `plctxt -r -m trial.rpcb candidate.rpcb candidate.txt`，仅 `-r` 会跳过已有位置。核对导入日志后用 `plctxt candidate.rpcb check.rpcb readback.txt` 导出，再将上述命令的 `solve` 换为 `verify`。每个位号、封装、角度、坐标和面别必须一致，失败不重发。不得覆盖输入或将该流程用于原工程。
+
 `project-snapshot` 的 `layoutGroups` 返回只读布局候选，每页 20 个位号，可按 `refdes` 单查。核心与接口单列；只与单个非接口核心有局部关联、且同页同网近邻支持的阻容优先紧凑复核，其余单一局部候选为弱关联。跨核心、跨接口或仅供电对的器件不独占分配，`hint` 仅表示最多八个同页近邻中唯一的非接口候选。冲突、测试点、机械孔和证据不足者待确认。重复族沿用局部拓扑比较，不表示所有外围都可以复制。分组不使用 PCB 位置，置信等级只表示规则证据强弱，不预测物理距离。
 
 先合并同一快照各页的 `items`，保留 `snapshotId`、`capturedAt`、`distribution` 和 `families`。再运行 `node integrations/redpcb-host/experiments/layout-review.mjs groups.json placements.txt review.html`，使用独立导出的 RedPCB MILS 坐标，输出到新文件。距离为器件原点投影距离，不校验焊盘、回路、可移动性或真实归属。

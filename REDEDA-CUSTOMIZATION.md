@@ -466,6 +466,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+另有[独立副本布局试验](integrations/redpcb-host/experiments/placement-trial.mjs)，不改变 HOME 只读权限。升级保留求解器和验证脚本，运行 `node --test integrations/redpcb-host/tests/placement-solver.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)在授权副本复核添加和移动模式以及独立坐标读回。安装孔和接口须另行确认，几何检查不能替代 DRC。
+
 升级后保留 [布局分组](integrations/redpcb-host/capabilities/layout-groups.js)、快照查询入口与 [人工布局对照工具](integrations/redpcb-host/experiments/layout-review.mjs)。重启 HOME 后在工程快照上查询 `layoutGroups`，核对每个位号只出现一次、U3/U4 同族、共享电容不独占、冲突器件待确认、`executable` 为 false。运行 `node --test integrations/redpcb-host/tests/layout-groups.test.mjs`。没有原理图支持时不标强关联；不得以候选等级直接生成搬移指令。
 
 ## 原理图与 PCB 快照对齐
