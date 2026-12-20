@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+P0–P2 的[人工与算法对照](experiments/layout-diff.mjs)需要同源人工 `placements.txt`、V2 候选坐标、冻结分组、同版网表引脚记录及 IPC-356 文件。用[诊断器](experiments/routing-diagnostics.mjs)将 IPC 焊盘中心按 footprint origin、旋转和镜像变换到两套坐标，建立每网最小生成树，并统计严格线段相交和长网。该数只比较候选拓扑，不是布线器、DRC 或可布通结论。核对[报告生成器](experiments/p0-p2-report.mjs)中的 457 脚、15 个 NC、4 个无钻孔机械脚警告后，生成摘要和[热点图](experiments/p0-p2-review.mjs)。脚位缺失、版本不一、重复、脚号不能映射或输入文件改变时停止评估。
+
 V2 是离线方案比较，不写板。使用下述 V1 输入及同源 `plan.json`，在新实验目录增加 `concept.json`，例如 `{"sizesMm":[[110,80],[115,85],[120,85],[120,90],[125,90],[130,95]]}`。运行 `node integrations/redpcb-host/experiments/placement-trial.mjs <目录> <分组文件> preview-v2`，读取 `V2-preview.svg`、`V2-concept.json` 和 `V2-concept.txt`。只缩小原矩形，保留原点和顶层。默认保留障碍；仅当评审明确假定移除唯一的顶层铜区时，在配置中加入 `excludeObstacleForPreview`，值必须与该障碍的 `layer`、`box` 完全一致。预览既不修改铜皮也不改变实际板框，禁止直接向原板导入坐标。
 
 电源板试验按角色设置暂定功能区域，使用相同的封装原点旋转几何做搜索和复核。局部重复族只匹配唯一封装与角色；电容只在两个网络各有唯一目标焊盘时计算焊盘距离。评分越低越好，综合加权连线和关联距离、占位率与试验目标 38% 的偏差、4×3 分区密度差、局部峰值、阻容排列、重复偏差及测试点行数。阻容对齐指 260 mil 曼哈顿距离内有同轴向、占位中心横或纵偏差不超过 1 mil 的另一阻容。HPWL 不等于布线长度。几何失败的方案不参与排名；孔位与接口朝向未获机械确认，图纸关联不证明电气归属。
