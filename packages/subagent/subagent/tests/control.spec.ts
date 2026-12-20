@@ -220,8 +220,12 @@ describe('subagent prompt Remote', () => {
       } satisfies RemoteInvocation,
     }).subagents
 
+    const prepare = vi.fn(async () => {})
+    ctx.on('subagent/prepare-owner-prompt', prepare)
     await expect(as(GUEST).prompt(promptRequest(), signal)).resolves.toEqual({ messageId: 'm-guest' })
+    expect(prepare).not.toHaveBeenCalled()
     await expect(as({ kind: 'owner' }).prompt(promptRequest(), signal)).resolves.toEqual({ messageId: 'm-guest' })
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(CHILD, signal)
     expect(delivery.mock.calls.map(call => call[2].source)).toEqual([
       { kind: 'user', rpcId: REQUEST_ID, principal: GUEST },
       { kind: 'user', rpcId: REQUEST_ID },

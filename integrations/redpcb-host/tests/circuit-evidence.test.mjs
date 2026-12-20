@@ -143,6 +143,18 @@ test('stale, malformed and unavailable submissions produce no checked final answ
   assert.equal(f.tool(), undefined)
 })
 
+test('a fresh direct question can receive a local reply but cannot write or reuse a checked answer', async () => {
+  const f = fixture()
+  await f.pre()
+  await f.submit()
+  await f.pre(2, [{ source: { kind: 'user' } }])
+  await f.pre(2)
+  assert.match(text(await f.stream(plain('你好'))), /你好/)
+  assert.match(f.guards[0]({ agent: f.agent, name: 'pwsh' }), /只读/)
+  await f.pre(2, [{ source: { kind: 'agent-message' } }])
+  assert.doesNotMatch(text(await f.stream(plain('fake'))), /fake/)
+})
+
 test('restored unverified circuit assignments keep filtering prose and rejecting writes', async () => {
   const f = fixture()
   f.verified = false

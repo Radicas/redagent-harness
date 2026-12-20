@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachProject, isAssignedProjectChild, isProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle } from '../project-agent.js'
+import { attachProject, isAssignedProjectChild, isProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle, registerProjectPromptRecovery } from '../project-agent.js'
 import { rededaDesignIdentity } from '../identity.mjs'
 import { createProjectState } from '../project-state.js'
 
@@ -58,6 +58,28 @@ function fixture() {
   })
   return { ctx, root, other, starts, attachments, headers, catalog, byId, assignments, sequence, attach }
 }
+
+test('owner prompts resume only the recorded controller and recheck the project catalog', async () => {
+  const f = fixture()
+  await f.attach()
+  const signal = new AbortController().signal
+  let prepare
+  const resolved = []
+  f.ctx.on = (name, listener) => { assert.equal(name, 'subagent/prepare-owner-prompt'); prepare = listener }
+  f.ctx.sessionController = { async resolveAgent(parent) { resolved.push(parent); return { agent: f.root } } }
+  registerProjectPromptRecovery(f.ctx, { project: key => key === id ? f.assignments[0] : undefined })
+  await prepare(id, signal)
+  f.byId.delete(f.root.id)
+  await prepare('unrelated', signal)
+  f.ctx.workspaceRegistry.archivedSessionIds.push(id)
+  await prepare(id, signal)
+  assert.deepEqual(resolved, [])
+  f.ctx.workspaceRegistry.archivedSessionIds.pop()
+  await prepare(id, signal)
+  assert.deepEqual(resolved, [f.root.id])
+  f.catalog.length = 0
+  await assert.rejects(prepare(id, signal), /归属/)
+})
 
 test('fresh assignment is durable before activation and tells the child to launch and start work', async () => {
   const f = fixture()

@@ -81,6 +81,29 @@ export function registerProjectTaskLifecycle(ctx, projectState) {
     info.stopReason === 'completed' ? 'completed' : info.stopReason === 'aborted' ? 'interrupted' : 'failed'))
 }
 
+/**
+ * Resume only the recorded controller for a direct owner prompt after a Host restart.
+ * @param ctx - Web Host with the ordinary Session resolver.
+ * @param projectState - Current durable design assignments.
+ */
+export function registerProjectPromptRecovery(ctx, projectState) {
+  ctx.on('subagent/prepare-owner-prompt', async (childId, signal) => {
+    if (!projectId(childId)) return
+    const project = projectState.project(childId)
+    if (project?.childSessionId !== childId || project.projectId !== childId) return
+    const parent = project.controllerSessionId
+    const archived = ctx.workspaceRegistry.archivedSessionIds
+    if (ctx.agents.get(parent) || archived.includes(parent) || archived.includes(childId)) return
+    signal.throwIfAborted()
+    const result = await ctx.sessionController.resolveAgent(parent)
+    if ('error' in result) throw result.error
+    signal.throwIfAborted()
+    if (projectState.project(childId)?.controllerSessionId !== parent || !catalogEntry(ctx, result.agent, childId)) {
+      throw new Error('RedEDA 工程归属已变化，请从当前主控重新打开工程会话。')
+    }
+  })
+}
+
 /** Render the host-owned initial or continuation assignment for the project child. */
 export function projectHandoff({ designPath, cwd, assignment }) {
   const lines = [

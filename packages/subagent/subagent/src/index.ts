@@ -139,6 +139,14 @@ declare module '@deepseek-ai/cordis' {
 
   interface Events {
     /**
+     * Let a deployment restore an existing tree root before owner prompt delivery.
+     * Admission still checks the persisted ancestry and live root after listeners settle.
+     * @mode parallel
+     * @param childId - authorized target, not a caller-supplied parent.
+     * @param signal - cancellation before inbox admission.
+     */
+    'subagent/prepare-owner-prompt'(childId: SessionId, signal: AbortSignal): Promise<void>
+    /**
      * Opt a local child out of parent notices while all accepted inputs are direct user prompts.
      * @param child - live recipient of the accepted input.
      * @param direct - false once this activation has received any other source.
@@ -528,6 +536,10 @@ export class SubagentRuntime extends TypertRemoteService {
         const attachments = this.ctx.get('attachments')
         if (attachments === undefined) throw new Error('subagent image prompt requires an attachment store')
         content = await attachments.admitPromptContent(request.content)
+      }
+      if (principal === undefined) {
+        signal.throwIfAborted()
+        await this.ctx.parallel('subagent/prepare-owner-prompt', childSessionId, signal)
       }
       return {
         messageId: await this.requireManager().deliverPrompt(

@@ -88,6 +88,8 @@ Selecting a cold child's model restores the child for maintenance under its live
 
 ### Messaging, interrupting, and discovering
 
+Before admitting an owner's direct prompt, the Host awaits `subagent/prepare-owner-prompt` listeners. A deployment can restore the target's recorded root here. This does not skip ancestry or capacity checks. Non-owner prompts do not trigger restoration.
+
 `sendMessage()` lets the live root and resident continuable subagents contact any other root or continuable member in the same tree by Session id. The target receives Steer input at its next step or starts an idle turn. Only the cold target resumes, under the subagent tree root; its creation ancestors stay offline and the message retains its actual sender. `rootOf()` resolves the caller’s live root. Agent interruption requires ancestor authority. Browser prompts and user interrupts address only the child Session; the Gateway checks the corresponding action on that Session before any side effect. Parent or global grants do not imply child access. Prompts require a live subagent tree root; the creator may be offline. User interrupts perform no restoration and accept absent targets as no-ops. They select Queue or Steer and admit image batches through the attachment store; incompatible target models reject images. `listDescendants()` discovers members recursively through parent-owned `subagentCatalog` projections. It preserves catalog order, reads each reachable Session once, skips external leaves, and reports unreadable branches without activating Agents.
 
 ### Failure and recovery

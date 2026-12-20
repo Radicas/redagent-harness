@@ -11,7 +11,7 @@ import { registerDesignTool } from './tool.js'
 import { registerProjectTool } from './project-tool.js'
 import { registerProjectInstanceTool } from './project-instance-tool.js'
 import { launchRedPcb } from './launcher.js'
-import { attachProject, isAssignedProjectChild, isVerifiedProjectChild, registerProjectTaskLifecycle } from './project-agent.js'
+import { attachProject, isAssignedProjectChild, isVerifiedProjectChild, registerProjectPromptRecovery, registerProjectTaskLifecycle } from './project-agent.js'
 import { publishProjectRoute, reserveProjectWindow } from './reservation.js'
 import { createAdapterRegistry } from './adapters/registry.js'
 import { pcbAdapter } from './adapters/pcb.js'
@@ -202,6 +202,7 @@ export function apply(ctx, config = {}) {
         return () => { circuitDefinitionCheck = () => false }
       })
     })
+    inner.inject(['sessionController'], web => registerProjectPromptRecovery(web, projectState))
     registerProjectTaskLifecycle(inner, projectState)
     const interactionRouter = registerInteractionRouter(inner, {
       projectState,

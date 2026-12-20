@@ -1732,6 +1732,29 @@ describe('continuable image Queue prompts', () => {
 })
 
 describe('target-only Queue residency routing', () => {
+  it('admits a direct prompt once after the owner hook restores its offline root', async () => {
+    const { ctx } = await setup([textResponse('first'), textResponse('local reply')])
+    const sessionId = brandString<SessionId>('restored-root')
+    const agentOptions = { provider: 'mock', model: 'mock' }
+    const host = await ctx.agents.create({ sessionId, agentOptions })
+    parkParent(ctx, host.agent)
+    const { childId } = await ctx.subagents.startActivation({ ...startSpec(host.agent), delivery: 'parent' })
+    await waitNoActivation(ctx, childId)
+    await host.dispose()
+    await expect(humanPrompt(ctx, childId, 'offline', 'queue')).rejects.toMatchObject({ code: 'subagent/delivery-unavailable' })
+    ctx.on('subagent/prepare-owner-prompt', async (target) => {
+      expect(target).toBe(childId)
+      const resumed = await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions })
+      ctx.effect(() => () => resumed.dispose())
+    })
+    ctx.on('subagent/input-route', () => 'local' as const)
+    await humanPrompt(ctx, childId, 'direct', 'queue')
+    await waitNoActivation(ctx, childId)
+    const stored = await loadStoredSession(ctx.sessionPersistence, childId)
+    expect(userTexts(stored.events)).toEqual(['child task', 'direct'])
+    expect(hasAssistantText(stored.events, 'local reply')).toBe(true)
+  })
+
   it('fails a cold follow-up when Session query is unavailable', async () => {
     const { ctx } = await setupWith(new MockAdapter([]), {
       persistence: false,

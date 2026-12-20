@@ -60,7 +60,9 @@ export function registerCircuitEvidence(ctx, { projectState, bindings, runtime, 
     const assignment = JSON.stringify(projectState.project(event.agent.id).assignment)
     const previous = turns.get(event.agent)
     if (!previous || previous.turn !== event.turn || previous.assignment !== assignment || event.messages.length) {
-      turns.set(event.agent, { turn: event.turn, assignment })
+      const direct = previous?.turn !== event.turn && event.messages.length > 0
+        && event.messages.every(message => message.source?.kind === 'user')
+      turns.set(event.agent, { turn: event.turn, assignment, direct })
     }
     return decision
   })
@@ -115,6 +117,10 @@ export function registerCircuitEvidence(ctx, { projectState, bindings, runtime, 
       && ready.binding === bindings.currentSession(agent.id)) {
       yield* textChunks(ready.text, 0)
       yield { type: 'finish', reason: { kind: 'stop' } }
+      return
+    }
+    if (state?.direct && !ready) {
+      yield* next()
       return
     }
     let tools = false

@@ -472,6 +472,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## HOME 电路理解的答案证据约束
 
+升级时保留 `subagent/prepare-owner-prompt` 与 RedPCB 的 `registerProjectPromptRecovery`，重建 Host 并重启 HOME。不先打开旧主控，直接在原工程侧栏发送普通问候，核对消息只出现一次且回复留在侧栏。已归档的工程不自动恢复。原只读任务的写入限制仍有效，主控委派的报告仍由 Host 核验。
+
 原生独占部署在 HOME 和 RedECAD 的 `r_red_agent_plugin` 中启用 `exclusive.enabled`，同步 `exclusive.py`、入口及 HOME/PCB 面板模块，两端复制同一份 WebView 发布产物。保留原 AI 插件容器依赖，接管后销毁原页面，不卸载后台服务。失败保留 RedAgent 状态提示。手动打开已有 PCB 时按文件路径读取既有受管路由，无路由则使用独立入口，不能视为受管任务已创建。升级后运行原生离线测试并分别核对 HOME 页面、PCB 页面与真实 MCP 身份。回退时关闭原生程序，移除独占标记并重启，或恢复两端备份。
 
 主控使用 `rededa_project(action=circuit-evidence)` 将已有工程交给受管工程师进行只读分析。工程师提交 `rededa_submit_circuit_report` 后，Host 通过原能力运行时核验关键连接并生成最终文本。正文中的工程含义均标为未核验推断，空报告不能作为电路理解成功。该任务禁止改板和本地写入，恢复后工程归属未核验时仍保留只读和正文过滤限制。普通 create/open 任务保持原有行为。
