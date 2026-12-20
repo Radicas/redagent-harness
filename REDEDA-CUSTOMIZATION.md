@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+人工板引脚级对照使用 [P0–P2 诊断器](integrations/redpcb-host/experiments/routing-diagnostics.mjs)和人工 IPC-356/坐标，逐脚对齐后比较代理飞线，不接受仅由器件包围盒估算的引脚位置。用 [layout-compare](integrations/redpcb-host/experiments/layout-compare.mjs) 生成相同几何比例的并排图和交叉热点。测试 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs` 与布局回归套件，并检查报告与图。代理交叉数不是 DRC 结果；输入版本或脚号映射不一致时不得生成评分。
+
 人工板引脚级对照使用 [P0–P2 诊断器](integrations/redpcb-host/experiments/routing-diagnostics.mjs)和人工 IPC-356/坐标，逐脚对齐后比较代理飞线，不接受仅由器件包围盒估算的引脚位置。测试 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs` 与布局回归套件，并检查报告和热点图。代理交叉数不是 DRC 结果；输入版本或脚号映射不一致时不得生成评分。
 
 恢复 [V2 分区求解](integrations/redpcb-host/experiments/placement-v2.mjs)和[占位预览](integrations/redpcb-host/experiments/placement-preview.mjs)后，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)用 `preview-v2` 比较多种尺寸。运行 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs`，检查 270° 非对称包围盒、重复通道、同网焊盘及障碍保护。目标框和排除铜区只用于离线评审，不作为实际写入回执。

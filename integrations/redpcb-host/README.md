@@ -30,7 +30,7 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
-P0–P2 的[人工与算法对照](experiments/layout-diff.mjs)需要同源人工 `placements.txt`、V2 候选坐标、冻结分组、同版网表引脚记录及 IPC-356 文件。用[诊断器](experiments/routing-diagnostics.mjs)将 IPC 焊盘中心按 footprint origin、旋转和镜像变换到两套坐标，建立每网最小生成树，并统计严格线段相交和长网。该数只比较候选拓扑，不是布线器、DRC 或可布通结论。核对[报告生成器](experiments/p0-p2-report.mjs)中的 457 脚、15 个 NC、4 个无钻孔机械脚警告后，生成摘要和[热点图](experiments/p0-p2-review.mjs)。脚位缺失、版本不一、重复、脚号不能映射或输入文件改变时停止评估。
+P0–P2 的[人工与算法对照](experiments/layout-diff.mjs)需要同源人工 `placements.txt`、V2 候选坐标、冻结分组、同版网表引脚记录及 IPC-356 文件。用[诊断器](experiments/routing-diagnostics.mjs)将 IPC 焊盘中心按 footprint origin、旋转和镜像变换到两套坐标，建立每网欧氏距离最小生成树，并统计严格线段相交和树长。该数只比较候选拓扑，不是布线器、DRC 或可布通结论。核对[报告生成器](experiments/p0-p2-report.mjs)中的 457 脚、15 个 NC、4 个无钻孔机械脚警告后，生成摘要；用[对照图工具](experiments/layout-compare.mjs)标示热点。脚位缺失、版本不一、重复、脚号不能映射或输入文件改变时停止评估。
 
 V2 是离线方案比较，不写板。使用下述 V1 输入及同源 `plan.json`，在新实验目录增加 `concept.json`，例如 `{"sizesMm":[[110,80],[115,85],[120,85],[120,90],[125,90],[130,95]]}`。运行 `node integrations/redpcb-host/experiments/placement-trial.mjs <目录> <分组文件> preview-v2`，读取 `V2-preview.svg`、`V2-concept.json` 和 `V2-concept.txt`。只缩小原矩形，保留原点和顶层。默认保留障碍；仅当评审明确假定移除唯一的顶层铜区时，在配置中加入 `excludeObstacleForPreview`，值必须与该障碍的 `layer`、`box` 完全一致。预览既不修改铜皮也不改变实际板框，禁止直接向原板导入坐标。
 
