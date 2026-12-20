@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V3 只在 `.tmp` 离线副本中微调 V2 的 47 个指定位号。先完成下述 P0–P2 核验，再从 `.tmp` 运行 `node ../integrations/redpcb-host/experiments/placement-v3-review.mjs Power-V2-final groups-frozen.json p0-pads-80125da4/manual.ipc356 placed-check-8d41440e/placements.txt Power-V2-final/V2-concept.json Power-V3-preview/v3-fixed.json Power-V3-preview/v3-fixed.svg`。输出目录须已存在，复跑时换用两个新文件名。脚本沿用 V2 的矩形、顶层及排除指定铜区的预览假设，人工板和 V2 交叉数须为 63 和 270。两轮搜索按同一 IPC 代理和 240 mil 阻容中心对齐容差评分，另报 60 mil 对齐数。检查目标值不升、间距与板框无违规，再比较严格交叉和全部入选网络的欧氏 MST 总长；结果不代表实际布线或 DRC，不导入 PCB。
+
 P0–P2 的[人工与算法对照](experiments/layout-diff.mjs)需要同源人工 `placements.txt`、V2 候选坐标、冻结分组、同版网表引脚记录及 IPC-356 文件。用[诊断器](experiments/routing-diagnostics.mjs)将 IPC 焊盘中心按 footprint origin、旋转和镜像变换到两套坐标，建立每网欧氏距离最小生成树，并统计严格线段相交和树长。该数只比较候选拓扑，不是布线器、DRC 或可布通结论。核对[报告生成器](experiments/p0-p2-report.mjs)中的 457 脚、15 个 NC、4 个无钻孔机械脚警告后，生成摘要；用[对照图工具](experiments/layout-compare.mjs)标示热点。脚位缺失、版本不一、重复、脚号不能映射或输入文件改变时停止评估。
 
 V2 是离线方案比较，不写板。使用下述 V1 输入及同源 `plan.json`，在新实验目录增加 `concept.json`，例如 `{"sizesMm":[[110,80],[115,85],[120,85],[120,90],[125,90],[130,95]]}`。运行 `node integrations/redpcb-host/experiments/placement-trial.mjs <目录> <分组文件> preview-v2`，读取 `V2-preview.svg`、`V2-concept.json` 和 `V2-concept.txt`。只缩小原矩形，保留原点和顶层。默认保留障碍；仅当评审明确假定移除唯一的顶层铜区时，在配置中加入 `excludeObstacleForPreview`，值必须与该障碍的 `layer`、`box` 完全一致。预览既不修改铜皮也不改变实际板框，禁止直接向原板导入坐标。

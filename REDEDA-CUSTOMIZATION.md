@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+恢复 [V3 离线求解器](integrations/redpcb-host/experiments/placement-v3.mjs)及[评审脚本](integrations/redpcb-host/experiments/placement-v3-review.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement-v3.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)用同源副本复核两轮受限搜索。仅比较布局代理，不连接编辑器、不布线、不写板。
+
 人工板引脚级对照使用 [P0–P2 诊断器](integrations/redpcb-host/experiments/routing-diagnostics.mjs)和人工 IPC-356/坐标，逐脚对齐后比较代理飞线，不接受仅由器件包围盒估算的引脚位置。用 [layout-compare](integrations/redpcb-host/experiments/layout-compare.mjs) 生成相同几何比例的并排图和交叉热点。测试 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs` 与布局回归套件，并检查报告与图。代理交叉数不是 DRC 结果；输入版本或脚号映射不一致时不得生成评分。
 
 人工板引脚级对照使用 [P0–P2 诊断器](integrations/redpcb-host/experiments/routing-diagnostics.mjs)和人工 IPC-356/坐标，逐脚对齐后比较代理飞线，不接受仅由器件包围盒估算的引脚位置。测试 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs` 与布局回归套件，并检查报告和热点图。代理交叉数不是 DRC 结果；输入版本或脚号映射不一致时不得生成评分。
