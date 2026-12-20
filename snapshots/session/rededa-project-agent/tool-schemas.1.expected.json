@@ -1577,7 +1577,8 @@
                         "module",
                         "brief",
                         "checkEvidence",
-                        "reportEvidence"
+                        "reportEvidence",
+                        "layoutGroups"
                       ]
                     },
                     "claims": {
@@ -1707,7 +1708,7 @@
                     "operation"
                   ],
                   "additionalProperties": false,
-                  "description": "project-snapshot: 只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接；reportEvidence 逐项生成连接核验报告，均不核验功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。"
+                  "description": "project-snapshot: 只读快照：capture 新建，capturing 用 continue 和 snapshotId 续采。同编号：layoutGroups 分页查看布局分组候选或加 refdes 查单件，不授权移动；anchors 选锚点；分析电路先 brief 加 refdes，按需查 module、component、branches、neighbors，checkEvidence 核对连接；reportEvidence 逐项生成连接核验报告，均不核验功能。componentRoles/netRoles 查角色，repeats 找重复支路，trace 从 refdes 到 target，net 用 name，region 用板单位 box。改板后重采。"
                 },
                 {
                   "type": "object",

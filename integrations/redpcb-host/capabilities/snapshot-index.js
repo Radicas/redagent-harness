@@ -4,6 +4,7 @@ import { circuitRoles } from './circuit-roles.js'
 import { evidenceReport } from './evidence-report.js'
 import { moduleCandidates } from './module-candidates.js'
 import { repeatedBranches } from './repeated-branches.js'
+import { layoutGroups } from './layout-groups.js'
 
 const pageSize = 20
 const point = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
@@ -14,9 +15,10 @@ const intersects = ([a, b], [c, d]) => a[0] <= d[0] && a[1] <= d[1] && b[0] >= c
 
 /**
  * @param data - One validated capture with unique reference designators and net names.
+ * @param schematic - Optional logical drawing evidence for the same capture.
  * @returns A synchronous query over detached fields, with at most 20 rows per response.
  */
-export function indexSnapshot(data) {
+export function indexSnapshot(data, schematic) {
   const { designName, units, accuracy } = data
   const meta = { designName, units, accuracy, snapshotAtomic: false }
   const components = data.components.map(({ name, position, side, rotation, footprint, bbox, locatable }) =>
@@ -24,7 +26,7 @@ export function indexSnapshot(data) {
   const pins = data.pins.map(({ refdes, net, bbox, locked }) => ({ refdes, net, bbox: copyBox(bbox), locked }))
   const shapes = data.shapes.map(({ subclass, net, bbox, locked }) => ({ subclass, net, bbox: copyBox(bbox), locked }))
   const graph = circuitGraph(components, pins, data.nets)
-  let roles, modules
+  let roles, modules, groups
   const { byRef, members, nets, noNetName } = graph
   const edges = data.loops?.flatMap((loop, ring) => loop.map(edge => ({ ring, edge: edge.slice() })))
   const summary = { boardLoops: data.loops?.length ?? null, placementBounds: copyBox(data.placementBounds), components: components.length, nets: nets.length, pins: pins.length,
@@ -41,6 +43,15 @@ export function indexSnapshot(data) {
     const page = (rows, extra) => respond(rows.slice(offset, offset + pageSize), rows.length, extra)
 
     if (operation === 'summary') return structuredClone({ ...result, ...summary })
+    if (operation === 'layoutGroups') {
+      roles ??= circuitRoles(graph)
+      modules ??= moduleCandidates(graph, roles)
+      groups ??= layoutGroups(graph, roles, modules, schematic)
+      const { items, ...stats } = groups
+      if (refdes === undefined) return page(items, stats)
+      const row = items.find(item => item.refdes === refdes)
+      return row ? page([row], stats) : missing
+    }
     if (operation === 'componentRoles' || operation === 'netRoles') {
       roles ??= circuitRoles(graph)
       return { ...meta, ...roles.query(input, page) }

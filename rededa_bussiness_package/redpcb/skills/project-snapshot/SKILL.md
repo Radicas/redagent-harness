@@ -5,6 +5,8 @@ description: 只读采集当前 PCB 的器件、引脚、网络、放置外接�
 
 # 工程快照
 
+布局分组用 `operation: layoutGroups` 和 `snapshotId`。不传位号时按 `nextOffset` 翻页，传 `refdes` 时只查该器件，不带 `offset`。`anchor` 是核心或接口，`strong` 优先紧凑复核，`weak` 允许分散，`shared` 不独占分配，`unresolved` 暂不分配。相同非空 `family` 表示重复拓扑候选，不是整组复制许可。`hint` 是图纸邻近线索，`localRC` 仅说明局部阻容共网。说明证据和冲突，不把置信等级当作概率，不据此移动器件。
+
 分析电路时先看采集结果的 `schematic`。若 `status=available`，用 `component` 加 `refdes` 和同一 `snapshotId` 查询目标器件。`designValue` 是设计标注，`libraryPart` 是库名，不代表采购选型。`logicalPins` 是原理图引脚，每页 20 条，用 `nextPinOffset` 传给 `offset`，不与 PCB 引脚按行配对。`placement` 和 `nearby` 为图纸坐标及最多八个同页同网近邻，不是 PCB 距离、归属或移动许可。遇到 `issues` 报告差异；缺少原理图、`source_error` 或 `alignment_failed` 时只用 PCB 事实。提交连接时从已知锚点出发，勿以电容作为锚点。
 
 只问数量和面别时用 `layout-overview`。需要反复查同一版器件、网络或区域时，自主工程师用 `rededa_execute_capability`，skill 为 `project-snapshot`，以下为 input。

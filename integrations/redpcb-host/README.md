@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+`project-snapshot` 的 `layoutGroups` 返回只读布局候选，每页 20 个位号，可按 `refdes` 单查。核心与接口单列；只与单个非接口核心有局部关联、且同页同网近邻支持的阻容优先紧凑复核，其余单一局部候选为弱关联。跨核心、跨接口或仅供电对的器件不独占分配，`hint` 仅表示最多八个同页近邻中唯一的非接口候选。冲突、测试点、机械孔和证据不足者待确认。重复族沿用局部拓扑比较，不表示所有外围都可以复制。分组不使用 PCB 位置，置信等级只表示规则证据强弱，不预测物理距离。
+
+先合并同一快照各页的 `items`，保留 `snapshotId`、`capturedAt`、`distribution` 和 `families`。再运行 `node integrations/redpcb-host/experiments/layout-review.mjs groups.json placements.txt review.html`，使用独立导出的 RedPCB MILS 坐标，输出到新文件。距离为器件原点投影距离，不校验焊盘、回路、可移动性或真实归属。
+
 [原理图对齐](capabilities/schematic-alignment.js)的 `alignSchematic(files, board)` 接受 Capture 单分段导出的无引号坐标 CSV、PST 器件表、库、网表及可选导出日志（依次为 `placements`、`parts`、`chips`、`nets`、`log` 文本），与 `captureSnapshot` 返回的历史数据按位号和每网引脚数量对账。本格式的 NC 表示未连接。`profile(ref)` 保留原始封装、页坐标和逻辑引脚，不证明物理焊盘映射。`bom` 按库定义分组，`designValue` 为设计值，`libraryPart` 仅为库名，不是采购确认。封装名忽略大小写，但不据此确认几何等价。
 
 `conflicts` 中的 `pending` 表示缺少器件表或 PCB 记录，不代表未装配。日志中 ORCAP-36038 警告与位号、引脚和导出网络一致时，标记为“电气设计冲突”，保留网络与日志行号，不修改设计。无法对应的该类警告列入 `unmatchedWarnings`；`logChecked` 为 false 时未检查日志。对齐结果不授权布局或接线。
