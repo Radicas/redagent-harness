@@ -4,9 +4,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { captureSnapshot } from '../capabilities/snapshot-capture.js'
 import { extract, solve, evaluate } from './placement-solver.mjs'
+import { compareFrames, measure } from './placement-v2.mjs'
+import { layoutPreview } from './placement-preview.mjs'
 
 const [folder, groupFile, mode] = process.argv.slice(2)
-assert.ok(folder && groupFile && ['solve','verify'].includes(mode))
+assert.ok(folder && groupFile && ['solve','verify','preview-v2'].includes(mode))
 const read = name => readFileSync(`${folder}/${name}`, 'utf8')
 const save = (name, text) => writeFileSync(`${folder}/${name}`, text, { flag: 'wx' })
 const digest = name => createHash('sha256').update(readFileSync(`${folder}/${name}`)).digest('hex')
@@ -46,8 +48,7 @@ for(const p of baseline){
   const c=data.components.find(c=>c.name===p.ref)
   assert.ok(Math.abs(c.position[0]-p.x)<0.051&&Math.abs(c.position[1]-p.y)<0.051&&c.rotation===p.angle,p.ref)
 }
-if(mode==='solve'){
-  const result=solve(model)
+function coordinates(result,geometry){
   const table=new Map(result.placements.map(p=>[p.ref,p]))
   const output=original.split(/\r?\n/).map(line=>{
     if(!line.trim()||/^(#|UUNITS = MILS)/.test(line))return line
@@ -55,8 +56,34 @@ if(mode==='solve'){
     for(const [i,v] of [[1,p.x.toFixed(1)],[2,p.y.toFixed(1)],[3,String(p.angle)]])fields[i]=v.padStart(fields[i].length-1)+' '
     return fields.join('/')
   }).join('\r\n')
-  assert.deepEqual(evaluate(model,parse(output)).violations,[])
-  save('candidate.txt',output)
+  assert.deepEqual(evaluate(geometry,parse(output)).violations,[])
+  return output
+}
+if(mode==='preview-v2'){
+  const options=JSON.parse(read('concept.json'))
+  const excluded=options.excludeObstacleForPreview
+  if(excluded){
+    assert.equal(excluded.layer,'ETCH/TOP')
+    assert.deepEqual(model.obstacles.filter(s=>s.layer===excluded.layer),[excluded])
+  }
+  const trial={...model,obstacles:model.obstacles.filter(s=>s.layer!==excluded?.layer)}
+  const comparison=compareFrames(trial,options.sizesMm)
+  assert.ok(comparison.best,JSON.stringify(comparison.trials))
+  const best=comparison.best
+  const baselinePlan=JSON.parse(read('plan.json'))
+  assert.equal(baselinePlan.sourceHash,groups.boardHash)
+  const baselineMetrics=measure(model,baselinePlan.placements)
+  assert.equal(baselineMetrics.violations.length,0)
+  const report={sourceHash:groups.boardHash,groupSnapshot:groups.snapshotId,units:data.units,rules,options,
+    obstacles:trial.obstacles,baselineMetrics,...comparison}
+  const output=coordinates(best,{...trial,frame:best.frame})
+  save('V2-preview.svg',layoutPreview(report,model.parts))
+  save('V2-concept.json',JSON.stringify(report,null,2)+'\n')
+  save('V2-concept.txt',output)
+  console.log(best.w,best.h,best.metrics)
+}else if(mode==='solve'){
+  const result=solve(model)
+  save('candidate.txt',coordinates(result,model))
   save('plan.json',JSON.stringify({sourceHash:groups.boardHash,groupSnapshot:groups.snapshotId,units:data.units,rules,frame:model.frame,obstacles:model.obstacles,...result},null,2)+'\n')
   console.log(result.initial,result.final,result.history,result.provisional)
 }else{

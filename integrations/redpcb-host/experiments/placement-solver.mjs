@@ -67,15 +67,18 @@ export function extract(board,groups,rules) {
   return {frame,parts,nets,links,obstacles,rules}
 }
 
-function pose(part,x,y,angle){
+/** Transform the asymmetric envelope about the footprint origin for both search and verification. */
+export function pose(part,x,y,angle){
   const [l,b,r,t]=part.box
   const box=bounds([rotate([l,b],angle),rotate([r,t],angle)]).map((v,i)=>v+(i%2?y:x))
   return {ref:part.ref,x,y,angle,side:'top',box,mid:center(box)}
 }
-function padXY(pad,pos){const [x,y]=rotate(pad.point,pos.angle);return [x+pos.x,y+pos.y]}
+/** Locate a pad center in board coordinates after an orthogonal rotation. */
+export function padXY(pad,pos){const [x,y]=rotate(pad.point,pos.angle);return [x+pos.x,y+pos.y]}
 function span(points){if(points.length<2)return 0;const [l,b,r,t]=bounds(points);return r-l+t-b}
 const weight = pads => pads.length>8?0.1:1
-function legal(data,p){
+/** Return the violated boundary rule, if any. */
+export function legal(data,p){
   const [l,b,r,t]=data.frame,[x,y,u,v]=p.box,{gap,edge}=data.rules
   if(x<l+edge||y<b+edge||u>r-edge||v>t-edge)return 'edge'
   if(data.obstacles.some(s=>close(s.box,p.box,gap)))return 'obstacle'
@@ -105,8 +108,8 @@ export function evaluate(data,placements){
   return {violations,hpwl,score}
 }
 
-// The cost of the moving part's incident nets differs from the full score by a constant.
-function costOf(data,part,placed){
+/** Score incident nets and group links relative to already placed neighbors. */
+export function costOf(data,part,placed){
   const terms=[...part.nets].map(net=>{
     const pads=data.nets.get(net),fixed=pads.filter(p=>placed.has(p.ref)).map(p=>padXY(p,placed.get(p.ref)))
     if(!fixed.length)return null

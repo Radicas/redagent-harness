@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+V2 是离线方案比较，不写板。使用下述 V1 输入及同源 `plan.json`，在新实验目录增加 `concept.json`，例如 `{"sizesMm":[[110,80],[115,85],[120,85],[120,90],[125,90],[130,95]]}`。运行 `node integrations/redpcb-host/experiments/placement-trial.mjs <目录> <分组文件> preview-v2`，读取 `V2-preview.svg`、`V2-concept.json` 和 `V2-concept.txt`。只缩小原矩形，保留原点和顶层。默认保留障碍；仅当评审明确假定移除唯一的顶层铜区时，在配置中加入 `excludeObstacleForPreview`，值必须与该障碍的 `layer`、`box` 完全一致。预览既不修改铜皮也不改变实际板框，禁止直接向原板导入坐标。
+
+电源板试验按角色设置暂定功能区域，使用相同的封装原点旋转几何做搜索和复核。局部重复族只匹配唯一封装与角色；电容只在两个网络各有唯一目标焊盘时计算焊盘距离。评分越低越好，综合加权连线和关联距离、占位率与试验目标 38% 的偏差、4×3 分区密度差、局部峰值、阻容排列、重复偏差及测试点行数。阻容对齐指 260 mil 曼哈顿距离内有同轴向、占位中心横或纵偏差不超过 1 mil 的另一阻容。HPWL 不等于布线长度。几何失败的方案不参与排名；孔位与接口朝向未获机械确认，图纸关联不证明电气归属。
+
 独立副本上的[自动布局实验](experiments/placement-trial.mjs)不注册工程师写板工具。先准备同源 `input.rpcb`、原点模式导出的 `original.txt`、含 `observed` 双遍采集及 `components` 锁定记录的 `source.json`，以及带 `boardHash` 的冻结分组。执行 `node integrations/redpcb-host/experiments/placement-trial.mjs <目录> <分组文件> solve`。仅支持单矩形、顶层、未锁定且可唯一识别占位框的板外器件。试验间隔 15 mil、板边 40 mil；将已有板内图形外框保守避让，孔位和接口位置暂定，按焊盘半周长和分组距离优化。没有机械确认、布线或完整 DRC。
 
 仅在明确授权的隔离副本上，使用新输出名和封装原点模式。已放在板外的器件用 `plctxt -r -m trial.rpcb candidate.rpcb candidate.txt`，仅 `-r` 会跳过已有位置。核对导入日志后用 `plctxt candidate.rpcb check.rpcb readback.txt` 导出，再将上述命令的 `solve` 换为 `verify`。每个位号、封装、角度、坐标和面别必须一致，失败不重发。不得覆盖输入或将该流程用于原工程。
