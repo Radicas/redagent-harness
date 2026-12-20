@@ -19,6 +19,26 @@
   { "id": "silkscreen-check", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/silkscreen-check/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "start-environment", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/start-environment/SKILL.md", "requires": [], "methodVersion": 1 },
   { "id": "zoom-fit", "kind": "skill", "lifecycle": "product", "userInvocable": true, "entry": "skills/zoom-fit/SKILL.md", "requires": [] },
+  { "id": "plan-component-layout", "kind": "skill", "lifecycle": "development", "userInvocable": false, "entry": "skills/plan-component-layout/SKILL.md", "requires": [] },
+  { "id": "review-component-layout", "kind": "skill", "lifecycle": "development", "userInvocable": false, "entry": "skills/review-component-layout/SKILL.md", "requires": [] },
+  {
+    "id": "pcb-auto-layout",
+    "kind": "scenario",
+    "lifecycle": "development",
+    "userInvocable": false,
+    "entry": "bussiness/自动布局实验/SKILL.md",
+    "requires": [
+      "start-environment",
+      "draw-rectangle-outline",
+      "import-netlist",
+      "place-components",
+      "project-snapshot",
+      "plan-component-layout",
+      "review-component-layout",
+      "save-pcb",
+      "zoom-fit"
+    ]
+  },
   {
     "id": "pcb-min-loop",
     "kind": "scenario",

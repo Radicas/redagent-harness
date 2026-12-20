@@ -464,6 +464,10 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。升级时保留两份材料并核对题号，不把问题或假设当作业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
 
+## 五步自动布局实验
+
+升级保留[五步场景](rededa_bussiness_package/redpcb/bussiness/自动布局实验/SKILL.md)、验收模板和开发目录中的 `pcb-auto-layout`、`plan-component-layout`、`review-component-layout`。运行 `node --test integrations/redpcb-host/tests/skill-catalog.test.mjs`，确认仅开发目录可读，原 17 步场景仍独立。目录注册不等于 HOME 派发或批量写板授权。
+
 ## 只读布局分组
 
 另有[独立副本布局试验](integrations/redpcb-host/experiments/placement-trial.mjs)，不改变 HOME 只读权限。升级保留求解器和验证脚本，运行 `node --test integrations/redpcb-host/tests/placement-solver.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)在授权副本复核添加和移动模式以及独立坐标读回。安装孔和接口须另行确认，几何检查不能替代 DRC。

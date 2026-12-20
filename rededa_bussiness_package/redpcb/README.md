@@ -30,6 +30,10 @@ RedPCB 业务包让 Agent 在一个已经核验绑定的 PCB 设计中执行声�
 
 最小闭环自主工程师优先按[器件坐标](skills/export-fpt-coordinates/SKILL.md)和 [PDF](skills/export-pdf/SKILL.md) 的 CLI 流程，在任务授权的保存成功后从同一设计快照导出。没有可用方法时由用户决定是否跳过独立步骤。跳过的项目不计入验收通过项。
 
+## 自动布局实验
+
+[五步场景](bussiness/自动布局实验/SKILL.md)复用就绪核验、画板框、导入网表和初放，随后按[布局规划](skills/plan-component-layout/SKILL.md)与[布局验收](skills/review-component-layout/SKILL.md)记录结果。使用[验收记录模板](bussiness/自动布局实验/验收记录模板.md)比较不同版本。开发目录可读取这些说明，但 HOME 尚未提供 `pcb-auto-layout` 派发入口和受管批量应用能力。不要改用最小闭环代跑。
+
 ## 执行最小闭环
 
 用户说“帮我执行一下最小闭环”时，按下面顺序处理：
