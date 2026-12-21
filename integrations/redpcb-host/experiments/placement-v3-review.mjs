@@ -23,7 +23,7 @@ export function createProxy(ipc, original) {
     const a = placement.angle*Math.PI/180
     return [placement.x+x*Math.cos(a)-y*Math.sin(a), placement.y+x*Math.sin(a)+y*Math.cos(a)]
   }
-  return function proxyFor(placements, {trace = false} = {}) {
+  return function proxyFor(placements, {trace = false, segments = false} = {}) {
     const details = trace ? {pads:[],hits:[]} : null
     const point = new Map(placements.map(p => [p.ref,p])), edges = [], longNets = []
     assert.equal(point.size, placements.length, 'Duplicate placement')
@@ -65,7 +65,7 @@ export function createProxy(ipc, original) {
         if (a.pair && b.pair) pairCrossings++
       }
     }
-    return {crossings, pairCrossings, edges:edges.length, treeMil, longNets, ...details}
+    return {crossings, pairCrossings, edges:edges.length, treeMil, longNets, ...details, ...(segments?{segments:edges}:{})}
   }
 }
 

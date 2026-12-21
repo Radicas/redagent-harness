@@ -1,4 +1,4 @@
-/** Rectangular single-side placement experiment. Never issues editor commands. */
+/** Rectangular top-side search and optional two-sided geometry checks. No editor commands. */
 import assert from 'node:assert/strict'
 
 const rotate = ([x,y], angle) => [[x,y],[-y,x],[-x,-y],[y,-x]][angle/90]
@@ -67,36 +67,66 @@ export function extract(board,groups,rules) {
   return {frame,parts,nets,links,obstacles,rules}
 }
 
-/** Transform the asymmetric envelope about the footprint origin for both search and verification. */
-export function pose(part,x,y,angle){
+const validSide = side => side==='top'||side==='bottom'
+const localXY = ([x,y],angle,side) => rotate([side==='bottom'?-x:x,y],angle)
+
+/** Reflect local X on the bottom before rotating about the footprint origin. */
+export function pose(part,x,y,angle,side='top'){
+  assert.ok(validSide(side) && angles.includes(angle))
   const [l,b,r,t]=part.box
-  const box=bounds([rotate([l,b],angle),rotate([r,t],angle)]).map((v,i)=>v+(i%2?y:x))
-  return {ref:part.ref,x,y,angle,side:'top',box,mid:center(box)}
+  const box=bounds([localXY([l,b],angle,side),localXY([r,t],angle,side)]).map((v,i)=>v+(i%2?y:x))
+  return {ref:part.ref,x,y,angle,side,box,mid:center(box)}
 }
 /** Locate a pad center in board coordinates after an orthogonal rotation. */
-export function padXY(pad,pos){const [x,y]=rotate(pad.point,pos.angle);return [x+pos.x,y+pos.y]}
+export function padXY(pad,pos){const [x,y]=localXY(pad.point,pos.angle,pos.side);return [x+pos.x,y+pos.y]}
 function span(points){if(points.length<2)return 0;const [l,b,r,t]=bounds(points);return r-l+t-b}
 const weight = pads => pads.length>8?0.1:1
 /** Return the violated boundary rule, if any. */
-export function legal(data,p){
+export function legal(data,p,mountType){
   const [l,b,r,t]=data.frame,[x,y,u,v]=p.box,{gap,edge}=data.rules
   if(x<l+edge||y<b+edge||u>r-edge||v>t-edge)return 'edge'
-  if(data.obstacles.some(s=>close(s.box,p.box,gap)))return 'obstacle'
+  if(data.obstacles.some(s=>(mountType!=='smt'||!validSide(s.side)||s.side===p.side)&&close(s.box,p.box,gap)))return 'obstacle'
+}
+
+function sideCheck(data,{mode,start,rules}) {
+  assert.ok(['top_only','bottom_only','fixed_side','dual_side'].includes(mode))
+  const index=new Map(start.map(p=>[p.ref,p]))
+  assert.ok(index.size===data.parts.size && start.length===index.size && rules instanceof Map)
+  return p=>{
+    const from=index.get(p.ref), policy=rules.get(p.ref), part=data.parts.get(p.ref)
+    assert.ok(from && validSide(from.side) && validSide(p.side),p.ref)
+    if(mode==='top_only') assert.equal(p.side,'top')
+    if(mode==='bottom_only') assert.equal(p.side,'bottom')
+    if(part.locked!==false) assert.ok(p.x===from.x && p.y===from.y && p.angle===from.angle && p.side===from.side,p.ref)
+    if(policy?.allowedSides!==undefined) assert.ok(Array.isArray(policy.allowedSides) && policy.allowedSides.every(validSide) && policy.allowedSides.includes(p.side),p.ref)
+    if(from.side!==p.side) assert.ok(mode!=='fixed_side' && policy?.flipAllowed===true &&
+      (policy.fixedSide===false || policy.fixedSide===undefined) && policy.mountType==='smt' && policy.allowedSides?.includes(p.side),p.ref)
+    return policy
+  }
 }
 
 /**
  * @param data - Extracted trial constraints.
  * @param placements - Complete candidate or independent editor readback.
+ * @param options - Optional mode, complete starting poses and per-ref rules. Without options only top poses are valid.
  * @returns Clearance violations and estimated pin-center half-perimeter wire length in mils.
  */
-export function evaluate(data,placements){
+export function evaluate(data,placements,options){
   assert.equal(placements.length,data.parts.size)
   const positions=new Map(),violations=[]
-  for(const {ref,x,y,angle,side} of placements){
-    assert.ok(!positions.has(ref)&&data.parts.has(ref)&&Number.isFinite(x)&&Number.isFinite(y)&&angles.includes(angle)&&side==='top')
-    const p=pose(data.parts.get(ref),x,y,angle),kind=legal(data,p)
+  const check=options && sideCheck(data,options), projected=new Set()
+  for(const row of placements){
+    const {ref,x,y,angle,side}=row
+    assert.ok(!positions.has(ref)&&data.parts.has(ref)&&Number.isFinite(x)&&Number.isFinite(y)&&angles.includes(angle))
+    if(!check) assert.equal(side,'top')
+    const policy=check?.(row)
+    if(policy?.mountType==='smt' && policy.allowProjection===true) projected.add(ref)
+    const p=pose(data.parts.get(ref),x,y,angle,side),kind=legal(data,p,policy?.mountType)
     if(kind)violations.push({ref,kind})
-    for(const q of positions.values())if(close(p.box,q.box,data.rules.gap))violations.push({ref,other:q.ref,kind:'overlap'})
+    for(const q of positions.values()){
+      if(p.side!==q.side && projected.has(ref) && projected.has(q.ref))continue
+      if(close(p.box,q.box,data.rules.gap))violations.push({ref,other:q.ref,kind:'overlap'})
+    }
     positions.set(ref,p)
   }
   let hpwl=0,score=0

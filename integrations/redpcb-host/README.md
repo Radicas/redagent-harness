@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V4.2 从 `.tmp` 运行 `node ../integrations/redpcb-host/experiments/placement-v42-review.mjs Power-V42-final`，复跑换新目录名。使用下述 V4.1 冻结结果，查看 `Manual-sides.svg`（两面同为顶视）和 `V42-report.json`。按本板 IPC 的 A01/A04 和 A00 区分表面与通孔，保留 2–24 脚网络投影树，分列跨面 SMT 边、含通孔边和测试点贡献。占位面积是包围框面积之和，不等于可用面积；跨面边数不是过孔数。
+
+几何评估 `evaluate` 默认仍只接受顶面。显式传入 `{mode,start,rules}` 时，`start` 是完整起点，`rules` 按位号索引；`top_only`、`bottom_only`、`fixed_side`、`dual_side` 分别约束目标面或保留原面。翻面要求明确解锁、SMT、非固定面、`flipAllowed: true` 且 `allowedSides` 包含目标面。只有双方均为 SMT 且各自设置 `allowProjection: true`，才允许异面投影重叠。未标面的障碍默认两面生效。该接口只校验候选，不自动选择放置面；既有搜索仍为顶面。
+
 Power V4.1 从 `.tmp` 运行 `node ../integrations/redpcb-host/experiments/placement-v41-review.mjs Power-V41-final`，复跑须换新输出目录。输入为下述 V4 冻结报告 `Power-V4-preview/V4-report.json` 及其依赖。只比较原允许名单内的单件与附近双件候选，包括同面同网焊盘相对位置引导的试探。距 V3、V4 起点分别不得超过 160 mil。两类最优动作位号不重复时再联合复核一次，不放宽前一步保护指标。查看 `V41-report.json` 的 `counts`（去重后首个拒绝原因或改善，不含联合复核）、`second`（第二热点证据）、`removed` 和 `added`（交叉焊盘对差集）。`V41-compare.svg` 两图分别排名，固定原热点请看报告的 `centers` 和 `windows`。结果不代表电气验收或布线能力。
 
 Power V4 需要下述 V3 和 P3 冻结结果。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v4-review.mjs Power-V4-preview` 和 `node ../integrations/redpcb-host/experiments/placement-v4-views.mjs Power-V4-preview`，复跑时两条命令使用同一新目录名。检查 `V4-report.json` 和五张 SVG。仅从 V3 前三个热点及相邻一圈的交叉端点选取至多 20 个可编辑、未锁定、分组明确且无冲突的双脚贴片电阻，搜索两轮，距起点不超过 160 mil。逐步核对原中心格及九格、全局最大单格及九格、交叉总数、树长、需求峰值、P95 和 V2 口径对齐数。其他网格可能局部增加；人工板仅作对照。沿用 V3 的铜区排除假设，不核验电气或制造规则，不写板。
