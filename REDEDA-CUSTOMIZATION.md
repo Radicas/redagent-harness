@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+恢复 [V4 局部求解](integrations/redpcb-host/experiments/placement-v4.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v4-review.mjs)和[对照图](integrations/redpcb-host/experiments/placement-v4-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement-v4.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)复核 V3 基准、热点及冻结器件。结果仅供离线评审，不作为布线或写板授权。
+
 恢复 [P3 需求热力图](integrations/redpcb-host/experiments/placement-p3.mjs)和 V3 评审脚本后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement-p3.test.mjs ../integrations/redpcb-host/tests/placement-v3.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)复核人工板、V2、V3 交叉数 63、270、250，勿把需求密度当作布线容量。
 
 恢复 [V3 离线求解器](integrations/redpcb-host/experiments/placement-v3.mjs)及[评审脚本](integrations/redpcb-host/experiments/placement-v3-review.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement-v3.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)用同源副本复核两轮受限搜索。仅比较布局代理，不连接编辑器、不布线、不写板。
