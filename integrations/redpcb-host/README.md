@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V4.3 / V4.4 使用下述 V4.2 及前序冻结结果。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v44-review.mjs Power-V44-checked` 和 `node ../integrations/redpcb-host/experiments/placement-v44-views.mjs Power-V44-checked`，复跑用同一新目录名。`V43-space.json` 分列 100 mil 网格原点采样、18 件阻容和 68 个测试点独立原位翻面的假设结果。采样不是连续面积；未覆盖的网络和单件试验不能用于推断批量收益。
+
+`V44-report.json` 比较 R2、R40、R41 在 V4.1 原点 160 mil 内的顶面与单件底面方案。仅试验两脚均在代理覆盖范围的已解锁普通电阻，未开放异面占位重叠。受保护指标不退步且交叉或树长改善才保留候选；先比较交叉，再比较跨面树边、混合面网络、树长、最大九格及位移。顶面不劣时优先顶面，其他翻面方案待复核。不改写 PCB，不推断装配许可或过孔数量。
+
 Power V4.2 从 `.tmp` 运行 `node ../integrations/redpcb-host/experiments/placement-v42-review.mjs Power-V42-final`，复跑换新目录名。使用下述 V4.1 冻结结果，查看 `Manual-sides.svg`（两面同为顶视）和 `V42-report.json`。按本板 IPC 的 A01/A04 和 A00 区分表面与通孔，保留 2–24 脚网络投影树，分列跨面 SMT 边、含通孔边和测试点贡献。占位面积是包围框面积之和，不等于可用面积；跨面边数不是过孔数。
 
 几何评估 `evaluate` 默认仍只接受顶面。显式传入 `{mode,start,rules}` 时，`start` 是完整起点，`rules` 按位号索引；`top_only`、`bottom_only`、`fixed_side`、`dual_side` 分别约束目标面或保留原面。翻面要求明确解锁、SMT、非固定面、`flipAllowed: true` 且 `allowedSides` 包含目标面。只有双方均为 SMT 且各自设置 `allowProjection: true`，才允许异面投影重叠。未标面的障碍默认两面生效。该接口只校验候选，不自动选择放置面；既有搜索仍为顶面。

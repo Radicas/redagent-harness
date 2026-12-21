@@ -27,6 +27,13 @@ function shortlist(model,ipc,grid,targets) {
 export function metrics(model,placements,grid,trace,targets,input) {
   const m = measure(model,placements)
   assert.deepEqual(m.violations,[])
+  return {...windowMetrics(grid,targets),crossings:trace.crossings,treeMm:trace.treeMil*.0254,peak:grid.peak,p95:grid.p95,
+    aligned:m.alignedCount,probeRows:m.probeRows,travelMm:sum(placements.map((p,i)=>distance(p,input[i])))*.0254}
+}
+
+/** Fixed P3 centers and sliding 3×3 maxima, independent of the mounting side. */
+export function windowMetrics(grid,targets) {
+  assert.equal(grid.step,2.5)
   const windows = new Array(grid.cells.length).fill(0)
   for (const [i,c] of grid.cells.entries()) {
     if (!c.crossings) continue
@@ -35,11 +42,10 @@ export function metrics(model,placements,grid,trace,targets,input) {
       if (grid.cells[j] && near(c,grid.cells[j])) windows[j]+=c.crossings
     }
   }
-  return {crossings:trace.crossings,treeMm:trace.treeMil*.0254,peak:grid.peak,p95:grid.p95,
+  return {
     maxCell:grid.hotspots[0]?.crossings??0,maxWindow:Math.max(...windows),
     windows:targets.map(h=>windows[h.y/grid.step*grid.cols+h.x/grid.step]),
-    centers:targets.map(h=>grid.cells[h.y/grid.step*grid.cols+h.x/grid.step].crossings),
-    aligned:m.alignedCount,probeRows:m.probeRows,travelMm:sum(placements.map((p,i)=>distance(p,input[i])))*.0254}
+    centers:targets.map(h=>grid.cells[h.y/grid.step*grid.cols+h.x/grid.step].crossings)}
 }
 
 /** No improvement in a global total buys a regression in the protected local metrics. */
