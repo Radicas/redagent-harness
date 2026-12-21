@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V5.5 使用下述 V5.4 冻结报告。从 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v55-review.mjs Power-V55` 和 `node ../integrations/redpcb-host/experiments/placement-v55-views.mjs Power-V55`，复跑换同一新目录名。前者只做一次顶面重排：固定接口、机械件、通孔件、保护件和未决件，按模块与网络估计目标区域，重放置 5 个核心器件和 88 个普通阻容，保持 U3/U4 相对位移。两组共享起始投放，分别固定测试点或在原位置集合内对 66 个测试点做一对一分配，各执行一轮 V5.4 外围精修。分配代价为到最近同网非测试焊盘的距离，并非实际布线或治具约束。
+
+`V55-report.json` 的 `refinement.placements` 是试验坐标；`accepted` 为 false 时 `retained` 保留对应的 V5.4 起点。查看 `V55-compare.svg`、`V55-heat.svg` 及 `V55-fixed.svg`、`V55-matched.svg`。绘图命令另生成 `V55-probe-control.json`，在 V5.4 固定测试点方案上仅重配测试点，不执行全局重排或精修。拒绝的方案不得导入 PCB。
+
 Power V5.4 从下述 V5.3 保留的 V4.5 T 坐标独立比较外围阻容、测试点、联合三组方案。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v54-review.mjs Power-V54-final` 和 `node ../integrations/redpcb-host/experiments/placement-v54-views.mjs Power-V54-final`，复跑换同一新目录名。`V54-report.json` 按脚号保留 11 个相关网络和每步候选；`V54-compare.svg`、`V54-N424628.svg` 对照收益和测试点位移，`V54-elastic.svg` 与 `V54-joint.svg` 分别显示固定测试点和联合方案。
 
 仅在顶面试算 8 个外围阻容和 9 个指定测试点。阻容距起点不超过 160 mil；测试点保持原有行集合、方向及至少 80 mil 的中心距，可沿行远移或换行。联合方案另试同网阻容和测试点同时调整。逐步保护全板及热点指标、80 个入选网络各自树长、两路桥接距离、C31/C32 到对应 IC 的同网最近焊盘距离和大地网投影半周长。测试点条件来自样板，未核验治具、探针接触或制造规则，不作为写板授权。
