@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V5.2–5.3 使用下述 V5 冻结报告和 V4.5 T 坐标。从 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v53-review.mjs Power-V53` 和 `node ../integrations/redpcb-host/experiments/placement-v53-views.mjs Power-V53`，复跑换同一新目录名。`V52-regions.svg` 标出 U3 目标原点，U4 同步平移；`V53-tradeoffs.svg` 展示被拒试探点。按 80 mil 位移网格比较 U3/C31、U4/C32 四件整体平移和另带 R7/R8 的六件平移，只考察两核心同时靠近 J1 的位置。接口、测试点和其他器件固定。
+
+`V53-report.json` 的 `accepted` 为 null 时保留起点，`local` 和 `shortest` 仅用于诊断。两路 J1 桥接距离须合计缩短且各自不增加，输出侧分别检查 PULSE_OUT 与 N16414639、CHECK_OUT 与 N16415007 的树长和，并保护原全局指标及 GND_POWER 投影半周长。拒绝原因允许重叠。此实验不代表连续空间可行性，不写板。
+
 Power V5.0–5.1 只读重建模块。使用下述 V4.5 的 `Power-V45-checked/V45-report.json` 及前序输入，在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v5-review.mjs Power-V5` 和 `node ../integrations/redpcb-host/experiments/placement-v5-views.mjs Power-V5`，复跑换同一新目录名。`V5-report.json` 比较人工板、V2、A（V4.4 起点）和 T（V4.5 顶面对照）；查看 `V5-modules.svg`、`V5-topology.svg`、`V5-matrix.svg` 和 `V5-matrix.csv`。拓扑示意不代表板上坐标或移动许可。
 
 核心仅含锚点和强关联件；弱关联只进入扩展矩阵，共享、独立和未决件不独占归属。2–24 脚网络按现有名称规则单列电源和地，其余跨模块网络每网 1 分，均分给不同模块对。两脚共享阻容若分别连到两个核心，单列桥接证据，不短接网名、不加矩阵权重。最近焊盘距离、桥接两段合计、器件原点间距和全网 MST 是不同指标，不能相加。高扇出网络及单脚网络保留在清单，不计入矩阵。

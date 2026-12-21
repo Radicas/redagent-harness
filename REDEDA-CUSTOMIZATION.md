@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+恢复 [V5.2–5.3 通道区域搜索](integrations/redpcb-host/experiments/placement-v53.mjs)、[复核](integrations/redpcb-host/experiments/placement-v53-review.mjs)和[诊断图](integrations/redpcb-host/experiments/placement-v53-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对双通道相对位置和冻结器件，不将未通过验收的坐标作为新基准。
+
 恢复 [V5 模块分析](integrations/redpcb-host/experiments/placement-v5.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v5-review.mjs)及[图表](integrations/redpcb-host/experiments/placement-v5-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对 13 个锚点及核心、扩展两套矩阵，保留冲突和共享证据，不自动移动器件。
 
 恢复 [V4.5 分面对照](integrations/redpcb-host/experiments/placement-v45.mjs)、[复核](integrations/redpcb-host/experiments/placement-v45-review.mjs)、[图表](integrations/redpcb-host/experiments/placement-v45-views.mjs)及成对投影、IPC 大网络统计后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)复核六组结果。不得将离线投影假设作为实际翻面或写板许可。
