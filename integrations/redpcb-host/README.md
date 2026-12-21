@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V5.4 从下述 V5.3 保留的 V4.5 T 坐标独立比较外围阻容、测试点、联合三组方案。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v54-review.mjs Power-V54-final` 和 `node ../integrations/redpcb-host/experiments/placement-v54-views.mjs Power-V54-final`，复跑换同一新目录名。`V54-report.json` 按脚号保留 11 个相关网络和每步候选；`V54-compare.svg`、`V54-N424628.svg` 对照收益和测试点位移，`V54-elastic.svg` 与 `V54-joint.svg` 分别显示固定测试点和联合方案。
+
+仅在顶面试算 8 个外围阻容和 9 个指定测试点。阻容距起点不超过 160 mil；测试点保持原有行集合、方向及至少 80 mil 的中心距，可沿行远移或换行。联合方案另试同网阻容和测试点同时调整。逐步保护全板及热点指标、80 个入选网络各自树长、两路桥接距离、C31/C32 到对应 IC 的同网最近焊盘距离和大地网投影半周长。测试点条件来自样板，未核验治具、探针接触或制造规则，不作为写板授权。
+
 Power V5.2–5.3 使用下述 V5 冻结报告和 V4.5 T 坐标。从 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v53-review.mjs Power-V53` 和 `node ../integrations/redpcb-host/experiments/placement-v53-views.mjs Power-V53`，复跑换同一新目录名。`V52-regions.svg` 标出 U3 目标原点，U4 同步平移；`V53-tradeoffs.svg` 展示被拒试探点。按 80 mil 位移网格比较 U3/C31、U4/C32 四件整体平移和另带 R7/R8 的六件平移，只考察两核心同时靠近 J1 的位置。接口、测试点和其他器件固定。
 
 `V53-report.json` 的 `accepted` 为 null 时保留起点，`local` 和 `shortest` 仅用于诊断。两路 J1 桥接距离须合计缩短且各自不增加，输出侧分别检查 PULSE_OUT 与 N16414639、CHECK_OUT 与 N16415007 的树长和，并保护原全局指标及 GND_POWER 投影半周长。拒绝原因允许重叠。此实验不代表连续空间可行性，不写板。

@@ -63,8 +63,8 @@ export function choose(base,candidates){
 }
 
 /** Measure the two V5 bridge legs per channel plus independent output-side MST totals. */
-export function assess(e,ps){
-  const trace=e.proxy(ps,{trace:true,large:true}),grid=gridFor(trace,125,90,2.5)
+export function assess(e,ps,trace=e.proxy(ps,{trace:true,large:true})){
+  const grid=gridFor(trace,125,90,2.5)
   const global=metrics(e.model,ps,grid,trace,e.targets,e.start)
   const large=largeNets(e,ps,trace.largePads)
   assert.deepEqual(large.map(n=>[n.net,n.pins]),[['GND_POWER',78]])

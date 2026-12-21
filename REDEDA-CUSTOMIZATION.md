@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+恢复 [V5.4 弹性调整](integrations/redpcb-host/experiments/placement-v54.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v54-review.mjs)、[图表](integrations/redpcb-host/experiments/placement-v54-views.mjs)和 V5.3 评分后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对三组方案和逐步重放。未确认治具要求前，测试点位移仅作假设。
+
 恢复 [V5.2–5.3 通道区域搜索](integrations/redpcb-host/experiments/placement-v53.mjs)、[复核](integrations/redpcb-host/experiments/placement-v53-review.mjs)和[诊断图](integrations/redpcb-host/experiments/placement-v53-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对双通道相对位置和冻结器件，不将未通过验收的坐标作为新基准。
 
 恢复 [V5 模块分析](integrations/redpcb-host/experiments/placement-v5.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v5-review.mjs)及[图表](integrations/redpcb-host/experiments/placement-v5-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对 13 个锚点及核心、扩展两套矩阵，保留冲突和共享证据，不自动移动器件。
