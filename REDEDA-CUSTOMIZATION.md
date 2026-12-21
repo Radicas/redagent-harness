@@ -340,6 +340,8 @@ bash scripts/rededa-audit.sh
 
 ## 7. 部署环境（仓库外，换机/重装时必须重建）
 
+Windows 原生 HOME 使用 `%USERPROFILE%\.dsh-redagent\profiles\web\cordis.patch.yml`。恢复时在 `llm-pi-ai` 的 `rededa` 模型列表登记 `deepseek-v4.1-flash-1214`，将 `agent-default-model` 设为同一提供方和型号，保留原网关及凭据引用。重启 RedEDA 后在新会话核对模型；已有会话若单独选择过模型，需另行切换。以下为独立的 macOS 配置。
+
 | 项 | 值 |
 |---|---|
 | DSH_HOME | `/Users/radica/.dsh-redagent` |
@@ -462,7 +464,9 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 最小闭环优先使用[本机 CLI 预检](integrations/redpcb-host/capabilities/export-fpt-coordinates.js)及 Runtime 的 `localPreflight`，与[闭环步骤](rededa_bussiness_package/redpcb/bussiness/最小闭环实验/SKILL.md)和[实机入口](integrations/redpcb-host/smoke/README.md)同步恢复。核对双层板框固定选项、CLI 可用时无 PDF/坐标编辑器调用、保存后副本导出和文件证据；普通任务仍可选编辑器。
 
-自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。升级时保留两份材料并核对题号，不把问题或假设当作业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
+自动布局的[访谈手册](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈手册.md)与[题库及记录模板](rededa_bussiness_package/redpcb/bussiness/自动布局/PCB自动布局访谈题库与记录表.xlsx)仅供研发调研。手册用虚构样板 EX-01 逐题给出工程参考回答。升级时保留两份材料，对照模板核对手册的 150 个题号和逐题回答，保留演示卡答法与工程资料索引，不把示例当作实测结果或业务规则加载。实际访谈记录另存于获准位置，不回填到仓库模板。
+
+自动布局的 [Flash 电路理解实验](rededa_bussiness_package/redpcb/bussiness/自动布局/12-Flash电路理解盲测.md)保留三题的证据和局限。升级时核对历史快照与答卷是否仍可读取，并按报告区分离线模型实验和完整工程师流程；不得把模型建议当作自动摆件授权。
 
 ## 五步自动布局实验
 
@@ -495,8 +499,6 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 恢复 [V3 离线求解器](integrations/redpcb-host/experiments/placement-v3.mjs)及[评审脚本](integrations/redpcb-host/experiments/placement-v3-review.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement-v3.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)用同源副本复核两轮受限搜索。仅比较布局代理，不连接编辑器、不布线、不写板。
 
 人工板引脚级对照使用 [P0–P2 诊断器](integrations/redpcb-host/experiments/routing-diagnostics.mjs)和人工 IPC-356/坐标，逐脚对齐后比较代理飞线，不接受仅由器件包围盒估算的引脚位置。用 [layout-compare](integrations/redpcb-host/experiments/layout-compare.mjs) 生成相同几何比例的并排图和交叉热点。测试 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs` 与布局回归套件，并检查报告与图。代理交叉数不是 DRC 结果；输入版本或脚号映射不一致时不得生成评分。
-
-人工板引脚级对照使用 [P0–P2 诊断器](integrations/redpcb-host/experiments/routing-diagnostics.mjs)和人工 IPC-356/坐标，逐脚对齐后比较代理飞线，不接受仅由器件包围盒估算的引脚位置。测试 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs` 与布局回归套件，并检查报告和热点图。代理交叉数不是 DRC 结果；输入版本或脚号映射不一致时不得生成评分。
 
 恢复 [V2 分区求解](integrations/redpcb-host/experiments/placement-v2.mjs)和[占位预览](integrations/redpcb-host/experiments/placement-preview.mjs)后，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)用 `preview-v2` 比较多种尺寸。运行 `node --test integrations/redpcb-host/tests/placement-v2.test.mjs`，检查 270° 非对称包围盒、重复通道、同网焊盘及障碍保护。目标框和排除铜区只用于离线评审，不作为实际写入回执。
 

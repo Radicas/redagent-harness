@@ -92,7 +92,7 @@ async function fixture(t, config = { timeoutMs: 3000, pollMs: 1 }, sharedRoot) {
     })
     await ctx.plugin({ inject: ['tools', 'agents', 'storageDomain'], async apply(inner) {
       f.runtime = await registerCapabilities(inner, { actions: f.actions, capabilities, projectState, bindings, allowed, config: f.config, install: f.install,
-        enableSimulation: f.enableSimulation,
+        enableSimulation: f.enableSimulation, layoutRoot: join(root, 'layout'),
         checkPrepared: (exec, checkpoint) => f.guards.get(exec.callId)?.(checkpoint) })
       registerMcpTools(inner, { bindings, projectSessionId: agent => verified(agent) ? id : undefined })
       const simulation = f.simulation && installSimulation(inner, f)
@@ -333,6 +333,49 @@ function overviewPages(f, { components = 101, nets = 1, mutate = () => {} } = {}
   }
   return queries
 }
+
+test('product layout capability plans from the bound snapshot, emits a preview and never edits the design', async t => {
+  const f = await fixture(t)
+  f.editor.tools.push({ rawName:'ecad_objects_children_v1', inputSchema:{type:'object',properties:{token:{type:'string'}}} },
+    { rawName:'design_board_loops_inspect_v1', inputSchema:{type:'object',properties:{}} })
+  await f.restart()
+  const original=f.editor.reply.bind(f.editor), token='sel-component-00000001', bbox=[[1170,80],[1230,120]]
+  const page=objects=>({units:'mils',accuracy:1,total:objects.length,objects,next_cursor:null,unsupported_types:[]})
+  let locked=false
+  f.editor.reply=(tool,args)=>{
+    if(tool==='design_board_loops_inspect_v1')return {units:'mils',accuracy:1,loops:[[[0,0,900,0,0,0,0],[900,0,900,700,0,0,0],[900,700,0,700,0,0,0],[0,700,0,0,0,0,0]]]}
+    if(tool===lookup){
+      const part=args.object_type==='component'
+      return {total:1,offset:0,has_more:false,objects:[{type:args.object_type,name:part?'R77':'NET',token:part?token:'sel-net-00000002',units:'mils',match_count:1,locatable_count:1,locatable:true,
+        bbox,position:part?[1200,100]:null,rotation:part?0:null,side:part?'top':null,footprint:part?'R0603':null}]}
+    }
+    if(tool==='ecad_objects_list_v1'){
+      const type=args.filter.types[0]
+      if(type==='component')return page([{type,token,bbox,locked,editable:!locked}])
+      if(type==='shape')return page([{type,token:'shape',bbox,subclass:'PACKAGE GEOMETRY/PLACE_BOUND_TOP',net:null,locked:false}])
+      return page([1,2].map(i=>({type:'pin',token:'pin'+i,net:'NET',pinRefdes:'R77',bbox,locked:true})))
+    }
+    return original(tool,args)
+  }
+  const snap=await f.call(name,{skill:'project-snapshot',input:{operation:'capture'}})
+  assert.equal(snap.status,'verified',JSON.stringify(snap))
+  const input={snapshotId:snap.snapshotId,mode:'full',allowPcbOnly:true}
+  const run=changes=>f.call(name,{skill:'plan-component-layout',input:{...input,...changes}})
+  const result=await run({})
+  assert.equal(result.status,'verified',JSON.stringify(result))
+  assert.equal(result.executable,false);assert.equal(result.changedCount,1)
+  assert.ok(result.preview.startsWith(f.root));assert.match(readFileSync(result.preview,'utf8'),/R77/)
+  const plan=JSON.parse(readFileSync(result.report,'utf8'))
+  assert.equal(plan.planId,result.planId);assert.equal(plan.placements.length,1)
+  assert.doesNotMatch(JSON.stringify(plan),/sel-component|pin1/)
+  assert.equal((await run({output:'C:/bad'})).reason,'invalid_input')
+  assert.equal((await run({allowPcbOnly:false})).reason,'schematic_required')
+  locked=true
+  assert.equal((await run({})).reason,'fixed_outside')
+  assert.ok(!f.editor.calls.some(t=>[translate,'ecad_rotate_by_token_v1','ecad_file_save_v1'].includes(t)))
+  await f.call(name,{skill:'project-snapshot',input:{operation:'capture'}})
+  assert.equal((await run({})).reason,'snapshot_unavailable')
+})
 
 test('a snapshot uses only planned reads, serves indexed answers, then expires on editor writes', async t => {
   const f = await fixture(t)
