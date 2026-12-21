@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V5.0–5.1 只读重建模块。使用下述 V4.5 的 `Power-V45-checked/V45-report.json` 及前序输入，在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v5-review.mjs Power-V5` 和 `node ../integrations/redpcb-host/experiments/placement-v5-views.mjs Power-V5`，复跑换同一新目录名。`V5-report.json` 比较人工板、V2、A（V4.4 起点）和 T（V4.5 顶面对照）；查看 `V5-modules.svg`、`V5-topology.svg`、`V5-matrix.svg` 和 `V5-matrix.csv`。拓扑示意不代表板上坐标或移动许可。
+
+核心仅含锚点和强关联件；弱关联只进入扩展矩阵，共享、独立和未决件不独占归属。2–24 脚网络按现有名称规则单列电源和地，其余跨模块网络每网 1 分，均分给不同模块对。两脚共享阻容若分别连到两个核心，单列桥接证据，不短接网名、不加矩阵权重。最近焊盘距离、桥接两段合计、器件原点间距和全网 MST 是不同指标，不能相加。高扇出网络及单脚网络保留在清单，不计入矩阵。
+
 Power V4.5 从下述 V4.4 顶面对照出发。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v45-review.mjs Power-V45-final` 和 `node ../integrations/redpcb-host/experiments/placement-v45-views.mjs Power-V45-final`；复跑须换用同一新目录名。A 保留起点，B 只将 68 个测试点原位放到底面，C 试单件翻面，D 最多两件翻面，E 在 B 上做 D，T 保持顶面作对照。C/D/E/T 只研究 R2、R40、R41、C56，位移半径 160 mil；双件只组合每件前六个合法姿态。只对人工样板中核实的六组 SMT 位号成对假设允许异面重叠，不能据此授权装配。
 
 `V45-report.json` 按交叉、跨面树边、混合面网络、树长、九格峰值和位移依次比较通过保护检查的候选；`projectedBest` 单列确有投影重叠且树长最短的合格候选。`GND_POWER` 的 78 个焊盘另报安装面和投影半周长，不改变原 80 网代理。`V45-compare.svg` 对照各组，`V45-projection.svg` 放大 D 组投影样例。测试点不重排，未估算过孔、机械高度或测试接触条件，不写板。
