@@ -44,12 +44,19 @@ export function metrics(model,placements,grid,trace,targets,input) {
 
 /** No improvement in a global total buys a regression in the protected local metrics. */
 export function acceptable(a,b) {
-  return ['crossings','maxCell','maxWindow','treeMm','peak','p95'].every(k=>b[k]<=a[k]+1e-9) &&
-    b.aligned>=a.aligned && a.windows.every((n,i)=>b.windows[i]<=n) &&
-    a.centers.every((n,i)=>b.centers[i]<=n)
+  return !regression(a,b)
 }
 
-function score(m,base) {
+/** First failed V4 guard, in stable diagnostic order. */
+export function regression(a,b) {
+  for (const k of ['crossings','maxCell','maxWindow','treeMm','peak','p95']) if (!(b[k]<=a[k]+1e-9)) return k
+  if (!(b.aligned>=a.aligned)) return 'aligned'
+  for (const k of ['windows','centers']) if (a[k].some((n,i)=>!(b[k][i]<=n))) return k
+  return null
+}
+
+/** Normalize all candidates to a single fixed reference placement. */
+export function score(m,base) {
   const ratio = k=>m[k]/(base[k]||1)
   return 4*ratio('crossings')+2*ratio('maxCell')+ratio('maxWindow')+ratio('treeMm')+ratio('peak')+ratio('p95')+
     2*sum(m.windows)/Math.max(1,sum(base.windows))+sum(m.centers)/Math.max(1,sum(base.centers))+

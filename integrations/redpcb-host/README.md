@@ -30,6 +30,8 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V4.1 从 `.tmp` 运行 `node ../integrations/redpcb-host/experiments/placement-v41-review.mjs Power-V41-final`，复跑须换新输出目录。输入为下述 V4 冻结报告 `Power-V4-preview/V4-report.json` 及其依赖。只比较原允许名单内的单件与附近双件候选，包括同面同网焊盘相对位置引导的试探。距 V3、V4 起点分别不得超过 160 mil。两类最优动作位号不重复时再联合复核一次，不放宽前一步保护指标。查看 `V41-report.json` 的 `counts`（去重后首个拒绝原因或改善，不含联合复核）、`second`（第二热点证据）、`removed` 和 `added`（交叉焊盘对差集）。`V41-compare.svg` 两图分别排名，固定原热点请看报告的 `centers` 和 `windows`。结果不代表电气验收或布线能力。
+
 Power V4 需要下述 V3 和 P3 冻结结果。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v4-review.mjs Power-V4-preview` 和 `node ../integrations/redpcb-host/experiments/placement-v4-views.mjs Power-V4-preview`，复跑时两条命令使用同一新目录名。检查 `V4-report.json` 和五张 SVG。仅从 V3 前三个热点及相邻一圈的交叉端点选取至多 20 个可编辑、未锁定、分组明确且无冲突的双脚贴片电阻，搜索两轮，距起点不超过 160 mil。逐步核对原中心格及九格、全局最大单格及九格、交叉总数、树长、需求峰值、P95 和 V2 口径对齐数。其他网格可能局部增加；人工板仅作对照。沿用 V3 的铜区排除假设，不核验电气或制造规则，不写板。
 
 Power P3 在 `.tmp` 使用下述 V3 命令对应的输入和 `Power-V3-preview/v3-fixed.json`，运行 `node ../integrations/redpcb-host/experiments/placement-p3.mjs Power-P3`，复跑须换用新目录名。检查 `congestion-compare.svg` 和 `p3.json`：三版共用 125 × 90 mm 观察窗和色阶，人工板双面合并投影，观察窗不代表人工板框。仅纳入 2–24 脚网络。色块按网络焊盘包围框与网格的重叠比例分摊半周长，再除以格面积；水平或垂直网络按长度分摊。主图每格 2.5 mm，另报 1.25 和 5 mm 的敏感性。红色编号按严格交叉次数挑选，间隔至少三格；关联位号属于交叉线段的端点，未必位于格内。结果不计层叠、线宽、过孔和禁布区，不能推断布通率。
