@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V5.6 使用下述 V5.5 报告和仅重配对照。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v56-review.mjs Power-V56-final` 和 `node ../integrations/redpcb-host/experiments/placement-v56-views.mjs Power-V56-final`，复跑换同一新目录名。`V56-report.json` 分别从 V5.4 两套测试点位置集合出发，试移植 V5.5 核心及冲突依赖，再试至多四对互不重复的测试点交换。`fixed` 仅表示起点，不表示禁止交换。先检查两个相关网络，再对每轮最多 48 对候选做全板复核。每步保持原有网络、热点及几何保护，`robust` 额外检查 1.25 和 5 mm 网格；`keep` 包含非支配方案和多尺度对照。
+
+`V56-compare.svg`、`V56-preview.svg` 和 `V56-heat.svg` 展示联合起点的多尺度候选及对照。模块移植效果包含报告中的 `extra` 依赖，不可归因于单颗芯片。测试点原点集合不变不代表治具接线不变，结果只供离线评审，不导入 PCB。
+
 Power V5.5 使用下述 V5.4 冻结报告。从 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v55-review.mjs Power-V55` 和 `node ../integrations/redpcb-host/experiments/placement-v55-views.mjs Power-V55`，复跑换同一新目录名。前者只做一次顶面重排：固定接口、机械件、通孔件、保护件和未决件，按模块与网络估计目标区域，重放置 5 个核心器件和 88 个普通阻容，保持 U3/U4 相对位移。两组共享起始投放，分别固定测试点或在原位置集合内对 66 个测试点做一对一分配，各执行一轮 V5.4 外围精修。分配代价为到最近同网非测试焊盘的距离，并非实际布线或治具约束。
 
 `V55-report.json` 的 `refinement.placements` 是试验坐标；`accepted` 为 false 时 `retained` 保留对应的 V5.4 起点。查看 `V55-compare.svg`、`V55-heat.svg` 及 `V55-fixed.svg`、`V55-matched.svg`。绘图命令另生成 `V55-probe-control.json`，在 V5.4 固定测试点方案上仅重配测试点，不执行全局重排或精修。拒绝的方案不得导入 PCB。

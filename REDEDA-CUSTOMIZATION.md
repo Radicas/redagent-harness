@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+恢复 [V5.6 选择性移植与测试点交换](integrations/redpcb-host/experiments/placement-v56.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v56-review.mjs)和[对照图](integrations/redpcb-host/experiments/placement-v56-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对两套原位置集合、逐网和多尺度结果。未确认治具映射前不采用交换坐标写板。
+
 恢复 [V5.5 全局试算](integrations/redpcb-host/experiments/placement-v55.mjs)、[复核](integrations/redpcb-host/experiments/placement-v55-review.mjs)和[对照图](integrations/redpcb-host/experiments/placement-v55-views.mjs)后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对原测试位置集合、逐网退步及保留坐标，不把全局试验结果当作写板许可。
 
 恢复 [V5.4 弹性调整](integrations/redpcb-host/experiments/placement-v54.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v54-review.mjs)、[图表](integrations/redpcb-host/experiments/placement-v54-views.mjs)和 V5.3 评分后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对三组方案和逐步重放。未确认治具要求前，测试点位移仅作假设。
