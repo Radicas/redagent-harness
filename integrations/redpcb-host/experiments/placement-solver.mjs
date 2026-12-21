@@ -88,6 +88,14 @@ export function legal(data,p,mountType){
   if(data.obstacles.some(s=>(mountType!=='smt'||!validSide(s.side)||s.side===p.side)&&close(s.box,p.box,gap)))return 'obstacle'
 }
 
+/** Explicit peer lists narrow the legacy bilateral SMT projection approval. */
+export function mayProject(rules,a,b){
+  const x=rules.get(a),y=rules.get(b)
+  if(x?.mountType!=='smt'||y?.mountType!=='smt'||x.allowProjection!==true||y.allowProjection!==true)return false
+  if(x.projectionPeers===undefined && y.projectionPeers===undefined)return true
+  return x.projectionPeers instanceof Set && y.projectionPeers instanceof Set && x.projectionPeers.has(b) && y.projectionPeers.has(a)
+}
+
 function sideCheck(data,{mode,start,rules}) {
   assert.ok(['top_only','bottom_only','fixed_side','dual_side'].includes(mode))
   const index=new Map(start.map(p=>[p.ref,p]))
@@ -114,17 +122,16 @@ function sideCheck(data,{mode,start,rules}) {
 export function evaluate(data,placements,options){
   assert.equal(placements.length,data.parts.size)
   const positions=new Map(),violations=[]
-  const check=options && sideCheck(data,options), projected=new Set()
+  const check=options && sideCheck(data,options)
   for(const row of placements){
     const {ref,x,y,angle,side}=row
     assert.ok(!positions.has(ref)&&data.parts.has(ref)&&Number.isFinite(x)&&Number.isFinite(y)&&angles.includes(angle))
     if(!check) assert.equal(side,'top')
     const policy=check?.(row)
-    if(policy?.mountType==='smt' && policy.allowProjection===true) projected.add(ref)
     const p=pose(data.parts.get(ref),x,y,angle,side),kind=legal(data,p,policy?.mountType)
     if(kind)violations.push({ref,kind})
     for(const q of positions.values()){
-      if(p.side!==q.side && projected.has(ref) && projected.has(q.ref))continue
+      if(p.side!==q.side && mayProject(options.rules,ref,q.ref))continue
       if(close(p.box,q.box,data.rules.gap))violations.push({ref,other:q.ref,kind:'overlap'})
     }
     positions.set(ref,p)

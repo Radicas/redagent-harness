@@ -30,6 +30,10 @@ Runner 模拟任务按设计在同一 Runtime 内独占整段。调用方须为�
 
 ## 单点能力
 
+Power V4.5 从下述 V4.4 顶面对照出发。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v45-review.mjs Power-V45-final` 和 `node ../integrations/redpcb-host/experiments/placement-v45-views.mjs Power-V45-final`；复跑须换用同一新目录名。A 保留起点，B 只将 68 个测试点原位放到底面，C 试单件翻面，D 最多两件翻面，E 在 B 上做 D，T 保持顶面作对照。C/D/E/T 只研究 R2、R40、R41、C56，位移半径 160 mil；双件只组合每件前六个合法姿态。只对人工样板中核实的六组 SMT 位号成对假设允许异面重叠，不能据此授权装配。
+
+`V45-report.json` 按交叉、跨面树边、混合面网络、树长、九格峰值和位移依次比较通过保护检查的候选；`projectedBest` 单列确有投影重叠且树长最短的合格候选。`GND_POWER` 的 78 个焊盘另报安装面和投影半周长，不改变原 80 网代理。`V45-compare.svg` 对照各组，`V45-projection.svg` 放大 D 组投影样例。测试点不重排，未估算过孔、机械高度或测试接触条件，不写板。
+
 Power V4.3 / V4.4 使用下述 V4.2 及前序冻结结果。在 `.tmp` 依次运行 `node ../integrations/redpcb-host/experiments/placement-v44-review.mjs Power-V44-checked` 和 `node ../integrations/redpcb-host/experiments/placement-v44-views.mjs Power-V44-checked`，复跑用同一新目录名。`V43-space.json` 分列 100 mil 网格原点采样、18 件阻容和 68 个测试点独立原位翻面的假设结果。采样不是连续面积；未覆盖的网络和单件试验不能用于推断批量收益。
 
 `V44-report.json` 比较 R2、R40、R41 在 V4.1 原点 160 mil 内的顶面与单件底面方案。仅试验两脚均在代理覆盖范围的已解锁普通电阻，未开放异面占位重叠。受保护指标不退步且交叉或树长改善才保留候选；先比较交叉，再比较跨面树边、混合面网络、树长、最大九格及位移。顶面不劣时优先顶面，其他翻面方案待复核。不改写 PCB，不推断装配许可或过孔数量。

@@ -1,6 +1,6 @@
 /** Conservative offline Power experiment. No opposing overlap is granted by a manual example. */
 import assert from 'node:assert/strict'
-import {pose,evaluate,legal} from './placement-solver.mjs'
+import {pose,evaluate,legal,mayProject} from './placement-solver.mjs'
 import {gridFor} from './placement-p3.mjs'
 import {regression,windowMetrics} from './placement-v4.mjs'
 import {splitEdges,contactType} from './placement-v42.mjs'
@@ -51,9 +51,7 @@ export function policy({model,start,manual,ipc},refs) {
 export function space(model,positions,options,ref,side,angle) {
   const part=model.parts.get(ref), rule=options.rules.get(ref)
   const obstacles=positions.filter(p=>{
-    const other=options.rules.get(p.ref)
-    return p.ref!==ref && !(p.side!==side && rule?.mountType==='smt' && other?.mountType==='smt' &&
-      rule.allowProjection===true && other.allowProjection===true)
+    return p.ref!==ref && !(p.side!==side && mayProject(options.rules,ref,p.ref))
   }).map(p=>pose(model.parts.get(p.ref),p.x,p.y,p.angle,p.side).box)
   const gap=model.rules.gap
   return (x,y)=>{

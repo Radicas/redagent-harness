@@ -23,14 +23,16 @@ export function createProxy(ipc, original) {
     const a = placement.angle*Math.PI/180
     return [placement.x+x*Math.cos(a)-y*Math.sin(a), placement.y+x*Math.sin(a)+y*Math.cos(a)]
   }
-  return function proxyFor(placements, {trace = false, segments = false} = {}) {
+  return function proxyFor(placements, {trace = false, segments = false, large = false} = {}) {
     const details = trace ? {pads:[],hits:[]} : null
+    const largePads = []
     const point = new Map(placements.map(p => [p.ref,p])), edges = [], longNets = []
     assert.equal(point.size, placements.length, 'Duplicate placement')
     let treeMil = 0
     for (const [net,pads] of netPins) {
-      if (pads.length < 2 || pads.length > 24) continue
+      if (pads.length < 2 || (pads.length > 24 && !large)) continue
       const rows = pads.map(pin => ({ref:pin.ref, pin:pin.pin, net, point:transform(pin,point.get(pin.ref))}))
+      if (pads.length > 24) { largePads.push(...rows); continue }
       if (trace) details.pads.push(...rows)
       const used = new Set([0])
       let length = 0
@@ -65,7 +67,7 @@ export function createProxy(ipc, original) {
         if (a.pair && b.pair) pairCrossings++
       }
     }
-    return {crossings, pairCrossings, edges:edges.length, treeMil, longNets, ...details, ...(segments?{segments:edges}:{})}
+    return {crossings, pairCrossings, edges:edges.length, treeMil, longNets, ...details, ...(segments?{segments:edges}:{}), ...(large?{largePads}:{})}
   }
 }
 

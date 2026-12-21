@@ -470,6 +470,8 @@ HOME 模型中断时按[实机体检记录](rededa_bussiness_package/专题/业�
 
 ## 只读布局分组
 
+恢复 [V4.5 分面对照](integrations/redpcb-host/experiments/placement-v45.mjs)、[复核](integrations/redpcb-host/experiments/placement-v45-review.mjs)、[图表](integrations/redpcb-host/experiments/placement-v45-views.mjs)及成对投影、IPC 大网络统计后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)复核六组结果。不得将离线投影假设作为实际翻面或写板许可。
+
 恢复 [V4.3 / V4.4 分面试算](integrations/redpcb-host/experiments/placement-v44.mjs)、[离线评审](integrations/redpcb-host/experiments/placement-v44-review.mjs)、[图表](integrations/redpcb-host/experiments/placement-v44-views.mjs)及 V4 热点统计后，按 [Host 说明](integrations/redpcb-host/README.md#单点能力)从 V4.1 比较顶面和单件翻面方案。核验冻结位号、跨面树边与相同搜索范围，不将试验授权用于写板。
 
 恢复 [V4.2 分面分析](integrations/redpcb-host/experiments/placement-v42.mjs)、[离线复核](integrations/redpcb-host/experiments/placement-v42-review.mjs)、几何求解器和 V3 代理后，在 `.tmp` 运行 `node --test ../integrations/redpcb-host/tests/placement*.test.mjs`。按 [Host 说明](integrations/redpcb-host/README.md#单点能力)核对人工板顶面 109 件、底面 93 件及 V4.1 单面兼容性。人工板放置面不授予自动翻面权限。
